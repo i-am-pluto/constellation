@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from dataclasses import dataclass, field
 
 
@@ -26,3 +27,8 @@ def org_email_domains() -> set[str]:
     """
     raw = os.environ.get("CONSTELLATION_ORG_EMAIL_DOMAINS", "")
     return {d.strip().lower() for d in raw.split(",") if d.strip()}
+
+
+def data_dir() -> Path:
+    """Where Constellation keeps files it owns, such as vendor plugin copies (`CONSTELLATION_DATA_DIR`)."""
+    return Path(os.environ.get("CONSTELLATION_DATA_DIR") or "data").resolve()

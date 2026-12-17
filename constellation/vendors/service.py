@@ -1,0 +1,112 @@
+"""Onboarding and maintaining vendors: add, inspect, update from source, change, remove."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import shutil
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from constellation.config import data_dir
+from constellation.connectors.scrub import scrub
+from constellation.vendors import bundle
+from constellation.vendors.inspect import NeedsLogin, list_tools, merge_inspection
+from constellation.vendors.models import ToolAccess, Vendor, VendorKind, VendorTool
+from constellation.vendors.store import VendorStore
+
+INSPECT_TIMEOUT_S = 45
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "vendor"
+
+
+def vendors_dir() -> Path:
+    return data_dir() / "vendors"
+
+
+def new_vendor(*, source: str, kind: VendorKind, name: str | None = None, categories: list[str] | None = None,
+               ref: str | None = None, subdir: str | None = None) -> Vendor:
+    """Build a vendor from its source; a plugin is fetched and read now (raises bundle.BundleError)."""
+    if kind == "mcp":
+        parsed = urlparse(source)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise bundle.BundleError("an MCP vendor's source must be the server's http(s) URL")
+        vendor_id = slug(name or parsed.hostname or source)
+        return Vendor(id=vendor_id, name=name or vendor_id, kind=kind, source=source, categories=categories or [],
+                      servers={vendor_id: {"type": "http", "url": source}})
+    fetched = bundle.fetch(source, vendors_dir() / ".staging", uuid.uuid4().hex, ref=ref, subdir=subdir)
+    try:
+        manifest = bundle.read_plugin(fetched)
+    except bundle.BundleError:
+        shutil.rmtree(fetched, ignore_errors=True)
+        raise
+    vendor_id = slug(name or manifest.name)
+    return Vendor(id=vendor_id, name=name or manifest.name, kind=kind, source=source, ref=ref, subdir=subdir,
+                  plugin_dir=fetched, servers=manifest.servers, skills=manifest.skills, categories=categories or [])
+
+
+def place_plugin(vendor: Vendor) -> Vendor:
+    """Move a freshly fetched plugin from staging to data/vendors/<id> and re-read it there."""
+    if vendor.plugin_dir is None:
+        return vendor
+    dest = vendors_dir() / vendor.id
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.move(str(vendor.plugin_dir), dest)
+    manifest = bundle.read_plugin(dest)  # paths inside servers and skills now point at the final copy
+    return vendor.model_copy(update={"plugin_dir": dest, "servers": manifest.servers, "skills": manifest.skills})
+
+
+async def inspect(vendor: Vendor, headers_for: Any = None, auth_for: Any = None) -> Vendor:
+    """List every server's tools and update status, tools and drift. `headers_for(server_name) -> dict` and
+    `auth_for(server_name) -> httpx2.Auth | None` supply login details (added with vendor login)."""
+    if vendor.status == "disabled":
+        return vendor
+    found: list[VendorTool] = []
+    status, error, auth = "ready", None, vendor.auth
+    for server_name, server in vendor.servers.items():
+        try:
+            found += await asyncio.wait_for(
+                list_tools(server_name, server, headers_for(server_name) if headers_for else {},
+                           auth_for(server_name) if auth_for else None), INSPECT_TIMEOUT_S)
+        except NeedsLogin:
+            status, auth = "needs_login", "oauth" if vendor.auth == "none" else vendor.auth
+        except Exception as exc:  # unreachable, bad config, server crash: shown on the vendor, not raised
+            status, error = "error", scrub(f"{server_name}: {type(exc).__name__}: {exc}")[:500]
+            break
+    update: dict[str, Any] = {"status": status, "error": error, "auth": auth,
+                              "checked_at": datetime.now(timezone.utc)}
+    if status == "ready":
+        tools, drift = merge_inspection(vendor.tools, found)
+        update |= {"tools": tools, "drift": drift}
+    return vendor.model_copy(update=update)
+
+
+def refetch(vendor: Vendor) -> Vendor:
+    """Fetch the plugin again from its source (for updates); servers and skills come from the new copy."""
+    if vendor.kind != "plugin":
+        return vendor
+    dest = bundle.fetch(vendor.source, vendors_dir(), vendor.id, ref=vendor.ref, subdir=vendor.subdir)
+    manifest = bundle.read_plugin(dest)
+    return vendor.model_copy(update={"plugin_dir": dest, "servers": manifest.servers, "skills": manifest.skills})
+
+
+def set_tool_access(vendor: Vendor, changes: dict[str, ToolAccess]) -> Vendor:
+    """Apply a person's read/write decisions, keyed `server:tool`."""
+    known = {t.key for t in vendor.tools}
+    unknown = set(changes) - known
+    if unknown:
+        raise KeyError(", ".join(sorted(unknown)))
+    tools = [t.model_copy(update={"access": changes[t.key], "access_overridden": True}) if t.key in changes else t
+             for t in vendor.tools]
+    return vendor.model_copy(update={"tools": tools})
+
+
+def remove_files(vendor: Vendor) -> None:
+    """Delete our copy of the plugin (only ever inside data/vendors)."""
+    if vendor.plugin_dir is not None and Path(vendor.plugin_dir).resolve().is_relative_to(vendors_dir()):
+        shutil.rmtree(vendor.plugin_dir, ignore_errors=True)
