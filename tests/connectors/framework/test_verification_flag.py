@@ -4,7 +4,7 @@ import json
 
 from constellation.connectors.registry import discover
 
-GUESSED = {("cost_observability", "superset"), ("alerting", "radar"), ("task_tracking", "jira")}
+GUESSED = {("task_tracking", "jira")}
 LOCAL = {("knowledge_docs", "markdown"), ("communication", "webhook")}
 
 

@@ -1,9 +1,8 @@
 # Constellation: design
 
 Constellation is an SDLC automation platform built around a **knowledge graph** of your software estate.
-Phase one covers the graph and harness-based onboarding. It replaces the old prototype Chotu.
-The wire-level contracts are in `tasks/CONTRACTS.md`, and the task prompts and waves are in `tasks/`.
-This file is the overview. Where the two disagree, `CONTRACTS.md` and the code win.
+This file is the overview; where it and the code disagree, the code wins.
+It is being rewritten for the standalone build: see `docs/plans/2026-12-17-standalone-plan.md`.
 
 ## 1. Goals and constraints
 
@@ -41,7 +40,6 @@ Two levels: **category** (an interface plus a `SKILL.md`) and **subtype plugin**
 |---|---|
 | source_control | gitlab (via glab) |
 | logs_search | opensearch |
-| alerting | radar (poll, because it has an HTTP API and no webhook) |
 | communication | slack, webhook |
 | task_tracking | jira |
 | knowledge_docs | markdown |
@@ -80,10 +78,9 @@ A session is an onboarding job plus a persisted, ordered event log (`job_events`
 
 ## 7. Deployment
 
-- `Dockerfile`: `python:3.12-slim`, non-root user (default uid 10001; compose runs it as `CONSTELLATION_UID:CONSTELLATION_GID` so the 0600 credentials mount is readable), curl plus the Kerberos client (`krb5-user`, `klist`, `/etc/krb5.conf`) for the radar plugin, no Playwright or Chromium, healthcheck on `/api/health`, entry `python -m constellation`. The pip index and CA bundle are build args and a BuildKit secret (the internal mirror and proxy CA), configured in `.env`.
-- `docker-compose.yml`: `db` (postgres:16, volume `dbdata`) and `app` (image `constellation:local`), both `restart: unless-stopped`. The app listens on `127.0.0.1:8100`. `/home/dabasp/code` is mounted read-only at `/repos`.
-- Mounts: repos read-only at `/repos`; the Claude credentials file read-only at `/run/claude/.credentials.json` (`CONSTELLATION_MCP_CREDENTIALS`); `DEVEX_AI_GATEWAY_TOKEN` is passed from the host env. The Kerberos ticket mount is a commented example.
-- Run: `docker compose up -d --build`. Tests: `dev/run-tests.sh` (all suites against one test Postgres).
+- `Dockerfile`: `python:3.12-slim`, non-root user (uid 10001), curl and git, health check on `/api/health`, entry `python -m constellation`.
+- `docker-compose.yml`: `db` (postgres:16, volume `dbdata`, published on `127.0.0.1:55443`) and, behind the `container` profile, `app` on `127.0.0.1:7811` with the repositories mounted read-only at `/repos`.
+- Run on the host in claude-code mode: `dev/serve.sh`. Tests: `dev/run-tests.sh`.
 
 ## 8. Layout
 
@@ -115,11 +112,4 @@ Evidence is in `docs/done-check.md`.
 - Image: no Playwright, runs as a non-10001 uid, Claude CLI bundled in the wheel is x86_64 glibc and runs, curl has GSS-API/SPNEGO, `klist` present.
 - Screenshots of every page, empty and seeded, reviewed (`docs/ui-review/REVIEW.md`); connectors page labels unverified plugins.
 
-**Not verified or not done:**
-- Timing of the gap fix (under one minute) needs a human: `docs/human-timing.md`.
-- Radar and Jira inside the container need the human's Kerberos ticket and Claude login mounts; their labels say verified from host runs only. Slack, OpenSearch, GitLab, kubectl remain unverified.
-- `claude_login` mode inside the container is unproven; the gateway is the working path.
-- Answering a `confirm_fact` question that proposes a node without `name` through the answer route returns 422 `bad_answer` (the real model proposed such a node); the question then stays open.
-- The `superset` plugin does not load in the image (`httpx` is a dev-only dependency).
-- Known small items: `dev_ui` pytest marker not registered (warning), seed lacks `_kind` on session questions, a seeded waiting job shows `interrupted` after the startup sweep (see REVIEW D-52, D-72, D-73).
-- The old Chotu host processes may still be running.
+**Not verified or not done:** see `docs/done-check.md`.

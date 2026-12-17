@@ -1,14 +1,13 @@
-# Code-graph adapter: real run (T103)
+# Code-graph adapter: real run
 
 Tool: `code-review-graph` 2.4.0.1 (PyPI), `graph.db` metadata `schema_version` = `15`.
 
 ## Install
 ```
 python3 -m venv /tmp/crgvenv
-/tmp/crgvenv/bin/pip install --index-url http://nexus.ia55.net/repository/pypi-all/simple --trusted-host nexus.ia55.net code-review-graph
+/tmp/crgvenv/bin/pip install code-review-graph
 ```
-Mirror values come from `.env` (PIP_INDEX_URL, PIP_TRUSTED_HOST). The mirror was needed as configured; no CA bundle
-was required over plain HTTP. Install took more than 2 minutes (tree-sitter-language-pack etc.); core deps only, no torch.
+Install took more than 2 minutes (tree-sitter-language-pack etc.); core deps only, no torch.
 
 ## Manual run
 `code-review-graph build --data-dir /tmp/crgrun/data --skip-flows -q` in `fixtures/sample-app`: exit 0, 0.7 s.

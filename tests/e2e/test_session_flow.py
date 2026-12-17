@@ -14,7 +14,7 @@ from tests.e2e.conftest import APP_ID, FIXTURE
 
 CONN = "connector:logs_search-opensearch"
 EDGE_ID = f"logs_in:{APP_ID}>{CONN}"
-CRED_VARS = ("DEVEX_AI_GATEWAY_TOKEN", "ANTHROPIC_API_KEY", "CONSTELLATION_AUTH_MODE", "CLAUDE_CODE_USE_BEDROCK",
+CRED_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK",
              "CLAUDE_CODE_USE_VERTEX", "AWS_REGION", "AWS_PROFILE")
 
 
@@ -52,7 +52,7 @@ def fresh_app(monkeypatch, db_url, runtime_class=AskingStub, creds=True):
     for v in CRED_VARS:
         monkeypatch.delenv(v, raising=False)
     if creds:
-        monkeypatch.setenv("DEVEX_AI_GATEWAY_TOKEN", "fake-test-value")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-test-value")
     app = create_app()
     app.state.runtime_class = runtime_class
     return app
@@ -199,7 +199,7 @@ def test_no_credentials_job_is_partial_with_clear_message(empty_db, monkeypatch)
         assert steps["layer1_scan"]["status"] == "succeeded" and steps["layer3_questions"]["status"] == "succeeded"
         l2 = steps["layer2_infer"]
         assert l2["status"] == "skipped" and l2["error_code"] == "no_model_credentials"
-        assert "DEVEX_AI_GATEWAY_TOKEN" in l2["error"] and "ANTHROPIC_API_KEY" in l2["error"]
+        assert "ANTHROPIC_AUTH_TOKEN" in l2["error"] and "ANTHROPIC_API_KEY" in l2["error"]
         assert "no model credentials" in job["error"]
         ev = client.get(f"/api/sessions/{job_id}/events").text
         assert '"code":"no_model_credentials"' in ev

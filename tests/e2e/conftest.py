@@ -68,7 +68,7 @@ def stub_steps(app_id=APP_ID):
 def app(empty_db, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", empty_db)
     monkeypatch.setenv("CONSTELLATION_REPOS_ROOT", str(FIXTURE.parent))  # sessions only accept paths under it
-    monkeypatch.setenv("DEVEX_AI_GATEWAY_TOKEN", "fake-test-value")  # makes model_access().ok; no call is made
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-test-value")  # makes model_access().ok; no call is made
     app = create_app()  # runs migrations on the empty database
     graph = app.state.graph_service
     gate = PrivacyGate(GraphGrantStore(graph))

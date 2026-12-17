@@ -45,7 +45,7 @@ from constellation.sessions.recorder import GraphRecorder
 SKILL_PATH = Path(__file__).parent / "SKILL.md"
 AGENT_KEY = "onboarding-flow"
 ADAPTER_PACKAGE = "constellation.scanners.adapters"
-NO_CREDS_HINT = "ANTHROPIC_API_KEY, DEVEX_AI_GATEWAY_TOKEN, or Bedrock/Vertex variables"
+NO_CREDS_HINT = "ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL with ANTHROPIC_AUTH_TOKEN, or Bedrock/Vertex variables"
 _URL_RE = re.compile(r"^(https://|ssh://|git@)[A-Za-z0-9_.@:/~+-]+$")
 
 ONBOARDING_FLOW = AgentDef(

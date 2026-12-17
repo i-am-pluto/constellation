@@ -1,24 +1,25 @@
-"""Static checks on what the image must contain and must not contain (T114)."""
+"""Static checks on the container files: what the image must and must not contain."""
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_image_has_kerberos_client_and_no_dev_tooling():
-    t = (ROOT / "Dockerfile").read_text()
-    assert "krb5-user" in t and "curl" in t and "/etc/krb5.conf" in t
-    assert "playwright" not in t.lower() and "chromium" not in t.lower()
+def test_image_has_no_dev_tooling():
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert "playwright" not in dockerfile.lower() and "chromium" not in dockerfile.lower()
     assert "playwright" not in (ROOT / "pyproject.toml").read_text().lower()
+    assert "[dev]" not in dockerfile  # the image installs runtime dependencies only
 
 
-def test_compose_runs_as_configurable_uid_and_mounts_credentials_read_only():
-    t = (ROOT / "docker-compose.yml").read_text()
-    assert 'user: "${CONSTELLATION_UID:-10001}:${CONSTELLATION_GID:-10001}"' in t
-    assert "/run/claude/.credentials.json:ro" in t
+def test_compose_publishes_on_loopback_and_mounts_repos_read_only():
+    compose = (ROOT / "docker-compose.yml").read_text()
+    assert '"127.0.0.1:' in compose and "0.0.0.0:" not in compose
+    assert ":/repos:ro" in compose
+    assert ".credentials.json" not in compose  # no borrowed Claude Code login
 
 
-def test_httpx_is_a_runtime_dependency_so_the_superset_plugin_loads_in_the_image():
-    import tomllib
-    proj = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert any(d.startswith("httpx") for d in proj["dependencies"])
-    assert "[dev]" not in (ROOT / "Dockerfile").read_text()  # the image installs runtime deps only
+def test_runtime_dependencies_cover_vendors():
+    deps = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
+    for name in ("httpx", "mcp", "cryptography"):
+        assert any(d.startswith(name) for d in deps), name

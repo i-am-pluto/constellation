@@ -194,7 +194,7 @@ CORE = ["constellation/graph", "constellation/harness", "constellation/api/app.p
         "constellation/connectors/base.py", "constellation/connectors/registry.py",
         "constellation/connectors/skillchain.py", "constellation/connectors/tools.py"]
 CORE_ROUTERS = ["graph.py", "tasks.py", "questions.py", "onboarding.py", "agents.py", "backstage.py"]
-VENDORS = re.compile(r"\b(jira|gitlab|slack|opensearch|kubectl|radar|superset|datadog|github|pagerduty|confluence)\b", re.I)
+VENDORS = re.compile(r"\b(jira|gitlab|slack|opensearch|kubectl|datadog|github|pagerduty|confluence)\b", re.I)
 ALLOWED_VENDOR_FILES = {"constellation/harness/privacy.py", "constellation/harness/onboarding/orchestrator.py",
                         "constellation/harness/onboarding/SKILL.md"}
 
@@ -240,11 +240,6 @@ def test_no_secrets_in_repo():
                 if pat.search(f.read_text(errors="ignore")):
                     hits.append(str(f))
     assert hits == []
-
-
-def test_task_files_do_not_call_discover_for_plugins_directly():
-    bad = [p.name for p in (ROOT / "tasks").glob("*.md") if re.search(r"discover\([^)]*\)\.plugin\b", p.read_text())]
-    assert bad == []
 
 
 def test_every_data_file_is_packaged():

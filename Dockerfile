@@ -13,17 +13,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     CONSTELLATION_HOST=0.0.0.0 \
     CONSTELLATION_PORT=8000
 
-# tree-sitter language packages ship prebuilt wheels; no compiler needed.
-# curl: HEALTHCHECK and the radar plugin (`curl --negotiate -u :`; Debian's curl is built with GSS-API/SPNEGO,
-#   libgssapi-krb5 comes in as its dependency). krb5-user provides `klist`, which the radar plugin uses to
-#   detect a missing or expired ticket. The ticket itself is mounted read-only by the human (KRB5CCNAME=FILE:...).
+# tree-sitter language packages ship prebuilt wheels; no compiler needed. curl serves the HEALTHCHECK, git lets
+# a vendor plugin be installed from a git URL.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl krb5-user \
+    && apt-get install -y --no-install-recommends curl git \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 constellation
-
-# Kerberos client config: realm from DNS (no secrets); mount your own file over it to pin KDCs.
-RUN printf '[libdefaults]\n    default_realm = CORP.WIN.IA55.NET\n    dns_lookup_realm = false\n    dns_lookup_kdc = true\n    rdns = false\n    forwardable = true\n' > /etc/krb5.conf
 
 WORKDIR /app
 COPY pyproject.toml ./
@@ -45,5 +40,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \
     CMD curl -fs "http://localhost:${CONSTELLATION_PORT}/api/health" || exit 1
 
-# Migrations run at app start (migration runner owned by T10), not in a separate process.
+# Database migrations run when the app starts, not in a separate process.
 CMD ["python", "-m", "constellation"]

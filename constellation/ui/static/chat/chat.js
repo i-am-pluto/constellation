@@ -11,7 +11,7 @@
   };
   const PAUSED = "The chat is interrupted. Press Resume to continue, then answer.";
   const EVENTS = ["state", "layer", "message", "tool", "question", "answer", "graph_change", "error", "user_message", "turn"];
-  const NO_ACCESS = /model access|no model|credential|api[_ ]key|ANTHROPIC_API_KEY|DEVEX_AI_GATEWAY_TOKEN/i;
+  const NO_ACCESS = /model access|no model|credential|api[_ ]key|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|claude auth login/i;
   let es = null, pane = null, chatId = null, appId = null, lastSeq = 0, status = null, turning = false;
   let refreshTimer = null, replayTimer = null, replaying = false, sending = false;
   const cards = {};

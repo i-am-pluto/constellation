@@ -18,7 +18,7 @@ from constellation.connectors.categories.logs_search.interface import LogsSearch
 from constellation.connectors.mcp_remote import McpRemote, Unavailable
 
 SERVER_KEY_PREFIX = "plugin:opensearch:opensearch|"
-SERVER_URL = "https://opensearch-mcp.ia55.net/mcp"
+SERVER_URL = None  # no default server: the env var named by endpoint_ref gives the URL
 READ_TOOLS = frozenset({"ListIndexTool", "SearchIndexTool", "CountTool", "IndexMappingTool",
                         "ListIndexPatternsTool"})
 

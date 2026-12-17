@@ -9,7 +9,7 @@ from constellation.harness.onboarding.jobs import Job, Step
 from constellation.sessions.models import SessionEvent
 
 T0 = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
-SKIP_MSG = "Set one of ANTHROPIC_API_KEY or DEVEX_AI_GATEWAY_TOKEN to enable layer 2."
+SKIP_MSG = "Set one of ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to enable layer 2."
 
 
 class FakeEvents:

@@ -16,22 +16,26 @@ def test_key_only():
 
 
 def test_gateway_first_and_env_shape():
-    a = model_access({"DEVEX_AI_GATEWAY_TOKEN": "tok-FAKE", "ANTHROPIC_API_KEY": FAKE})
+    """Any Anthropic-compatible gateway: base URL plus bearer token, preferred over a plain key."""
+    a = model_access({"ANTHROPIC_BASE_URL": "https://gw.example.test", "ANTHROPIC_AUTH_TOKEN": "tok-FAKE",
+                      "ANTHROPIC_API_KEY": FAKE})
     assert a.provider == "gateway"
-    assert a.sdk_env() == {"ANTHROPIC_BASE_URL": "https://devex-ai-gateway.ia55.net", "ANTHROPIC_AUTH_TOKEN": "tok-FAKE", "ANTHROPIC_API_KEY": ""}
+    assert a.sdk_env() == {"ANTHROPIC_BASE_URL": "https://gw.example.test", "ANTHROPIC_AUTH_TOKEN": "tok-FAKE",
+                           "ANTHROPIC_API_KEY": ""}
     _no_leak(a, "tok-FAKE", FAKE)
-    b = model_access({"DEVEX_AI_GATEWAY_TOKEN": "tok-FAKE", "CONSTELLATION_GATEWAY_URL": "https://gw.example.test"})
-    assert b.sdk_env()["ANTHROPIC_BASE_URL"] == "https://gw.example.test"
 
 
-def test_claude_login(tmp_path):
+def test_gateway_needs_both_url_and_token():
+    assert model_access({"ANTHROPIC_AUTH_TOKEN": "tok-FAKE"}).provider is None
+    assert model_access({"ANTHROPIC_BASE_URL": "https://gw.example.test"}).provider is None
+
+
+def test_claude_login_file_is_not_a_provider(tmp_path):
+    """Reading Claude Code's own login file is not supported: claude-code mode uses the CLI's login instead."""
     f = tmp_path / ".credentials.json"
     f.write_text("{}")
-    env = {"CONSTELLATION_AUTH_MODE": "claude_login", "CONSTELLATION_MCP_CREDENTIALS": str(f)}
-    a = model_access(env)
-    assert a.ok and a.provider == "claude_login" and a.sdk_env() == {}
-    assert not model_access({"CONSTELLATION_MCP_CREDENTIALS": str(f), "HOME": str(tmp_path)}).ok  # mode not selected
-    assert not model_access({"CONSTELLATION_AUTH_MODE": "claude_login", "HOME": str(tmp_path / "none")}).ok  # no file
+    assert not model_access({"CONSTELLATION_AUTH_MODE": "claude_login", "CONSTELLATION_MCP_CREDENTIALS": str(f),
+                             "HOME": str(tmp_path)}).ok
 
 
 def test_bedrock_complete():
@@ -66,13 +70,13 @@ def test_vertex():
 def test_nothing():
     a = model_access({})
     assert not a.ok and a.provider is None and a.sdk_env() == {}
-    for name in ("DEVEX_AI_GATEWAY_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "AWS_REGION", "CLAUDE_CODE_USE_VERTEX", "CONSTELLATION_AUTH_MODE"):
+    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "AWS_REGION", "CLAUDE_CODE_USE_VERTEX"):
         assert name in a.message
     assert "Layers 1 and 3" in a.message or "layers 1 and 3" in a.message.lower()
 
 
 def test_defaults_to_os_environ(monkeypatch):
-    for k in ("DEVEX_AI_GATEWAY_TOKEN", "CONSTELLATION_AUTH_MODE", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+    for k in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE)
     a = model_access()

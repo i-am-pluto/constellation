@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "constellation"
 version = "0.1.0"
-description = "Graph-first SDLC automation platform"
+description = "A knowledge graph of your applications and tools, with an agent you can talk to"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.110",
@@ -22,7 +22,9 @@ dependencies = [
     "tree-sitter-java",
     "tree-sitter-go",
     "httpx>=0.27",
-    "python-multipart<0.0.36",  # 0.0.36 is quarantined on the internal mirror (403)
+    "mcp>=2.3,<3",
+    "cryptography>=44",
+    "python-multipart",
 ]
 
 [project.optional-dependencies]
@@ -36,3 +38,7 @@ constellation = ["**/*.md", "**/*.sql", "**/*.html", "**/*.js", "**/*.css", "**/
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "dev_ui: browser tests that need a local browser driver",
+    "live: tests that call a real model or vendor; run with CONSTELLATION_LIVE=1",
+]

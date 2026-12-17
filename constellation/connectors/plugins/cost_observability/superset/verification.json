@@ -1,6 +1,0 @@
-{
-  "verified": true,
-  "checked_on": "2026-12-17",
-  "evidence": "tests/connectors/cost_observability/superset/fixtures/real/RECORDED.md",
-  "notes": "Anonymous CSRF flow and chart/data on cost_ownership_report recorded from the real host (read-only) and parsed by the tests. Group_by variants other than app and month are built from the same query shape but not individually recorded."
-}

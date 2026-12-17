@@ -156,7 +156,7 @@
       case "layer": setLayer(p.name, p.status);
         add(el("div", "ws-div", p.name + ": " + p.status)); break;
       case "message": {
-        const noCreds = /ANTHROPIC_API_KEY|DEVEX_AI_GATEWAY_TOKEN|credential/i.test(p.text || "") && status !== "failed";
+        const noCreds = /ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|claude auth login|credential/i.test(p.text || "") && status !== "failed";
         add(el("div", noCreds ? "ws-callout info" : "ws-msg ws-agent", p.text));
         break;
       }

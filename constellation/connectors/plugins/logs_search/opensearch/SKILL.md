@@ -4,7 +4,7 @@ Guidance for OpenSearch/Elasticsearch-style log clusters. It is a starting point
 index, any query DSL, any REST endpoint the credentials allow.
 
 ## Auth and endpoint
-- Goes through the remote OpenSearch MCP server (`https://opensearch-mcp.ia55.net/mcp`) with the login Claude Code already holds (credential entry `plugin:opensearch:opensearch|...`, read fresh per call, never stored or refreshed). The connector node's `endpoint_ref` is only a label; an env var of that name may override the URL.
+- Goes through a remote OpenSearch MCP server (URL from the env var named by `endpoint_ref`) with the login Claude Code already holds (credential entry `plugin:opensearch:opensearch|...`, read fresh per call, never stored or refreshed). The connector node's `endpoint_ref` is only a label; an env var of that name may override the URL.
 - An expired or missing login raises `Unavailable` telling the user to re-authenticate in Claude Code. In a container the credential file must be mounted read-only (`CONSTELLATION_MCP_CREDENTIALS`).
 - Read-only: only `ListIndexTool`, `SearchIndexTool`, `CountTool`, `IndexMappingTool`, `ListIndexPatternsTool` are reachable. Anything else raises `PermissionError`.
 - `verify()` lists indices and reports ok or the reason; it never raises.
