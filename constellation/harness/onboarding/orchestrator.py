@@ -29,7 +29,7 @@ from constellation.graph.models import Edge, EdgeType, Node, NodeType, user_sour
 from constellation.graph.service import GraphService
 from constellation.harness.base import HarnessRuntime, RunTask, SkillRef
 from constellation.connectors.scrub import scrub, scrub_obj
-from constellation.harness.credentials import ModelAccess, model_access
+from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.onboarding.ask import SessionContext
 from constellation.harness.onboarding.jobs import Job, JobStore, Step
 from constellation.harness.privacy import PrivacyGate

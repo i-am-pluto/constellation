@@ -25,20 +25,25 @@ def write(root, rel, text, when=None):
         os.utime(p, (when, when))
 
 
+@pytest.fixture(autouse=True)
+def org_domain(monkeypatch):
+    monkeypatch.setenv("CONSTELLATION_ORG_EMAIL_DOMAINS", "acme.example")
+
+
 @pytest.fixture
 def repo(tmp_path):
     write(tmp_path, "README.md", "# Demo Repo\n\nHello\n", ts(2026, 1, 10))
     write(tmp_path, "docs/architecture.md", "---\ntitle: System Architecture\nupdated: 2026-01-01\n---\nbody\n")
     write(tmp_path, "docs/adr/0001-use-postgres.md", "# 1. Use Postgres\n")
     write(tmp_path, "docs/runbooks/restart.md",
-          "# Restart\n\n## Owners\n\n- @acme/payments-team\n- alice@arcesium.com\n- bob@example.org\n"
+          "# Restart\n\n## Owners\n\n- @acme/payments-team\n- alice@acme.example\n- bob@example.org\n"
           "- @carol\n", ts(2026, 3, 1))
     write(tmp_path, "docs/changelog.md", "# Changes\n")
     write(tmp_path, "services/billing/README.md", "# Billing\n\nOwner: the Finance Eng team\n", ts(2026, 1, 1))
     write(tmp_path, "services/billing/main.py", "print(1)\n", ts(2026, 6, 1))
     write(tmp_path, "main.py", "print(1)\n", ts(2026, 2, 1))
     write(tmp_path, "CODEOWNERS",
-          "# comment\n* @acme/platform-team\n/services/billing/ @acme/billing-team dana@arcesium.com\n"
+          "# comment\n* @acme/platform-team\n/services/billing/ @acme/billing-team dana@acme.example\n"
           "/docs/architecture.md @eve zed@gmail.com\n")
     return tmp_path
 
@@ -111,7 +116,7 @@ def test_no_emails_stored(repo):
     res = run(repo)
     blob = " ".join(n.model_dump_json() for n in res.nodes) + " ".join(e.model_dump_json() for e in res.edges)
     assert "@" not in blob.replace("@acme", "")  # no email addresses
-    assert "arcesium.com" not in blob and "gmail" not in blob
+    assert "acme.example" not in blob and "gmail" not in blob
 
 
 def test_edges_obey_registry_and_idempotent(repo):
@@ -162,3 +167,10 @@ def test_git_dates(tmp_path):
     p = nodes["document:demo/README.md"].props
     assert p["last_updated"] == "2026-01-05T12:00:00Z"
     assert p["code_last_changed"] == "2026-02-10T12:00:00Z" and p["stale_days"] == 36
+
+
+def test_without_org_domains_every_email_owner_counts(repo, monkeypatch):
+    """With no org domains configured, an owner listed by email is a person whatever the domain."""
+    monkeypatch.delenv("CONSTELLATION_ORG_EMAIL_DOMAINS")
+    nodes = {n.id for n in run(repo).nodes}
+    assert "party:person:bob" in nodes

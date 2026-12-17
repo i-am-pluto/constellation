@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+from constellation.config import org_email_domains
 from constellation.graph.models import Edge, EdgeType, Node, NodeType, scanner_source
 from constellation.scanners.base import RepoContext, ScanResult, Scanner
 from constellation.scanners.walker import walk_repo
@@ -23,7 +24,6 @@ SOURCE = scanner_source(NAME)
 CONF_DOC = 0.95
 CONF_CODEOWNERS = 0.90
 CONF_PROSE = 0.5
-COMPANY_DOMAIN = "arcesium.com"
 
 CODEOWNERS_PATHS = ("CODEOWNERS", ".github/CODEOWNERS", ".gitlab/CODEOWNERS", "docs/CODEOWNERS")
 APP_CONTAINERS = {"services", "apps", "packages", "cmd", "libs", "modules", "projects"}
@@ -75,7 +75,8 @@ class _Parties:
         """Party ids for an owner token (email, @org/team, @handle). Non-company emails are dropped."""
         if "@" in tok and not tok.startswith("@"):
             local, _, domain = tok.partition("@")
-            if domain.lower() != COMPANY_DOMAIN:
+            org = org_email_domains()
+            if org and domain.lower() not in org:  # an outside address is not an owner
                 return []
             pid = self.person(local, confidence)
         else:

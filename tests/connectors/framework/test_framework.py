@@ -137,10 +137,11 @@ def test_run_script_symlink_escape_rejected(plugins_dir, tmp_path):
         tools.run_script("logs_search", "dummy", "link.py")
 
 
-def test_scrub():
-    s = scrub("token=abc123def456 Bearer abcdefghijkl1234 mail a@arcesium.com b@gmail.com "
+def test_scrub(monkeypatch):
+    monkeypatch.setenv("CONSTELLATION_ORG_EMAIL_DOMAINS", "acme.example")
+    s = scrub("token=abc123def456 Bearer abcdefghijkl1234 mail a@acme.example b@gmail.com "
               "acct 1234567890123 AKIAABCDEFGHIJKLMNOP port 8080 url https://u:pw@host/x")
     assert "abc123def456" not in s and "abcdefghijkl1234" not in s
-    assert "a@arcesium.com" in s and "b@gmail.com" not in s
+    assert "a@acme.example" in s and "b@gmail.com" not in s
     assert "1234567890123" not in s and "AKIA" not in s and "u:pw" not in s
     assert "8080" in s

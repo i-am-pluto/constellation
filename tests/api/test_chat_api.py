@@ -19,7 +19,7 @@ from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
 from constellation.harness.base import RunResult
 from constellation.harness.chat.runner import ChatRunner
-from constellation.harness.credentials import ModelAccess, model_access
+from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.onboarding.jobs import JobStore
 from constellation.harness.onboarding.tools import onboarding_registry
 from constellation.sessions.broker import SessionBroker

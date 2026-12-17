@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # Words that only make sense inside the original company or on its author's laptop.
-COMPANY_WORDS = re.compile(r"ia55|devex|dabasp|radar|kerberos|krb5|chotu", re.IGNORECASE)
+COMPANY_WORDS = re.compile(r"ia55|devex|dabasp|radar|kerberos|krb5|chotu|arcesium|datarails|nexus\.", re.IGNORECASE)
 SHIPPED = ["constellation", "tests", "docs", "dev", "fixtures", "Dockerfile", "docker-compose.yml",
            ".env.example", "README.md", "DESIGN.md", "pyproject.toml"]
 # Planning notes describe the clean-up itself, so they may name what was removed.

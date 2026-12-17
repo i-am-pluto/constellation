@@ -16,3 +16,13 @@ class Settings:
 
 def get_settings() -> Settings:
     return Settings()
+
+
+def org_email_domains() -> set[str]:
+    """Email domains that belong to your organisation (`CONSTELLATION_ORG_EMAIL_DOMAINS`, comma separated).
+
+    Owners listed by an address in these domains become people in the graph, and these addresses are not
+    redacted. Empty (the default) means every address counts as an owner and every address is redacted.
+    """
+    raw = os.environ.get("CONSTELLATION_ORG_EMAIL_DOMAINS", "")
+    return {d.strip().lower() for d in raw.split(",") if d.strip()}

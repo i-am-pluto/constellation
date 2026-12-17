@@ -7,7 +7,7 @@ import pytest
 
 from constellation.agents.store import AgentStore
 from constellation.harness.base import RunResult
-from constellation.harness.credentials import ModelAccess, model_access
+from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.onboarding import orchestrator as orch
 from constellation.harness.onboarding.ask import SessionContext
 from constellation.harness.onboarding.jobs import JobStore

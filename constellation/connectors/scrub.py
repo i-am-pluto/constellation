@@ -1,11 +1,11 @@
-"""Redaction helper: run before text is stored in the graph or logged (T20)."""
+"""Redaction: run text through `scrub` before it is stored in the graph, logged, or shown to a model."""
 
 from __future__ import annotations
 
 import re
 from typing import Any
 
-COMPANY_DOMAINS = ("arcesium.com",)
+from constellation.config import org_email_domains
 
 _RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), "[REDACTED:key]"),
@@ -23,7 +23,7 @@ _LONG_NUMBER = re.compile(r"(?<![\w.])\d(?:[\d \-]{7,}\d)(?![\w])")  # 9+ digits
 
 
 def _email_sub(m: re.Match[str]) -> str:
-    return m.group(0) if m.group(1).lower() in COMPANY_DOMAINS else "[REDACTED:email]"
+    return m.group(0) if m.group(1).lower() in org_email_domains() else "[REDACTED:email]"
 
 
 def _number_sub(m: re.Match[str]) -> str:

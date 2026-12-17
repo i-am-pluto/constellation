@@ -18,7 +18,7 @@ from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
 from constellation.connectors.scrub import scrub, scrub_obj
 from constellation.harness.base import HarnessRuntime, RunTask
-from constellation.harness.credentials import ModelAccess, model_access
+from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.onboarding.ask import SessionContext
 from constellation.harness.onboarding.jobs import JobStore
 from constellation.questions.service import QuestionService

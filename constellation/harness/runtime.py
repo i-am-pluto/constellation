@@ -15,7 +15,7 @@ from typing import Any
 
 from constellation.agents.models import AgentDef
 from constellation.harness.base import RunResult, RunTask, SkillRef, ToolSpec
-from constellation.harness.credentials import model_access
+from constellation.harness.model_access import model_access
 from constellation.harness.stub import cap_report
 from constellation.harness.tools import ToolRegistry
 from constellation.harness.transcripts import NullSink, TranscriptSink, truncate_text
