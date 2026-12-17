@@ -9,7 +9,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from constellation.vendors import service
+from constellation.vendors import client as vendor_client
+from constellation.vendors import oauth, service, tokens
+from constellation.vendors.secrets import SecretKeyMissing
 from constellation.vendors.bundle import BundleError
 from constellation.vendors.models import ToolAccess, Vendor, VendorKind
 from constellation.vendors.store import VendorExists, VendorNotFound, VendorStore
@@ -31,6 +33,14 @@ def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status, {"code": code, "message": message})
 
 
+async def _inspect(store: VendorStore, vendor: Vendor) -> Vendor:
+    """Inspect with the vendor's stored logins applied."""
+    async def prepare(server: str, config: dict[str, Any]) -> dict[str, Any]:
+        return await vendor_client.server_config(vendor.id, server, config, store.database_url)
+
+    return await service.inspect(vendor, prepare=prepare)
+
+
 def _get(store: VendorStore, vendor_id: str) -> Vendor:
     try:
         return store.get(vendor_id)
@@ -45,6 +55,25 @@ class VendorCreate(BaseModel):
     categories: list[str] = Field(default_factory=list)
     ref: str | None = None
     subdir: str | None = None
+
+
+class LoginStart(BaseModel):
+    server: str | None = None  # default: the vendor's first http server
+    client_id: str | None = None  # a client registered with the vendor beforehand, if it needs one
+    client_secret: str | None = None
+
+
+class StaticToken(BaseModel):
+    server: str
+    token: str = Field(min_length=1)
+    header: str | None = None  # default Authorization: Bearer <token>
+    env_var: str | None = Field(default=None, pattern=r"^[A-Z_][A-Z0-9_]*$")  # stdio servers read it from env
+
+
+class ToolTest(BaseModel):
+    server: str | None = None
+    tool: str | None = None  # default: the vendor's first read tool
+    args: dict[str, Any] = Field(default_factory=dict)
 
 
 class VendorPatch(BaseModel):
@@ -70,7 +99,7 @@ async def add_vendor(body: VendorCreate, store: VendorStore = Depends(get_vendor
     except VendorExists:
         service.remove_files(vendor)
         raise _error(409, "vendor_exists", f"a vendor {vendor.id!r} already exists; update it instead") from None
-    vendor = await service.inspect(service.place_plugin(vendor))
+    vendor = await _inspect(store, service.place_plugin(vendor))
     return store.save(vendor)
 
 
@@ -81,7 +110,7 @@ def get_vendor(vendor_id: str, store: VendorStore = Depends(get_vendor_store)) -
 
 @router.post("/{vendor_id}/inspect")
 async def inspect_vendor(vendor_id: str, store: VendorStore = Depends(get_vendor_store)) -> Vendor:
-    return store.save(await service.inspect(_get(store, vendor_id)))
+    return store.save(await _inspect(store, _get(store, vendor_id)))
 
 
 @router.post("/{vendor_id}/update")
@@ -91,7 +120,7 @@ async def update_vendor(vendor_id: str, store: VendorStore = Depends(get_vendor_
         vendor = await asyncio.to_thread(service.refetch, _get(store, vendor_id))
     except BundleError as exc:
         raise _error(422, "bad_bundle", str(exc)) from None
-    return store.save(await service.inspect(vendor))
+    return store.save(await _inspect(store, vendor))
 
 
 @router.patch("/{vendor_id}")
@@ -109,7 +138,7 @@ async def patch_vendor(vendor_id: str, body: VendorPatch, store: VendorStore = D
     if body.disabled is True:
         vendor = vendor.model_copy(update={"status": "disabled"})
     elif body.disabled is False and vendor.status == "disabled":
-        vendor = await service.inspect(vendor.model_copy(update={"status": "added"}))
+        vendor = await _inspect(store, vendor.model_copy(update={"status": "added"}))
     return store.save(vendor)
 
 
@@ -119,3 +148,47 @@ def delete_vendor(vendor_id: str, store: VendorStore = Depends(get_vendor_store)
     store.delete(vendor_id)
     service.remove_files(vendor)
     return Response(status_code=204)
+
+
+@router.post("/{vendor_id}/login")
+async def start_login(vendor_id: str, body: LoginStart, store: VendorStore = Depends(get_vendor_store)) -> dict:
+    """Start an OAuth login. Open `authorize_url` in the browser; the vendor sends the person back to
+    /oauth/callback. `authorize_url` is null when the stored login still works."""
+    vendor = _get(store, vendor_id)
+    server = body.server or next((n for n, c in vendor.servers.items() if c.get("type") == "http"), None)
+    if server is None:
+        raise _error(422, "no_http_server", "this vendor has no http server to log in to")
+    try:
+        url = await oauth.start(vendor, server, store, client_id=body.client_id, client_secret=body.client_secret)
+    except SecretKeyMissing as exc:
+        raise _error(409, "secret_key_missing", str(exc)) from None
+    except (ValueError, TimeoutError) as exc:
+        raise _error(422, "login_failed", str(exc)) from None
+    return {"authorize_url": url, "status": "pending" if url else store.get(vendor_id).status}
+
+
+@router.post("/{vendor_id}/token")
+async def save_token(vendor_id: str, body: StaticToken, store: VendorStore = Depends(get_vendor_store)) -> Vendor:
+    """Store a static token (an API key or personal token) for one server, encrypted, then re-inspect."""
+    vendor = _get(store, vendor_id)
+    if body.server not in vendor.servers:
+        raise _error(422, "unknown_server", f"vendor {vendor_id} has no server {body.server!r}")
+    try:
+        tokens.save(vendor_id, body.server, tokens.StoredLogin(kind="static", secret={"token": body.token},
+                                                               header=body.header, env_var=body.env_var),
+                    store.database_url)
+    except SecretKeyMissing as exc:
+        raise _error(409, "secret_key_missing", str(exc)) from None
+    return store.save(await _inspect(store, vendor.model_copy(update={"auth": "token"})))
+
+
+@router.post("/{vendor_id}/test")
+async def test_vendor(vendor_id: str, body: ToolTest, store: VendorStore = Depends(get_vendor_store)) -> dict:
+    """Call one read tool to prove the connection works (never a write tool)."""
+    vendor = _get(store, vendor_id)
+    reads = [t for t in vendor.tools if t.access == "read" and (body.server in (None, t.server))]
+    chosen = next((t for t in reads if body.tool in (None, t.name)), None)
+    if chosen is None:
+        raise _error(422, "no_read_tool", "no matching read tool to test with; inspect the vendor first")
+    outcome = await vendor_client.call_tool(vendor_id, chosen.server, chosen.name, body.args, store.database_url)
+    return {"tool": chosen.key, **outcome.model_dump()}

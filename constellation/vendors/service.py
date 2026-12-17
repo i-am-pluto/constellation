@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from constellation.config import data_dir
 from constellation.connectors.scrub import scrub
 from constellation.vendors import bundle
+from constellation.vendors.client import LoginExpired
 from constellation.vendors.inspect import NeedsLogin, list_tools, merge_inspection
 from constellation.vendors.models import ToolAccess, Vendor, VendorKind, VendorTool
 from constellation.vendors.store import VendorStore
@@ -61,24 +62,30 @@ def place_plugin(vendor: Vendor) -> Vendor:
     return vendor.model_copy(update={"plugin_dir": dest, "servers": manifest.servers, "skills": manifest.skills})
 
 
-async def inspect(vendor: Vendor, headers_for: Any = None, auth_for: Any = None) -> Vendor:
-    """List every server's tools and update status, tools and drift. `headers_for(server_name) -> dict` and
-    `auth_for(server_name) -> httpx2.Auth | None` supply login details (added with vendor login)."""
+async def inspect(vendor: Vendor, prepare: Any = None, auth_for: Any = None) -> Vendor:
+    """List every server's tools and update status, tools and drift.
+
+    `prepare(server_name, config) -> config` (async) applies the stored login, and `auth_for(server_name)` may
+    return an httpx Auth for an interactive OAuth login. Without them servers are reached as configured.
+    """
     if vendor.status == "disabled":
         return vendor
     found: list[VendorTool] = []
-    status, error, auth = "ready", None, vendor.auth
+    status, error, login_kind = "ready", None, vendor.auth
     for server_name, server in vendor.servers.items():
+        auth = auth_for(server_name) if auth_for else None
         try:
-            found += await asyncio.wait_for(
-                list_tools(server_name, server, headers_for(server_name) if headers_for else {},
-                           auth_for(server_name) if auth_for else None), INSPECT_TIMEOUT_S)
-        except NeedsLogin:
-            status, auth = "needs_login", "oauth" if vendor.auth == "none" else vendor.auth
+            config = await prepare(server_name, server) if prepare else server
+            # An interactive login waits for the person in the browser, so it gets no inspection timeout.
+            listing = list_tools(server_name, config, {}, auth)
+            found += await (listing if auth else asyncio.wait_for(listing, INSPECT_TIMEOUT_S))
+        except (NeedsLogin, LoginExpired):
+            status = "needs_login"
+            login_kind = "oauth" if vendor.auth == "none" else vendor.auth
         except Exception as exc:  # unreachable, bad config, server crash: shown on the vendor, not raised
             status, error = "error", scrub(f"{server_name}: {type(exc).__name__}: {exc}")[:500]
             break
-    update: dict[str, Any] = {"status": status, "error": error, "auth": auth,
+    update: dict[str, Any] = {"status": status, "error": error, "auth": login_kind,
                               "checked_at": datetime.now(timezone.utc)}
     if status == "ready":
         tools, drift = merge_inspection(vendor.tools, found)
