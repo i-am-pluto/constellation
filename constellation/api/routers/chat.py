@@ -15,7 +15,7 @@ from constellation.api.routers.onboarding import (get_broker, get_event_log, get
                                                   get_session_jobs)
 from constellation.connectors.scrub import scrub
 from constellation.graph.service import GraphService
-from constellation.harness.base import HarnessRuntime
+from constellation.harness.base import ToolRegistryRuntime
 from constellation.harness.chat.runner import ChatRunner, TurnInProgress
 from constellation.harness.onboarding.jobs import JobStore
 from constellation.questions.service import QuestionService
@@ -38,7 +38,7 @@ def get_chat_runtime_factory() -> Any:
 
 def get_chat_runner(graph: GraphService = Depends(get_graph_service), jobs: JobStore = Depends(get_session_jobs),
                     agents: AgentStore = Depends(get_agent_store),
-                    runtime: HarnessRuntime = Depends(get_harness_runtime), events: Any = Depends(get_event_log),
+                    runtime: ToolRegistryRuntime = Depends(get_harness_runtime), events: Any = Depends(get_event_log),
                     broker: SessionBroker = Depends(get_broker),
                     questions: QuestionService = Depends(get_question_service),
                     runtime_factory: Any = Depends(get_chat_runtime_factory)) -> ChatRunner:

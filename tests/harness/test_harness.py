@@ -7,7 +7,7 @@ from constellation.agents.models import AgentDef
 from constellation.graph.models import Node, NodeType
 from constellation.harness.base import RunTask, ToolSpec
 from constellation.harness.privacy import GraphGrantStore, InMemoryGrantStore, PrivacyGate
-from constellation.harness.runtime import ClaudeSDKRuntime
+from constellation.harness.runtime import ToolRegistrySDKRuntime
 from constellation.harness.stub import StubRuntime, StubStep
 from constellation.harness.tools import MODEL_MAX_CONFIDENCE, HarnessTools
 from constellation.connectors.tools import ConnectorTools
@@ -172,7 +172,7 @@ def test_stub_budget_cap_reports_over_limit(env):
 
 def test_sdk_runtime_smoke_passes_caps(env):
     _, _, _, reg = env
-    rt = ClaudeSDKRuntime(reg)
+    rt = ToolRegistrySDKRuntime(reg)
     opts = rt.build_options(_agent(max_turns=7, max_budget_usd=1.5, tools=["list_scanners"]), [], [])
     assert opts.max_turns == 7 and opts.max_budget_usd == 1.5
     assert opts.allowed_tools == ["mcp__constellation__list_scanners"]

@@ -12,7 +12,7 @@ from constellation.agents.models import AgentDef
 from constellation.agents.runner import AgentDisabled, AgentNotFound, run_agent
 from constellation.agents.store import AgentRun, AgentStore, agent_key
 from constellation.config import get_settings
-from constellation.harness.base import HarnessRuntime, RunTask
+from constellation.harness.base import ToolRegistryRuntime, RunTask
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -33,7 +33,7 @@ def get_agent_store() -> AgentStore:
     return _default_store
 
 
-def get_harness_runtime() -> HarnessRuntime:
+def get_harness_runtime() -> ToolRegistryRuntime:
     raise HTTPException(503, "no harness runtime configured")
 
 
@@ -69,7 +69,7 @@ async def run(
     key: str,
     body: RunRequest,
     store: AgentStore = Depends(get_agent_store),
-    runtime: HarnessRuntime = Depends(get_harness_runtime),
+    runtime: ToolRegistryRuntime = Depends(get_harness_runtime),
 ) -> AgentRun:
     try:
         return await run_agent(

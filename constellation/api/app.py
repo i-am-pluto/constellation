@@ -35,7 +35,7 @@ def get_privacy_gate(request: Request):
 
 
 class LazyRuntime:
-    """HarnessRuntime that builds ClaudeSDKRuntime on first run, so the app starts without a model key
+    """A runtime that builds ToolRegistrySDKRuntime on first run, so the app starts without a model key
     and the SDK is only imported when an agent actually runs."""
 
     def __init__(self, build) -> None:
@@ -50,13 +50,13 @@ class LazyRuntime:
 def get_harness_runtime(request: Request) -> LazyRuntime:
     from constellation.api.routers.graph import get_graph_service
     from constellation.harness.onboarding.tools import onboarding_registry
-    from constellation.harness.runtime import ClaudeSDKRuntime
+    from constellation.harness.runtime import ToolRegistrySDKRuntime
 
     rt = getattr(request.app.state, "harness_runtime", None)
     if rt is None:
         graph, gate = get_graph_service(request), get_privacy_gate(request)
         rt = request.app.state.harness_runtime = LazyRuntime(
-            lambda: ClaudeSDKRuntime(onboarding_registry(graph, model_id=MODEL_ID, gate=gate)))
+            lambda: ToolRegistrySDKRuntime(onboarding_registry(graph, model_id=MODEL_ID, gate=gate)))
     return rt
 
 
@@ -68,7 +68,7 @@ def get_runtime_factory(request: Request):
     graph, gate = get_graph_service(request), get_privacy_gate(request)
     cls = getattr(request.app.state, "runtime_class", None)
     if cls is None:
-        from constellation.harness.runtime import ClaudeSDKRuntime as cls
+        from constellation.harness.runtime import ToolRegistrySDKRuntime as cls
 
     def factory(session):
         return cls(onboarding_registry(graph, session=session, model_id=MODEL_ID, gate=gate))
@@ -84,7 +84,7 @@ def get_chat_runtime_factory(request: Request):
     graph, gate = get_graph_service(request), get_privacy_gate(request)
     cls = getattr(request.app.state, "runtime_class", None)
     if cls is None:
-        from constellation.harness.runtime import ClaudeSDKRuntime as cls
+        from constellation.harness.runtime import ToolRegistrySDKRuntime as cls
 
     def factory(session):
         return cls(chat_tool_registry(graph, session=session, model_id=MODEL_ID, gate=gate))

@@ -14,7 +14,7 @@ from constellation.api.routers.agents import get_agent_store, get_harness_runtim
 from constellation.config import get_settings
 from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
-from constellation.harness.base import HarnessRuntime
+from constellation.harness.base import ToolRegistryRuntime
 from constellation.harness.onboarding.jobs import JobStore
 from constellation.harness.privacy import PrivacyGate
 from constellation.questions.service import QuestionService
@@ -97,7 +97,7 @@ class OnboardingRunner:
 
 def get_session_runner(graph: GraphService = Depends(get_graph_service), jobs: JobStore = Depends(get_session_jobs),
                        agents: AgentStore = Depends(get_agent_store),
-                       runtime: HarnessRuntime = Depends(get_harness_runtime),
+                       runtime: ToolRegistryRuntime = Depends(get_harness_runtime),
                        scanners: ScannerRegistry | None = Depends(get_scanner_registry),
                        gate: PrivacyGate | None = Depends(get_privacy_gate),
                        events: Any = Depends(get_event_log), broker: SessionBroker = Depends(get_broker),

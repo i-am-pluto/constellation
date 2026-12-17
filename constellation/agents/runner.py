@@ -6,7 +6,7 @@ import inspect
 from collections.abc import Sequence
 
 from constellation.agents.store import AgentRun, AgentStore, agent_key
-from constellation.harness.base import HarnessRuntime, RunTask, SkillRef, ToolSpec
+from constellation.harness.base import ToolRegistryRuntime, RunTask, SkillRef, ToolSpec
 from constellation.harness.transcripts import PostgresTranscriptSink
 
 
@@ -20,7 +20,7 @@ class AgentDisabled(RuntimeError):
 
 async def run_agent(
     store: AgentStore,
-    runtime: HarnessRuntime,
+    runtime: ToolRegistryRuntime,
     key: str,
     task: RunTask,
     *,

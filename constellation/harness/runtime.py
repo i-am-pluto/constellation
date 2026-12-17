@@ -1,4 +1,4 @@
-"""claude-agent-sdk implementation of HarnessRuntime (T40).
+"""ToolRegistrySDKRuntime: the older claude-agent-sdk runtime (in-process tools). Replaced by claude_sdk.py.
 
 Caps are enforced in flight: AgentDef.max_turns / max_budget_usd go straight into ClaudeAgentOptions.
 Turns and cost are read from the SDK ResultMessage and reported back, normalised so the agent
@@ -33,7 +33,7 @@ def build_system_prompt(agent_def: AgentDef, skills: Sequence[SkillRef]) -> str:
     return "\n\n".join(parts)
 
 
-class ClaudeSDKRuntime:
+class ToolRegistrySDKRuntime:
     def __init__(self, registry: ToolRegistry, *, default_model: str | None = None) -> None:
         self.registry, self.default_model = registry, default_model
 

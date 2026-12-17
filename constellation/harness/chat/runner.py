@@ -17,7 +17,7 @@ from constellation.agents.models import AgentDef
 from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
 from constellation.connectors.scrub import scrub, scrub_obj
-from constellation.harness.base import HarnessRuntime, RunTask
+from constellation.harness.base import ToolRegistryRuntime, RunTask
 from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.onboarding.ask import SessionContext
 from constellation.harness.onboarding.jobs import JobStore
@@ -80,11 +80,11 @@ def history_item(ev: Any) -> dict[str, str] | None:
 
 
 class ChatRunner:
-    """`runtime_factory(session) -> HarnessRuntime` builds the per-turn runtime so its registry has ask_user."""
+    """`runtime_factory(session) -> ToolRegistryRuntime` builds the per-turn runtime so its registry has ask_user."""
 
-    def __init__(self, *, graph: Any, agents: AgentStore, jobs: JobStore, runtime: HarnessRuntime | None = None,
+    def __init__(self, *, graph: Any, agents: AgentStore, jobs: JobStore, runtime: ToolRegistryRuntime | None = None,
                  events: Any = None, broker: Any = None, recorder: Any = None, questions: Any = None,
-                 runtime_factory: Callable[[SessionContext], HarnessRuntime] | None = None,
+                 runtime_factory: Callable[[SessionContext], ToolRegistryRuntime] | None = None,
                  access: Callable[[], ModelAccess] = model_access, poll_interval: float = 2.0) -> None:
         self.graph, self.agents, self.jobs, self.runtime = graph, agents, jobs, runtime
         self.events = events if events is not None else getattr(jobs, "events", None)

@@ -27,7 +27,7 @@ from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
 from constellation.graph.models import Edge, EdgeType, Node, NodeType, user_source
 from constellation.graph.service import GraphService
-from constellation.harness.base import HarnessRuntime, RunTask, SkillRef
+from constellation.harness.base import ToolRegistryRuntime, RunTask, SkillRef
 from constellation.connectors.scrub import scrub, scrub_obj
 from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.onboarding.ask import SessionContext
@@ -132,13 +132,13 @@ def _line(text: str) -> str:
 
 
 class Onboarding:
-    """`runtime_factory(session) -> HarnessRuntime`, when given, builds the layer-2 runtime per job so its tool
+    """`runtime_factory(session) -> ToolRegistryRuntime`, when given, builds the layer-2 runtime per job so its tool
     registry can include `ask_user`; otherwise `runtime` is used as is and the agent cannot ask."""
 
-    def __init__(self, *, graph: GraphService, agents: AgentStore, runtime: HarnessRuntime, jobs: JobStore,
+    def __init__(self, *, graph: GraphService, agents: AgentStore, runtime: ToolRegistryRuntime, jobs: JobStore,
                  scanners: ScannerRegistry | None = None, gate: PrivacyGate | None = None,
                  events: Any = None, broker: Any = None, recorder: Any = None, questions: Any = None,
-                 runtime_factory: Callable[[SessionContext], HarnessRuntime] | None = None,
+                 runtime_factory: Callable[[SessionContext], ToolRegistryRuntime] | None = None,
                  access: Callable[[], ModelAccess] = model_access, poll_interval: float = 2.0) -> None:
         self.graph, self.agents, self.runtime, self.jobs = graph, agents, runtime, jobs
         self.scanners = scanners or discover()

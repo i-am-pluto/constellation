@@ -13,7 +13,7 @@ from constellation.api.routers import agents as agents_router
 from constellation.api.routers import transcripts as transcripts_router
 from constellation.graph.migrate import run_migrations
 from constellation.harness.base import RunTask, ToolSpec
-from constellation.harness.runtime import ClaudeSDKRuntime
+from constellation.harness.runtime import ToolRegistrySDKRuntime
 from constellation.harness.stub import StubRuntime, StubStep
 from constellation.harness.tools import ToolRegistry
 from constellation.harness.transcripts import MAX_TOOL_RESULT_CHARS, PostgresTranscriptSink, list_transcript
@@ -116,7 +116,7 @@ def test_sdk_runtime_records_stream(monkeypatch, registry):
 
     sink = ListSink(); sink.rows = []
     agent = AgentDef(id="agent:a", name="a", system_prompt="p", tools=["echo"])
-    res = asyncio.run(ClaudeSDKRuntime(registry).run(agent, RunTask(instruction="go"), sink=sink))
+    res = asyncio.run(ToolRegistrySDKRuntime(registry).run(agent, RunTask(instruction="go"), sink=sink))
     assert res.ok and res.output == "fin"
     assert [r for r, _ in sink.rows] == ["user", "assistant", "tool_use", "tool_result", "result"]
     assert sink.rows[2][1]["name"] == "echo" and sink.rows[3][1]["text"].endswith("[truncated]")
