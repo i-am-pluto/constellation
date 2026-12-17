@@ -1,0 +1,71 @@
+"""The tool catalog: every tool Constellation offers an agent, and which runs may see it.
+
+A tool is a `ToolDef`: a name, a description the model reads, a JSON schema for its arguments, whether it only
+reads, and a handler. Which tools a run sees depends on its RunContext (for example only onboarding runs may
+record facts, and only chat turns may propose changes). Handlers raise `ToolFailure` with a sentence the model
+can act on; everything they return is redacted before it leaves the server.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from constellation.tools.run_tokens import RunContext
+
+
+class ToolFailure(Exception):
+    """A tool could not do what was asked; the message goes back to the model as the tool's error."""
+
+
+@dataclass
+class ToolCall:
+    """What a handler receives: the shared services, who is calling, and the arguments."""
+
+    services: Any  # constellation.tools.server.ToolServices
+    context: RunContext
+    args: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolDef:
+    name: str
+    description: str
+    properties: dict[str, Any]
+    required: list[str]
+    read_only: bool
+    handler: Callable[[ToolCall], Any]
+    available: Callable[[RunContext], bool] = field(default=lambda context: True)
+
+    @property
+    def input_schema(self) -> dict[str, Any]:
+        return {"type": "object", "properties": self.properties, "required": self.required}
+
+
+STRING = {"type": "string"}
+OBJECT = {"type": "object"}
+NUMBER = {"type": "number"}
+
+
+def in_chat(context: RunContext) -> bool:
+    return context.chat_id is not None
+
+
+def may_write_model_facts(context: RunContext) -> bool:
+    return context.may_write_model_facts
+
+
+def has_repo(context: RunContext) -> bool:
+    return context.repo_root is not None
+
+
+def all_tools() -> list[ToolDef]:
+    """Every tool, in the order models see them. Imported lazily so the modules can import this one."""
+    from constellation.tools import graph_tools, proposal_tools, scan_tools
+
+    return [*graph_tools.TOOLS, *scan_tools.TOOLS, *proposal_tools.TOOLS]
+
+
+def tools_for(context: RunContext) -> list[ToolDef]:
+    return [t for t in all_tools() if t.available(context)]

@@ -126,6 +126,15 @@ def create_app() -> FastAPI:
         app.state.session_broker = SessionBroker()
         JobStore(url, app.state.event_log).sweep_interrupted()  # jobs left running by a dead process
 
+        from constellation.chat.proposals import ProposalService
+        from constellation.questions.service import QuestionService
+        from constellation.tools.run_tokens import RunTokens
+        from constellation.tools.server import ToolServices, mount_tools
+
+        # The tools every agent run reaches over MCP at /mcp, whichever harness mode runs it.
+        mount_tools(app, ToolServices(graph=app.state.graph_service, questions=QuestionService(app.state.graph_service),
+                                      proposals=ProposalService(url)), RunTokens())
+
     @app.get("/", include_in_schema=False)
     def index() -> RedirectResponse:
         return RedirectResponse("/chat")

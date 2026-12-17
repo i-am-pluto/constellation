@@ -1,0 +1,93 @@
+"""Chat tools that suggest a change. Each one stores a proposal and returns at once; a person decides later."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import ValidationError
+
+from constellation.connectors.scrub import scrub, scrub_obj
+from constellation.graph.models import Edge, Node
+from constellation.questions.models import QuestionStatus
+from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat
+
+PENDING_NOTE = "A person will accept or reject this in the chat. Do not wait for it; finish your reply."
+
+
+def _check_graph_change(call: ToolCall, kind: str, spec: dict[str, Any]) -> None:
+    """Fail now, while the agent can still fix it, rather than when the person accepts."""
+    graph = call.services.graph
+    try:
+        if kind == "node":
+            Node(**{"name": spec.get("id", ""), **spec, "source": "user:check", "confidence": 1.0})
+        elif kind == "edge":
+            Edge(**spec, source="user:check", confidence=1.0)
+            missing = [end for end in (spec.get("src"), spec.get("dst")) if graph.get_node(end) is None]
+            if missing:
+                raise ToolFailure(f"{', '.join(missing)} not in the graph; propose those nodes first")
+        else:
+            raise ToolFailure("kind must be node or edge")
+    except ValidationError as exc:
+        raise ToolFailure(f"invalid {kind}: {exc.errors()[0]['msg']}") from None
+    type_name = spec.get("type")
+    known = graph.type_registry()
+    names = set(known.node_types) if kind == "node" else {t.name for t in known.edge_types}
+    if type_name not in names:
+        raise ToolFailure(f"unknown {kind} type {type_name!r}; known: {', '.join(sorted(names))}")
+
+
+def propose_graph_change(call: ToolCall) -> Any:
+    kind, spec = call.args.get("kind"), scrub_obj(call.args.get("spec") or {})
+    if not isinstance(spec, dict):
+        raise ToolFailure("spec must be an object")
+    spec = {k: v for k, v in spec.items() if k not in ("confidence", "source", "locked", "tombstoned")}
+    _check_graph_change(call, kind, spec)
+    proposal = call.services.proposals.create(chat_id=call.context.chat_id, kind="graph_change",
+                                              payload={"kind": kind, "spec": spec},
+                                              reason=scrub(str(call.args.get("reason") or "")))
+    return {"proposal_id": proposal.id, "status": "pending", "note": PENDING_NOTE}
+
+
+def propose_answer(call: ToolCall) -> Any:
+    question_id, action = call.args["question_id"], call.args.get("action", "accept")
+    if action not in ("accept", "reject", "edit"):
+        raise ToolFailure("action must be accept, reject or edit")
+    try:
+        question = call.services.questions.get(question_id)
+    except LookupError:
+        raise ToolFailure(f"no question {question_id!r}") from None
+    if question.status != QuestionStatus.OPEN:
+        raise ToolFailure("that question is already answered")
+    value = scrub_obj(call.args.get("value")) if action == "edit" else None
+    if action == "edit" and not value:
+        raise ToolFailure("an edit needs a value")
+    proposal = call.services.proposals.create(
+        chat_id=call.context.chat_id, kind="answer",
+        payload={"question_id": question_id, "question": question.text, "action": action, "value": value},
+        reason=scrub(str(call.args.get("reason") or "")))
+    return {"proposal_id": proposal.id, "status": "pending", "note": PENDING_NOTE}
+
+
+def show_in_graph(call: ToolCall) -> Any:
+    """Asks the chat page to focus its graph on these nodes; the page reads the result of this tool call."""
+    ids = [str(i) for i in (call.args.get("node_ids") or [])][:50]
+    graph = call.services.graph
+    found = [i for i in ids if graph.get_node(i) is not None]
+    if not found:
+        raise ToolFailure("none of those ids are nodes in the graph")
+    return {"show": found, "missing": [i for i in ids if i not in found]}
+
+
+TOOLS = [
+    ToolDef("propose_graph_change",
+            "Suggest adding or correcting a node {id, type, name, props} or an edge {type, src, dst, props}. "
+            "A person accepts or rejects it in the chat; it returns at once.",
+            {"kind": {"type": "string", "enum": ["node", "edge"]}, "spec": OBJECT, "reason": STRING},
+            ["kind", "spec", "reason"], False, propose_graph_change, in_chat),
+    ToolDef("propose_answer", "Suggest an answer to an open question (accept its proposal, reject it, or edit "
+            "with a value). A person confirms it in the chat.",
+            {"question_id": STRING, "action": {"type": "string", "enum": ["accept", "reject", "edit"]},
+             "value": OBJECT, "reason": STRING}, ["question_id", "action", "reason"], False, propose_answer, in_chat),
+    ToolDef("show_in_graph", "Highlight nodes in the graph next to the chat.",
+            {"node_ids": {"type": "array", "items": STRING}}, ["node_ids"], True, show_in_graph, in_chat),
+]

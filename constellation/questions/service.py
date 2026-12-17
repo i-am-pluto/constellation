@@ -145,6 +145,24 @@ class QuestionService:
             rows = conn.execute(sql + " ORDER BY group_key, id", args).fetchall()
         return [_to_question(r) for r in rows]
 
+    def add_question(self, *, scope: str, subject_id: str, group: str, text: str,
+                     proposed: dict[str, Any] | None = None) -> Question:
+        """Store a question the agent wants a person to answer later. It does not wait for the answer.
+
+        Ids are `ask:<scope>:<n>`; asking the same text again in the same scope returns the existing question.
+        """
+        with psycopg.connect(self.store.database_url, row_factory=dict_row) as conn:
+            same = conn.execute("SELECT * FROM questions WHERE id LIKE %s AND text = %s",
+                                (f"ask:{scope}:%", text)).fetchone()
+            if same is not None:
+                return _to_question(same)
+            n = conn.execute("SELECT count(*) AS n FROM questions WHERE id LIKE %s", (f"ask:{scope}:%",)).fetchone()["n"]
+            row = conn.execute(
+                "INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
+                " VALUES (%s, %s, %s, %s, %s, 0) RETURNING *",
+                (f"ask:{scope}:{n + 1}", group, subject_id, text, Jsonb(proposed or {}))).fetchone()
+        return _to_question(row)
+
     def get(self, question_id: str) -> Question:
         with psycopg.connect(self.store.database_url, row_factory=dict_row) as conn:
             row = conn.execute("SELECT * FROM questions WHERE id = %s", (question_id,)).fetchone()
