@@ -1,6 +1,6 @@
-"""Merge-policy service (GraphService) on top of PostgresGraphStore.
+"""GraphService: the merge rules that decide whether a write may change a fact, on top of PostgresGraphStore.
 
-Rules (all non-user writes are "scanner/model" writes):
+Rules (every write that is not a user's is a scanner or model write):
 - user write: confidence forced to 1.0, locked, props REPLACED, always applied; only a user write can
   restore a tombstoned fact.
 - non-user write is ignored if the target is tombstoned, locked, or the writer ranks lower.
@@ -18,11 +18,10 @@ from typing import Any, TypeVar
 from constellation.graph.models import (
     CodeFact,
     Edge,
-    EdgeType,
     GraphEvent,
     Node,
-    NodeType,
     Subgraph,
+    TypeRegistry,
     source_rank,
 )
 from constellation.graph.store import PostgresGraphStore, code_fact_id
@@ -32,7 +31,7 @@ T = TypeVar("T", Node, Edge, CodeFact)
 
 
 class GraphValidationError(ValueError):
-    """Edge type unknown, endpoint missing, or (src,dst) node types not allowed for the edge type."""
+    """A node or edge type is unknown, an edge endpoint is missing, or the edge type does not join those node types."""
 
 
 def _content(obj: Node | Edge | CodeFact) -> tuple:
@@ -44,8 +43,10 @@ def _decide(existing: T | None, incoming: T) -> tuple[T | None, str | None, bool
     """Return (object to write | None, event action override | None, record_event)."""
     inc_rank = source_rank(incoming.source)
     if inc_rank == RANK_USER:
-        new = incoming.model_copy(update={"confidence": 1.0, "locked": True})
-        return new, None, True
+        update: dict[str, Any] = {"confidence": 1.0, "locked": True}
+        if isinstance(existing, Edge) and not incoming.connection_info:
+            update["connection_info"] = existing.connection_info
+        return incoming.model_copy(update=update), None, True
     if existing is None:
         return incoming.model_copy(update={"locked": False, "tombstoned": False}), None, True
     if existing.tombstoned or existing.locked:
@@ -56,16 +57,34 @@ def _decide(existing: T | None, incoming: T) -> tuple[T | None, str | None, bool
     if _content(existing) == _content(incoming):
         return existing.model_copy(update={"last_verified_at": incoming.last_verified_at}), None, False
     props = {**existing.props, **incoming.props} if inc_rank == ex_rank else incoming.props
-    return incoming.model_copy(update={"props": props, "locked": False, "tombstoned": False}), None, True
+    update = {"props": props, "locked": False, "tombstoned": False}
+    if isinstance(existing, Edge) and not incoming.connection_info:
+        update["connection_info"] = existing.connection_info  # a rescan never erases a person's note
+    return incoming.model_copy(update=update), None, True
 
 
 class GraphService:
+    """Reads and writes the graph, applying the merge rules in the module docstring to every write."""
+
     def __init__(self, store: PostgresGraphStore) -> None:
         self.store = store
+        self._known_node_types: set[str] = set()  # cache of node_types; reloaded when a name is missing
+
+    # ------------------------------------------------------------ types
+
+    def type_registry(self) -> TypeRegistry:
+        return self.store.type_registry()
+
+    def _check_node_type(self, type_name: str) -> None:
+        if type_name not in self._known_node_types:
+            self._known_node_types = self.store.node_type_names()
+        if type_name not in self._known_node_types:
+            raise GraphValidationError(f"unknown node type {type_name!r}: add it to node_types first")
 
     # ------------------------------------------------------------ nodes
 
     def upsert_node(self, node: Node, *, actor: str) -> Node:
+        self._check_node_type(node.type)
         existing = self.store.get_node(node.id, include_tombstoned=True)
         new, action, rec = _decide(existing, node)
         if new is None:
@@ -75,7 +94,11 @@ class GraphService:
     def get_node(self, node_id: str) -> Node | None:
         return self.store.get_node(node_id)
 
-    def list_nodes(self, *, type: NodeType | None = None, min_conf: float = 0.0,
+    def search(self, query: str, *, type: str | None = None, limit: int = 25) -> list[Node]:
+        """Nodes whose name or id contains `query`, best matches first (see PostgresGraphStore.search_nodes)."""
+        return self.store.search_nodes(query, type=type, limit=max(1, min(limit, 100)))
+
+    def list_nodes(self, *, type: str | None = None, min_conf: float = 0.0,
                    limit: int = 1000, offset: int = 0) -> list[Node]:
         return self.store.list_nodes(type=type, min_conf=min_conf, limit=limit, offset=offset)
 
@@ -88,16 +111,14 @@ class GraphService:
     # ------------------------------------------------------------ edges
 
     def _validate_edge(self, edge: Edge) -> None:
-        if not self.store.edge_type_exists(edge.type.value):
-            raise GraphValidationError(f"unknown edge type {edge.type.value!r}")
+        if not self.store.edge_type_exists(edge.type):
+            raise GraphValidationError(f"unknown edge type {edge.type!r}")
         src = self.store.get_node(edge.src, include_tombstoned=True)
         dst = self.store.get_node(edge.dst, include_tombstoned=True)
         if src is None or dst is None:
             raise GraphValidationError(f"edge {edge.id}: missing endpoint node(s)")
-        if not self.store.edge_pair_allowed(edge.type.value, src.type.value, dst.type.value):
-            raise GraphValidationError(
-                f"edge type {edge.type.value!r} does not allow {src.type.value} -> {dst.type.value}"
-            )
+        if not self.store.edge_pair_allowed(edge.type, src.type, dst.type):
+            raise GraphValidationError(f"edge type {edge.type!r} does not allow {src.type} -> {dst.type}")
 
     def upsert_edge(self, edge: Edge, *, actor: str) -> Edge:
         self._validate_edge(edge)
@@ -110,7 +131,15 @@ class GraphService:
     def get_edge(self, edge_id: str) -> Edge | None:
         return self.store.get_edge(edge_id)
 
-    def list_edges(self, *, type: EdgeType | None = None, src: str | None = None, dst: str | None = None,
+    def set_connection_info(self, edge_id: str, text: str, *, actor: str) -> Edge:
+        """Replace the connection info note on an edge. A person's note, so it is recorded under their name."""
+        existing = self.store.get_edge(edge_id)
+        if existing is None:
+            raise KeyError(edge_id)
+        return self.store.put_edge(existing.model_copy(update={"connection_info": text}), actor=actor,
+                                   action="update")
+
+    def list_edges(self, *, type: str | None = None, src: str | None = None, dst: str | None = None,
                    min_conf: float = 0.0, limit: int = 1000, offset: int = 0) -> list[Edge]:
         return self.store.list_edges(type=type, src=src, dst=dst, min_conf=min_conf, limit=limit, offset=offset)
 
@@ -134,7 +163,7 @@ class GraphService:
 
     # ------------------------------------------------------------ traversal passthrough
 
-    def neighbors(self, node_id: str, *, edge_types: Sequence[EdgeType] | None = None,
+    def neighbors(self, node_id: str, *, edge_types: Sequence[str] | None = None,
                   direction: str = "both", min_conf: float = 0.0) -> list[tuple[Edge, Node]]:
         return self.store.neighbors(node_id, edge_types=edge_types, direction=direction, min_conf=min_conf)
 

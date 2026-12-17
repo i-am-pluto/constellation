@@ -104,7 +104,7 @@ def test_scanner_full_and_incremental(tmp_path):
     assert s.supports(ctx)
     full = s.scan(ctx)
     assert any(n.id == "application:payments-api" for n in full.nodes)
-    assert next(e for e in full.edges if e.type.value == "contains").props["catalog_file"] == "svc/catalog-info.yaml"
+    assert next(e for e in full.edges if e.type == "contains").props["catalog_file"] == "svc/catalog-info.yaml"
     assert s.scan(ctx, ["other.yaml", "gone/catalog-info.yaml"]).nodes == []
     assert s.scan(ctx, ["svc/catalog-info.yaml"]).nodes
 

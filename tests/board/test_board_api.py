@@ -20,7 +20,7 @@ def test_create_and_dedupe(client, seeded):
     r2 = mk(client)
     assert r2.status_code == 200 and r2.json()["id"] == t["id"] and r2.json()["created"] is False
     assert len(client.get("/api/tasks").json()) == 1
-    assert seeded.get_node(t["id"]).type.value == "task"
+    assert seeded.get_node(t["id"]).type == "task"
 
 
 def test_create_validation(client):
@@ -34,7 +34,7 @@ def test_tracker_edge_and_repo_link(client, seeded):
     t = mk(client, tracker_id="connector:tracker", linked=["application:pay", "repository:mono"]).json()
     assert t["repository_id"] == "repository:mono"
     edges = seeded.list_edges(src=t["id"])
-    assert sorted((e.type.value, e.dst) for e in edges) == [
+    assert sorted((e.type, e.dst) for e in edges) == [
         ("concerns", "application:pay"), ("concerns", "repository:mono"), ("tracked_in", "connector:tracker")]
     assert [x["id"] for x in client.get("/api/tasks", params={"app": "repository:mono"}).json()] == [t["id"]]
 

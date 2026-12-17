@@ -1,4 +1,4 @@
-"""Gap detection, question generation and answer application (T42).
+"""Gap detection, question generation and answer application.
 
 Questions come from two sources: required edges missing per completeness.json ("gap") and live
 facts below the confidence threshold ("confirm"). Locked facts never produce questions. Question ids
@@ -108,14 +108,14 @@ class QuestionService:
                 continue
             out.append(Question(
                 id=f"confirm:{n.id}", group=f"{n.id}/facts", subject_id=n.id,
-                text=f"Is {n.type.value} {_clip(n.name)} correct?",
+                text=f"Is {n.type} {_clip(n.name)} correct?",
                 proposed={"mode": "confirm", "props": n.props}, confidence=n.confidence))
         for e in edges:
             if e.locked:
                 continue
             out.append(Question(
                 id=f"confirm:{e.id}", group=f"{self._edge_owner(e)}/{_edge_kind(e)}", subject_id=e.id,
-                text=f"Is it right that {e.src} {e.type.value} {e.dst}?",
+                text=f"Is it right that {e.src} {e.type} {e.dst}?",
                 proposed={"mode": "confirm", "props": e.props}, confidence=e.confidence))
         return out
 
@@ -127,9 +127,14 @@ class QuestionService:
 
     # ------------------------------------------------------------ reading
 
-    def list_questions(self, *, group: str | None = None, status: QuestionStatus | None = None) -> list[Question]:
-        """`group` matches exactly, or as an application prefix (`application:x` matches `application:x/owners`)."""
+    def list_questions(self, *, group: str | None = None, subject_id: str | None = None,
+                       status: QuestionStatus | None = None) -> list[Question]:
+        """`group` matches exactly or as an application prefix (`application:x` matches `application:x/owners`);
+        `subject_id` matches only questions about that exact node or edge."""
         sql, args = "SELECT * FROM questions WHERE true", []
+        if subject_id:
+            sql += " AND subject_id = %s"
+            args.append(subject_id)
         if group:
             sql += " AND (group_key = %s OR group_key LIKE %s)"
             args += [group, group.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"]
@@ -190,14 +195,14 @@ class QuestionService:
             raise ValueError("this question has no suggestion: use edit with value {'dst': <node id>}")
         props = value.get("props", {}) if ans.action == "edit" else {}
         src, dst_ = (dst, q.subject_id) if p["direction"] == "in" else (q.subject_id, dst)
-        edge = Edge(type=EdgeType(p["edge_type"]), src=src, dst=dst_, props=props, confidence=1.0,
+        edge = Edge(type=p["edge_type"], src=src, dst=dst_, props=props, confidence=1.0,
                     source=f"user:{ans.answered_by}")
         return self.graph.upsert_edge(edge, actor=edge.source), QuestionStatus.ANSWERED
 
 
 def _edge_kind(e: Edge) -> str:
     return {"owned_by": "owners", "contains": "repositories", "deployed_as": "deployments"}.get(
-        e.type.value, "connectors" if e.type.value in {
+        e.type, "connectors" if e.type in {
             "logs_in", "alerts_to", "tracked_in", "notifies_via", "costs_in"} else "facts")
 
 

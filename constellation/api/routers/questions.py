@@ -1,4 +1,4 @@
-"""GET /api/questions?group=, POST /api/questions/{id}/answer."""
+"""Questions API: list open questions (by group or by exact subject) and answer them."""
 
 from __future__ import annotations
 
@@ -35,9 +35,11 @@ class AnswerBody(BaseModel):
 
 
 @router.get("")
-def list_questions(group: str | None = None, status: QuestionStatus | None = QuestionStatus.OPEN,
+def list_questions(group: str | None = None, subject_id: str | None = None,
+                   status: QuestionStatus | None = QuestionStatus.OPEN,
                    svc: QuestionService = Depends(get_question_service)) -> list[Question]:
-    return svc.list_questions(group=group, status=status)
+    """`group` also matches the groups under it; `subject_id` matches only questions about that exact node or edge."""
+    return svc.list_questions(group=group, subject_id=subject_id, status=status)
 
 
 @router.post("/{question_id:path}/answer")

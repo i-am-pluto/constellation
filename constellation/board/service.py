@@ -105,7 +105,7 @@ class BoardService:
             row = conn.execute(
                 "INSERT INTO nodes (id,type,name,props,confidence,source,last_verified_at,locked,tombstoned)"
                 " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING RETURNING id",
-                (node.id, node.type.value, node.name, _jsonb(node.props), node.confidence, node.source,
+                (node.id, node.type, node.name, _jsonb(node.props), node.confidence, node.source,
                  node.last_verified_at, node.locked, node.tombstoned),
             ).fetchone()
             if row is None:

@@ -35,7 +35,7 @@ def _source_kind(source: str) -> str:
 
 
 def _brief(item: Any) -> dict[str, Any]:
-    return {"id": item.id, "type": item.type.value, "name": getattr(item, "name", None) or item.id,
+    return {"id": item.id, "type": item.type, "name": getattr(item, "name", None) or item.id,
             "confidence": item.confidence, "locked": item.locked, "source": item.source}
 
 
@@ -65,10 +65,10 @@ class ChatTools:
         near = self.graph.neighbors(node.id)
         counts: dict[str, int] = {}
         for _e, n in near:
-            counts[n.type.value] = counts.get(n.type.value, 0) + 1
+            counts[n.type] = counts.get(n.type, 0) + 1
         return {"node": _brief(node) | {"props": node.props}, "counts": counts,
-                "neighbours": [{"edge": e.type.value, "edge_id": e.id, "direction": "out" if e.src == node.id else "in",
-                                "id": n.id, "type": n.type.value, "name": n.name, "confidence": e.confidence}
+                "neighbours": [{"edge": e.type, "edge_id": e.id, "direction": "out" if e.src == node.id else "in",
+                                "id": n.id, "type": n.type, "name": n.name, "confidence": e.confidence}
                                for e, n in near[:MAX_LIST]]}
 
     def list_gaps(self, a: dict[str, Any]) -> Any:

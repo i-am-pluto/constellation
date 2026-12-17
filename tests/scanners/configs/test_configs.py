@@ -77,11 +77,11 @@ def by_name(name):
 
 
 def ids(res: ScanResult, kind: str):
-    return {n.id for n in res.nodes if n.type.value == kind}
+    return {n.id for n in res.nodes if n.type == kind}
 
 
 def edge_set(res, t):
-    return {(e.src, e.dst) for e in res.edges if e.type.value == t}
+    return {(e.src, e.dst) for e in res.edges if e.type == t}
 
 
 def test_discovery_and_supports(ctx):
@@ -99,12 +99,12 @@ def test_nothing_supported_in_empty_repo(tmp_path):
 
 def test_dockerfile(ctx):
     res = by_name("config-dockerfile").scan(ctx, ["svc/Dockerfile"])
-    dep = next(n for n in res.nodes if n.type.value == "deployment")
+    dep = next(n for n in res.nodes if n.type == "deployment")
     assert dep.props["base_image"] == "python:3.12-slim"
     assert dep.props["exposed_ports"] == ["8080", "9090"]
     assert dep.props["entrypoint"] == "python -m demo" and dep.props["cmd"] == "--serve"
     assert dep.confidence == 0.9 and dep.source == "scanner:config-dockerfile"
-    app = next(n for n in res.nodes if n.type.value == "application")
+    app = next(n for n in res.nodes if n.type == "application")
     assert app.id == "application:svc" and app.confidence == 0.7
     assert ("application:svc", dep.id) in edge_set(res, "deployed_as")
     assert ("repository:demo", "application:svc") in edge_set(res, "contains")
@@ -142,7 +142,7 @@ def test_github_actions(ctx):
 
 def test_terraform(ctx):
     res = by_name("config-terraform").scan(ctx)
-    dep = next(n for n in res.nodes if n.type.value == "deployment")
+    dep = next(n for n in res.nodes if n.type == "deployment")
     assert dep.id == "deployment:demo:tf:infra"
     assert dep.props["clusters"] == ["main"] and dep.props["queues"] == ["jobs"] and dep.props["buckets"] == ["data"]
     assert dep.props["modules"] == ["./modules/net"] and dep.props["resource_count"] == 4  # commented one ignored
@@ -161,7 +161,7 @@ def test_deps_internal_and_connector_hints(ctx):
     assert ("application:demo_app", "application:demo-lib") in dp
     assert ("application:core", "application:util") in dp
     assert not any(src == "application:tool" for src, _ in dp)
-    hints = {(e.src, e.dst, e.type.value, e.confidence) for e in res.edges if e.dst.startswith("connector:")}
+    hints = {(e.src, e.dst, e.type, e.confidence) for e in res.edges if e.dst.startswith("connector:")}
     assert ("application:demo_app", "connector:opensearch", "logs_in", 0.6) in hints
     assert ("application:demo_app", "connector:slack", "notifies_via", 0.6) in hints
     assert ("application:demo-web", "connector:slack", "notifies_via", 0.6) in hints

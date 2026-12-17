@@ -51,7 +51,7 @@ class Builder:
 
     def node(self, type_: NodeType, key: str, name: str, props: dict[str, Any] | None = None,
              conf: float = EXPLICIT) -> str:
-        nid = f"{type_.value}:{key}"
+        nid = f"{type_}:{key}"
         new = Node(id=nid, type=type_, name=name, props=dict(props or {}), confidence=conf, source=self.source)
         old = self._nodes.get(nid)
         if old is None:
@@ -71,7 +71,7 @@ class Builder:
              props: dict[str, Any] | None = None) -> None:
         pair = (NodeType(src.split(":", 1)[0]), NodeType(dst.split(":", 1)[0]))
         if not EDGE_TYPE_REGISTRY[type_].allows(*pair):
-            raise ValueError(f"edge {type_.value} not allowed for {pair[0].value}->{pair[1].value}")
+            raise ValueError(f"edge {type_} not allowed for {pair[0]}->{pair[1]}")
         e = Edge(type=type_, src=src, dst=dst, props=dict(props or {}), confidence=conf, source=self.source)
         old = self._edges.get(e.id)
         if old is None or old.confidence < conf:

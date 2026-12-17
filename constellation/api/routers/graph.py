@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from pydantic import BaseModel, Field, ValidationError
 
 from constellation.connectors.registry import Registry, default_registry
-from constellation.graph.models import Edge, EdgeType, Node, NodeType
+from constellation.graph.models import Edge, Node, NodeType
 from constellation.graph.service import GraphService, GraphValidationError
 
 router = APIRouter()
@@ -71,7 +71,7 @@ def _resolve_source(writer: Writer, source: str | None) -> str:
 
 class NodeCreate(BaseModel):
     id: str
-    type: NodeType
+    type: str
     name: str
     props: dict[str, Any] = Field(default_factory=dict)
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)  # user writes force 1.0
@@ -87,13 +87,17 @@ class NodePatch(BaseModel):
 
 
 class EdgeCreate(BaseModel):
-    type: EdgeType
+    type: str
     src: str
     dst: str
     props: dict[str, Any] = Field(default_factory=dict)
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     source: str | None = None
     last_verified_at: datetime | None = None
+
+
+class ConnectionInfoBody(BaseModel):
+    text: str = Field(max_length=20_000)
 
 
 class EdgePatch(BaseModel):
@@ -197,6 +201,16 @@ def get_edge(edge_id: str, svc: GraphService = Depends(get_graph_service)) -> Ed
     return edge
 
 
+@router.patch("/api/edges/{edge_id:path}/connection-info", response_model=Edge)
+def set_connection_info(edge_id: str, body: ConnectionInfoBody, writer: Writer = Depends(get_writer),
+                        svc: GraphService = Depends(get_graph_service)) -> Edge:
+    """Replace the note that tells the agent how this application uses the tool at the other end of the edge."""
+    try:
+        return svc.set_connection_info(edge_id, body.text, actor=writer.actor)
+    except KeyError:
+        raise HTTPException(404, f"edge {edge_id!r} not found") from None
+
+
 @router.patch("/api/edges/{edge_id:path}", response_model=Edge)
 def patch_edge(edge_id: str, body: EdgePatch, writer: Writer = Depends(get_writer),
                svc: GraphService = Depends(get_graph_service)) -> Edge:
@@ -230,8 +244,8 @@ def _flags(m: Node | Edge) -> dict[str, Any]:
 def to_cytoscape(nodes: list[Node], edges: list[Edge]) -> dict[str, list[dict[str, Any]]]:
     ids = {n.id for n in nodes}
     return {
-        "nodes": [{"data": {"id": n.id, "label": n.name, "type": n.type.value, **_flags(n)}} for n in nodes],
-        "edges": [{"data": {"id": e.id, "source": e.src, "target": e.dst, "type": e.type.value, **_flags(e)}}
+        "nodes": [{"data": {"id": n.id, "label": n.name, "type": n.type, **_flags(n)}} for n in nodes],
+        "edges": [{"data": {"id": e.id, "source": e.src, "target": e.dst, "type": e.type, **_flags(e)}}
                   for e in edges if e.src in ids and e.dst in ids],
     }
 
@@ -260,6 +274,20 @@ def application_neighborhood(app_id: str, depth: int = Query(1, ge=0, le=6),
         raise HTTPException(404, f"application {app_id!r} not found")
     sg = svc.subgraph(app_id, depth=depth, min_conf=min_conf)
     return to_cytoscape(sg.nodes, sg.edges)
+
+
+@router.get("/api/types")
+def types(svc: GraphService = Depends(get_graph_service)) -> dict[str, Any]:
+    """Every node type and edge type, with the vendor category each edge type leads to."""
+    return svc.type_registry().model_dump()
+
+
+@router.get("/api/search")
+def search(q: str, type: str | None = None, limit: int = Query(25, ge=1, le=100),
+           svc: GraphService = Depends(get_graph_service)) -> list[dict[str, Any]]:
+    """Nodes whose name or id contains `q`, best matches first."""
+    return [{"id": n.id, "type": n.type, "name": n.name, "confidence": n.confidence}
+            for n in svc.search(q, type=type, limit=limit)]
 
 
 @router.get("/api/edge-types")

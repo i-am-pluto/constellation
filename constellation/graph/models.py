@@ -1,6 +1,8 @@
-"""Graph contracts: node/edge models, metadata, edge-type registry data, source helpers.
+"""The graph's data model: nodes, edges, code facts, change events, and where each fact came from.
 
-Contract module (T00). No storage or merge logic here; see graph/service.py (T10).
+Node and edge types are data (the `node_types` and `edge_types` tables), so `Node.type` and `Edge.type` are plain
+strings. `NodeType` and `EdgeType` name the built-in types so code can refer to them without typos; they are
+`StrEnum`s, so `NodeType.APPLICATION == "application"`. Storage and merge rules live in store.py and service.py.
 """
 
 from __future__ import annotations
@@ -14,6 +16,8 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class NodeType(StrEnum):
+    """The built-in node types (more can be added as rows of `node_types`)."""
+
     APPLICATION = "application"
     REPOSITORY = "repository"
     DEPLOYMENT = "deployment"
@@ -24,6 +28,8 @@ class NodeType(StrEnum):
 
 
 class EdgeType(StrEnum):
+    """The built-in edge types (more can be added as rows of `edge_types`)."""
+
     DEPENDS_ON = "depends_on"
     CALLED_BY = "called_by"
     DEPLOYED_AS = "deployed_as"
@@ -42,7 +48,7 @@ class EdgeType(StrEnum):
 
 
 class EdgeTypeSpec(BaseModel):
-    """One row of the edge-type registry (stored as data in a table by T10)."""
+    """A built-in edge type and the node-type pairs it may join (seeded into `edge_types` by the migrations)."""
 
     name: EdgeType
     allowed: tuple[tuple[NodeType, NodeType], ...]
@@ -146,36 +152,64 @@ class Metadata(BaseModel):
         return v
 
 
+TYPE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
 class Node(Metadata):
+    """A thing in the graph. `type` is any name listed in the `node_types` table; `NodeType` holds the built-ins."""
+
     id: str  # "<node_type>:<natural_key>", stable so scans are idempotent
-    type: NodeType
+    type: str
     name: str
     props: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def _plain_type_name(cls, v: Any) -> str:
+        name = str(v)
+        if not TYPE_NAME_RE.match(name):
+            raise ValueError(f"node type must be lower_snake_case, got {name!r}")
+        return name
 
     @field_validator("id")
     @classmethod
     def _check_id(cls, v: str) -> str:
         head, sep, key = v.partition(":")
-        if not sep or not key or head not in {t.value for t in NodeType}:
+        if not sep or not key or not TYPE_NAME_RE.match(head):
             raise ValueError(f"node id must be '<node_type>:<natural_key>', got {v!r}")
         return v
 
     def model_post_init(self, _ctx: Any) -> None:
-        if not self.id.startswith(f"{self.type.value}:"):
-            raise ValueError(f"node id {self.id!r} does not match type {self.type.value!r}")
+        if not self.id.startswith(f"{self.type}:"):
+            raise ValueError(f"node id {self.id!r} does not match type {self.type!r}")
 
 
-def edge_id(type_: EdgeType, src: str, dst: str) -> str:
+def edge_id(type_: str, src: str, dst: str) -> str:
     """Deterministic edge id so rescans are idempotent."""
-    return f"{type_.value}:{src}>{dst}"
+    return f"{type_}:{src}>{dst}"
 
 
 class Edge(Metadata):
+    """A typed relation between two nodes. `type` is any name in the `edge_types` table.
+
+    `connection_info` is only used on edges that lead to a connector: a short markdown note (optionally with a
+    YAML header) telling the agent how this application uses that tool, such as which pages hold its docs.
+    """
+
     id: str = ""
-    type: EdgeType
+    type: str
     src: str
     dst: str
     props: dict[str, Any] = Field(default_factory=dict)
+    connection_info: str = ""
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def _plain_type_name(cls, v: Any) -> str:
+        name = str(v)
+        if not TYPE_NAME_RE.match(name):
+            raise ValueError(f"edge type must be lower_snake_case, got {name!r}")
+        return name
 
     def model_post_init(self, _ctx: Any) -> None:
         if not self.id:
@@ -203,6 +237,22 @@ class GraphEvent(BaseModel):
     target_id: str
     before: dict[str, Any] | None = None
     after: dict[str, Any] | None = None
+
+
+class EdgeTypeInfo(BaseModel):
+    """One row of the `edge_types` table: name, the vendor category it leads to (if any), and allowed pairs."""
+
+    name: str
+    category: str | None = None
+    description: str = ""
+    pairs: list[tuple[str, str]] = Field(default_factory=list)
+
+
+class TypeRegistry(BaseModel):
+    """Every node type and edge type the database knows, as read from `node_types` and `edge_types`."""
+
+    node_types: list[str] = Field(default_factory=list)
+    edge_types: list[EdgeTypeInfo] = Field(default_factory=list)
 
 
 class Subgraph(BaseModel):

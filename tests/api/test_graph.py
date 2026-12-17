@@ -167,3 +167,30 @@ def test_connectors_registry(client):
         p for p in plugins if p["subtype"] == "opensearch").items()
     only = client.get("/api/connectors/plugins", params={"category": "communication"}).json()
     assert only and all(p["category"] == "communication" for p in only)
+
+
+def test_types_route(client):
+    body = client.get("/api/types").json()
+    assert "application" in body["node_types"]
+    docs = next(t for t in body["edge_types"] if t["name"] == "documented_in")
+    assert docs["category"] == "docs" and ["application", "connector"] in docs["pairs"]
+
+
+def test_search_route(client):
+    seed_graph(client)
+    node(client, "application:payments")
+    hits = client.get("/api/search", params={"q": "pay"}).json()
+    assert hits and all("pay" in (h["name"] + h["id"]).lower() for h in hits)
+    assert client.get("/api/search", params={"q": "pay", "limit": 500}).status_code == 422
+
+
+def test_connection_info_route(client):
+    for nid, typ in (("application:pay", "application"), ("connector:notion", "connector")):
+        client.post("/api/nodes", json={"id": nid, "type": typ, "name": nid.split(":")[1]})
+    edge = client.post("/api/edges", json={"type": "documented_in", "src": "application:pay",
+                                           "dst": "connector:notion"}).json()
+    r = client.patch(f"/api/edges/{quote(edge['id'], safe='')}/connection-info", json={"text": "root page abc"})
+    assert r.status_code == 200 and r.json()["connection_info"] == "root page abc"
+    assert client.get(f"/api/edges/{quote(edge['id'], safe='')}").json()["connection_info"] == "root page abc"
+    missing = quote("documented_in:application:x>connector:y", safe="")
+    assert client.patch(f"/api/edges/{missing}/connection-info", json={"text": "x"}).status_code == 404

@@ -11,7 +11,7 @@ APP = "application:pay"
 
 
 def node(type_: NodeType, key: str, *, conf=0.95, source="scanner:t", **props) -> Node:
-    return Node(id=f"{type_.value}:{key}", type=type_, name=key, props=props, confidence=conf, source=source)
+    return Node(id=f"{type_}:{key}", type=type_, name=key, props=props, confidence=conf, source=source)
 
 
 def edge(type_: EdgeType, src: str, dst: str, *, conf=0.95, source="scanner:t") -> Edge:
@@ -169,3 +169,13 @@ def test_privacy_grant_accept_records_user_grant_reject_stays_denied(svc, qs, db
     q2, t2 = qs.answer(Answer(question_id=qid2, action="reject", answered_by="bob"))
     assert q2.status == QuestionStatus.DISMISSED and t2 is None and not store.is_granted("chat")
     assert store.is_granted("slack")
+
+
+def test_subject_filter_is_exact(svc, qs, client):
+    """An application's gap count must not include questions about its children (the old group prefix did)."""
+    seed(svc, with_owner=True, owner_conf=0.4)
+    qs.regenerate()
+    every = client.get("/api/questions").json()
+    about_app = client.get("/api/questions", params={"subject_id": APP}).json()
+    assert about_app and all(q["subject_id"] == APP for q in about_app)
+    assert len(about_app) < len(every)

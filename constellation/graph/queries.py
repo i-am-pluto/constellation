@@ -66,5 +66,5 @@ def nodes_missing_edge(store: PostgresGraphStore, node_type: NodeType, edge_type
         rows = conn.execute(
             f"SELECT n.* FROM nodes n WHERE n.type = %s AND NOT n.tombstoned AND NOT EXISTS ("
             f" SELECT 1 FROM edges e WHERE e.{col} = n.id AND e.type = %s AND NOT e.tombstoned)"
-            f" ORDER BY n.id LIMIT %s", (node_type.value, edge_type.value, limit)).fetchall()
+            f" ORDER BY n.id LIMIT %s", (str(node_type), str(edge_type), limit)).fetchall()
     return [Node(**r) for r in rows]

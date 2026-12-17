@@ -30,7 +30,7 @@ def _live(items: list[Any]) -> list[Any]:
 
 def _item(edge: Edge, other: Node) -> dict[str, Any]:
     conf = min(edge.confidence, other.confidence)
-    return {"name": other.name, "id": other.id, "relation": edge.type.value, "scope": edge.props,
+    return {"name": other.name, "id": other.id, "relation": edge.type, "scope": edge.props,
             "confidence": conf, "low": conf < LOW_CONFIDENCE, "last_verified": _ts(edge)}
 
 

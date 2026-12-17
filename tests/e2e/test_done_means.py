@@ -185,7 +185,7 @@ def test_board_task_gets_concerns_edges(client, app):
                                         "linked": [APP_ID, "repository:sample-app"]})
     assert r.status_code == 201, r.text
     edges = app.state.graph_service.list_edges(src=r.json()["id"])
-    assert {(e.type.value, e.dst) for e in edges} == {("concerns", APP_ID), ("concerns", "repository:sample-app")}
+    assert {(e.type, e.dst) for e in edges} == {("concerns", APP_ID), ("concerns", "repository:sample-app")}
 
 
 # ------------------------------------------------------------------ hygiene

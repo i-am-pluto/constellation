@@ -1,6 +1,6 @@
-"""Postgres persistence for the graph (GraphRepository). SQL only, no merge policy.
+"""Postgres persistence for the graph. SQL only: the merge rules live in service.py.
 
-Every write also appends a graph_events row in the same transaction.
+Every write also appends a graph_events row in the same transaction, so the history of a fact is complete.
 """
 
 from __future__ import annotations
@@ -18,11 +18,11 @@ from psycopg.types.json import Jsonb
 from constellation.graph.models import (
     CodeFact,
     Edge,
-    EdgeType,
+    EdgeTypeInfo,
     GraphEvent,
     Node,
-    NodeType,
     Subgraph,
+    TypeRegistry,
 )
 
 _META = ("confidence", "source", "last_verified_at", "locked", "tombstoned")
@@ -84,7 +84,7 @@ class PostgresGraphStore:
                 " props=EXCLUDED.props, confidence=EXCLUDED.confidence, source=EXCLUDED.source,"
                 " last_verified_at=EXCLUDED.last_verified_at, locked=EXCLUDED.locked,"
                 " tombstoned=EXCLUDED.tombstoned",
-                (node.id, node.type.value, node.name, Jsonb(node.props), node.confidence, node.source,
+                (node.id, node.type, node.name, Jsonb(node.props), node.confidence, node.source,
                  node.last_verified_at, node.locked, node.tombstoned),
             )
             after = _dump(node)
@@ -101,12 +101,12 @@ class PostgresGraphStore:
             ).fetchone()
         return Node(**row) if row else None
 
-    def list_nodes(self, *, type: NodeType | None = None, min_conf: float = 0.0,
+    def list_nodes(self, *, type: str | None = None, min_conf: float = 0.0,
                    include_tombstoned: bool = False, limit: int = 1000, offset: int = 0) -> list[Node]:
         where, params = ["confidence >= %s"], [min_conf]
         if type is not None:
             where.append("type = %s")
-            params.append(type.value)
+            params.append(str(type))
         if not include_tombstoned:
             where.append("NOT tombstoned")
         with self.connect() as conn:
@@ -124,13 +124,13 @@ class PostgresGraphStore:
             row = conn.execute("SELECT * FROM edges WHERE id=%s FOR UPDATE", (edge.id,)).fetchone()
             before = _dump(Edge(**row)) if row else None
             conn.execute(
-                "INSERT INTO edges (id,type,src,dst,props,confidence,source,last_verified_at,locked,tombstoned)"
-                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+                "INSERT INTO edges (id,type,src,dst,props,confidence,source,last_verified_at,locked,tombstoned,"
+                "connection_info) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
                 " ON CONFLICT (id) DO UPDATE SET props=EXCLUDED.props, confidence=EXCLUDED.confidence,"
                 " source=EXCLUDED.source, last_verified_at=EXCLUDED.last_verified_at,"
-                " locked=EXCLUDED.locked, tombstoned=EXCLUDED.tombstoned",
-                (edge.id, edge.type.value, edge.src, edge.dst, Jsonb(edge.props), edge.confidence,
-                 edge.source, edge.last_verified_at, edge.locked, edge.tombstoned),
+                " locked=EXCLUDED.locked, tombstoned=EXCLUDED.tombstoned, connection_info=EXCLUDED.connection_info",
+                (edge.id, edge.type, edge.src, edge.dst, Jsonb(edge.props), edge.confidence,
+                 edge.source, edge.last_verified_at, edge.locked, edge.tombstoned, edge.connection_info),
             )
             after = _dump(edge)
             if record_event:
@@ -146,11 +146,11 @@ class PostgresGraphStore:
             ).fetchone()
         return Edge(**row) if row else None
 
-    def list_edges(self, *, type: EdgeType | None = None, src: str | None = None, dst: str | None = None,
+    def list_edges(self, *, type: str | None = None, src: str | None = None, dst: str | None = None,
                    min_conf: float = 0.0, include_tombstoned: bool = False, limit: int = 1000,
                    offset: int = 0) -> list[Edge]:
         where, params = ["confidence >= %s"], [min_conf]
-        for col, val in (("type", type.value if type else None), ("src", src), ("dst", dst)):
+        for col, val in (("type", str(type) if type else None), ("src", src), ("dst", dst)):
             if val is not None:
                 where.append(f"{col} = %s")
                 params.append(val)
@@ -165,6 +165,43 @@ class PostgresGraphStore:
 
     # ------------------------------------------------------------ registry
 
+    def node_type_names(self) -> set[str]:
+        with self.connect() as conn:
+            return {r["name"] for r in conn.execute("SELECT name FROM node_types")}
+
+    def type_registry(self) -> TypeRegistry:
+        with self.connect() as conn:
+            node_types = [r["name"] for r in conn.execute("SELECT name FROM node_types ORDER BY name")]
+            pairs: dict[str, list[tuple[str, str]]] = {}
+            for r in conn.execute("SELECT * FROM edge_type_pairs ORDER BY edge_type, src_type, dst_type"):
+                pairs.setdefault(r["edge_type"], []).append((r["src_type"], r["dst_type"]))
+            edge_types = [EdgeTypeInfo(name=r["name"], category=r["category"], description=r["description"],
+                                       pairs=pairs.get(r["name"], []))
+                          for r in conn.execute("SELECT * FROM edge_types ORDER BY name")]
+        return TypeRegistry(node_types=node_types, edge_types=edge_types)
+
+    def search_nodes(self, query: str, *, type: str | None = None, limit: int = 25) -> list[Node]:
+        """Live nodes whose name or id contains `query` (case-insensitive), best matches first.
+
+        Ranking: an exact or prefix match on the name first, then trigram similarity. The `ILIKE` filter is
+        served by the trigram indexes on lower(name) and lower(id), so this does not scan the whole table.
+        """
+        needle = query.strip().lower()
+        if not needle:
+            return []
+        escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")  # LIKE wildcards
+        pattern = "%" + escaped + "%"
+        type_filter, params = ("", []) if type is None else (" AND type = %s", [str(type)])
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM nodes WHERE NOT tombstoned AND (lower(name) LIKE %s OR lower(id) LIKE %s)"
+                + type_filter
+                + " ORDER BY (lower(name) = %s) DESC, (lower(name) LIKE %s) DESC,"
+                  " similarity(lower(name), %s) DESC, id LIMIT %s",
+                (pattern, pattern, *params, needle, escaped + "%", needle, limit),
+            ).fetchall()
+        return [Node(**r) for r in rows]
+
     def edge_type_exists(self, edge_type: str) -> bool:
         with self.connect() as conn:
             return conn.execute("SELECT 1 FROM edge_types WHERE name=%s", (edge_type,)).fetchone() is not None
@@ -178,14 +215,14 @@ class PostgresGraphStore:
 
     # ------------------------------------------------------------ traversal
 
-    def neighbors(self, node_id: str, *, edge_types: Sequence[EdgeType] | None = None,
+    def neighbors(self, node_id: str, *, edge_types: Sequence[str] | None = None,
                   direction: str = "both", min_conf: float = 0.0) -> list[tuple[Edge, Node]]:
         if direction not in ("out", "in", "both"):
             raise ValueError(f"direction must be out|in|both, got {direction!r}")
         type_filter, tparams = "", []
         if edge_types:
             type_filter = " AND e.type = ANY(%s)"
-            tparams = [[t.value for t in edge_types]]
+            tparams = [[str(t) for t in edge_types]]
         queries = []
         if direction in ("out", "both"):
             queries.append(("e.src = %s", "e.dst"))
