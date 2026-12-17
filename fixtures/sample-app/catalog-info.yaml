@@ -1,0 +1,9 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: sample-app
+  description: Fake sample application used by the Constellation e2e tests
+spec:
+  type: service
+  lifecycle: production
+  owner: team-sample

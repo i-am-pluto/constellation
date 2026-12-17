@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_components.html" import state_empty, state_loading, state_error %}
+{% block title %}Onboard{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/workspace/graph_pane.css">
+<link rel="stylesheet" href="/static/workspace/workspace.css">
+<div id="ws" data-session="{{ session }}">
+  <form id="start-form" class="panel ws-start" autocomplete="off">
+    <label><span class="lbl">App name</span><input id="f-name" name="name" class="field" required maxlength="80" placeholder="payments-api"></label>
+    <label class="grow"><span class="lbl">Folder under the repos folder</span><input id="f-path" name="path" class="field" required list="repo-list" placeholder="folder name, e.g. services/payments"></label>
+    <datalist id="repo-list"></datalist>
+    <fieldset class="ws-sources">
+      <legend class="lbl">Private sources (opt in)</legend>
+      <div class="sources">
+      <label class="row gap-1"><input type="checkbox" name="private_sources" value="slack"> slack</label>
+      <label class="row gap-1"><input type="checkbox" name="private_sources" value="chat"> chat</label>
+      <label class="row gap-1"><input type="checkbox" name="private_sources" value="session_history"> session_history</label>
+      </div>
+    </fieldset>
+    <button id="start-btn" type="submit" class="btn btn-primary">Start</button>
+    <p id="start-error" class="ws-start-error" role="alert" hidden></p>
+    <p id="repo-status" class="ws-repo-status muted" role="status">Loading the folder list...</p>
+  </form>
+  <div class="ws-cols">
+    <section class="panel ws-conv">
+      <div id="status-bar" class="ws-status row gap-3" hidden>
+        <span id="job-chip" class="badge">queued</span>
+        <span id="layer-dots" class="row gap-2" aria-label="Layer progress"><span class="row gap-1" title="layer1_scan: read the repository"><i data-layer="layer1_scan"></i>scan</span><span class="row gap-1" title="layer2_infer: the agent infers facts"><i data-layer="layer2_infer"></i>infer</span><span class="row gap-1" title="layer3_questions: questions for you"><i data-layer="layer3_questions"></i>questions</span></span>
+        <span id="status-text" class="muted grow"></span>
+        <span id="conn" class="muted" hidden>Reconnecting</span>
+        <button id="resume-btn" type="button" class="btn btn-sm btn-primary" hidden>Resume</button>
+        <a id="job-link" class="muted" href="#">Job details</a>
+      </div>
+      <div id="conv" class="ws-feed" role="log" aria-live="polite">
+        <div id="st-empty">{{ state_empty("No session open", "Enter an app name and a folder, then press Start. The agent works in this conversation and asks you before it writes anything uncertain to the graph.") }}</div>
+        <div id="st-loading" hidden>{{ state_loading("Connecting to the session") }}</div>
+        <div id="st-error" hidden>{{ state_error("Could not open the session", "Check that the API is running, then reload the page.") }}</div>
+      </div>
+    </section>
+    <section class="panel ws-graph"><div id="pane">{{ state_empty("The graph appears here", "Start a session to watch the graph fill in as the agent works.") }}</div></section>
+  </div>
+</div>
+<script src="/static/graph/vendor/cytoscape.min.js"></script>
+<script src="/static/workspace/graph_pane.js"></script>
+<script src="/static/workspace/workspace.js"></script>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_components.html" import state_error, state_loading %}
+{% block title %}Board{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<div class="row gap-4 page-head">
+  <div class="grow"><h1>Board</h1>
+  <p class="muted">Tasks move left to right. Only people approve.</p></div>
+  <form method="get" action="/board">
+    <label class="lbl">Application
+    <select name="app" class="field" onchange="this.form.submit()">
+    <option value="">All</option>
+    {% for id, name in apps %}<option value="{{ id }}"{% if id == selected_app %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select></label>
+    <noscript><button type="submit" class="btn">Filter</button></noscript>
+  </form>
+</div>
+<div id="board-loading" class="htmx-indicator">{{ state_loading("Updating board") }}</div>
+<div id="board" class="board">
+{% if load_failed %}{{ state_error("Could not load the board", "Reload the page; if it keeps failing, check the API and database are running.") }}
+{% else %}{% include "board/_columns.html" %}{% endif %}
+</div>
+{% endblock %}

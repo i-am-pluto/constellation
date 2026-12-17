@@ -1,0 +1,6 @@
+{
+  "verified": true,
+  "checked_on": "2026-12-17",
+  "evidence": "One real read-only POST /api/alert/search for one app over 7 days (scrubbed, tests/connectors/alerting/radar/fixtures/real/); tests replay it.",
+  "notes": "Verified on the host with the user's Kerberos ticket and curl --negotiate. Runtime inside a container additionally needs the ticket mount (KRB5CCNAME=FILE:...), curl with GSS-Negotiate and krb5 client libs: unverified until T114."
+}

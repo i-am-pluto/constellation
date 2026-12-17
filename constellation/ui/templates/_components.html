@@ -1,0 +1,20 @@
+{% macro state_empty(message, next_step="", action_href="", action_label="") -%}
+<div class="state state-empty"><strong>{{ message }}</strong>{% if next_step %}<span>{{ next_step }}</span>{% endif %}{% if action_href %}<p><a class="btn btn-primary" href="{{ action_href }}">{{ action_label }}</a></p>{% endif %}</div>
+{%- endmacro %}
+
+{% macro state_loading(message="Loading") -%}
+<div class="state state-loading" role="status" aria-live="polite"><strong>{{ message }}</strong></div>
+{%- endmacro %}
+
+{% macro state_error(what, retry="Reload the page or retry the action.") -%}
+<div class="state state-error" role="alert"><strong>{{ what }}</strong><span>{{ retry }}</span></div>
+{%- endmacro %}
+
+{% macro source_chip(source) -%}
+{%- set kind = ((source or "")|string|lower).split(":")[0] -%}
+<span class="chip-{{ kind if kind in ("user", "scanner", "model") else "scanner" }}">{{ source }}</span>
+{%- endmacro %}
+
+{% macro conf_badge(confidence) -%}
+<span class="badge{% if confidence < 0.7 %} low{% endif %}">{{ "%.2f"|format(confidence) }}{% if confidence < 0.7 %} low{% endif %}</span>
+{%- endmacro %}

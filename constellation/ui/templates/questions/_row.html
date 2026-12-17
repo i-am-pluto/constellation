@@ -1,0 +1,59 @@
+{% from "_components.html" import source_chip, conf_badge %}
+{% if not q.is_open %}
+<details class="qrow qanswered card" id="q-{{ q.id|replace(':', '_')|replace('>', '_') }}">
+<summary class="row gap-2"><span class="badge">{{ "rejected" if q.status == "dismissed" else "answered" }}</span> <span class="muted grow">{{ q.text }}</span> {{ source_chip(q.source) }}</summary>
+<div class="row gap-3">
+  <span class="mono muted">{{ q.id }}</span>
+  <a href="{{ q.graph_href }}">Show on graph</a>
+  {% if q.session %}<a href="{{ q.session_href }}">Open session</a>{% endif %}
+</div>
+</details>
+{% else %}
+<form class="qrow card stack" hx-post="/questions/answer" hx-target="closest details.qgroup" hx-swap="outerHTML">
+<input type="hidden" name="id" value="{{ q.id }}">
+<input type="hidden" name="group" value="{{ g.key }}">
+<input type="hidden" name="mode" value="{{ q.mode or '' }}">
+<input type="hidden" name="status" value="{{ status }}">
+<input type="hidden" name="type" value="{{ type }}">
+<div class="row gap-3">
+  <div class="grow stack">
+    <p class="qtext"><strong>{{ q.text }}</strong></p>
+    <div class="row gap-2">
+      {% if q.proposed_text %}<span class="muted">Proposed</span> <span class="mono qproposed">{{ q.proposed_text }}</span>{% endif %}
+      {% if q.mode == "missing_edge" %}{# gaps come from the scanner and carry no confidence #}{% elif q.session and q.confidence == 0 %}<span class="badge">no score</span>{% else %}{{ conf_badge(q.confidence) }}{% endif %}
+      {{ source_chip(q.source) }}
+      <span class="badge">{{ q.type }}</span>
+      {% if not q.can_accept %}<span class="muted">No suggestion yet. Press Edit to say which node to link.</span>{% endif %}
+      <a href="{{ q.graph_href }}">Show on graph</a>
+      {% if q.session %}<a href="{{ q.session_href }}">Open session</a>{% endif %}
+    </div>
+  </div>
+  {% if q.kind != "free_text" %}
+  <span class="qactions row gap-2">
+    {% if q.can_accept %}<button type="submit" name="action" value="accept" class="btn btn-sm btn-primary">Accept</button>{% endif %}
+    <button type="submit" name="action" value="reject" class="btn btn-sm btn-danger">Reject</button>
+  </span>
+  {% endif %}
+</div>
+{% if q.kind == "free_text" %}
+<div class="row gap-2">
+  <input name="text" class="field grow" placeholder="Your answer" aria-label="Your answer">
+  <button type="submit" name="action" value="accept" class="btn btn-sm btn-primary">Send answer</button>
+</div>
+{% elif q.kind != "privacy_grant" %}
+<details class="qedit"{% if edit_open and q.id in edit_open %} open{% endif %}>
+<summary class="btn btn-sm">Edit</summary>
+<div class="stack panel-pad">
+{% if q.mode == "missing_edge" %}
+<label><span class="lbl">Node id</span><input name="dst" class="field" value="{{ q.suggestion or '' }}" placeholder="e.g. connector:logs1"></label>
+<label><span class="lbl">Props (JSON, optional)</span><textarea name="props" rows="2" class="field mono"></textarea></label>
+{% else %}
+<label><span class="lbl">{{ "Fact (JSON)" if q.session else "Props (JSON)" }}</span><textarea name="props" rows="4" class="field mono">{{ q.edit_seed }}</textarea></label>
+{% endif %}
+<div><button type="submit" name="action" value="edit" class="btn btn-sm btn-primary">Save edit</button></div>
+</div>
+</details>
+{% endif %}
+{% if q.error %}<p class="qerror" role="alert"><span class="badge low">error</span> {{ q.error }}</p>{% endif %}
+</form>
+{% endif %}

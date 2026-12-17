@@ -1,0 +1,43 @@
+/* Workspace page layout only. Tokens and components come from css/app.css. */
+#ws { display: flex; flex-direction: column; gap: var(--s3); height: calc(100vh - var(--nav-h) - var(--s5)); min-height: 520px; }
+.ws-start { display: flex; align-items: flex-end; gap: var(--s3); padding: var(--s3); flex-wrap: wrap; overflow: visible; }
+.ws-start > label:first-child { width: 220px; }
+.ws-start .grow { min-width: 240px; }
+.ws-sources { border: 0; margin: 0; padding: 0; min-width: 0; font-size: var(--fs-13); }
+.ws-sources legend { padding: 0; margin: 0 0 var(--s1); }
+.ws-repo-status { flex-basis: 100%; margin: 0; font-size: var(--fs-12); }
+.ws-repo-status.err { color: var(--danger); }
+.ws-repo-status a { cursor: pointer; }
+.ws-repo-status:empty { display: none; }
+.ws-start-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: var(--fs-13); }
+.ws-start-error[hidden], #ws [hidden] { display: none !important; }
+.ws-cols { display: flex; gap: var(--s3); flex: 1; min-height: 0; }
+.ws-conv { flex: 0 0 40%; display: flex; flex-direction: column; min-width: 0; }
+.ws-graph { flex: 1; min-width: 0; }
+#pane { height: 100%; }
+.ws-status { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border); font-size: var(--fs-13); }
+.ws-status [data-layer] { width: 10px; height: 10px; border-radius: 50%; background: var(--border); display: inline-block; }
+.ws-status [data-state="running"] { background: var(--info); }
+.ws-status [data-state="succeeded"] { background: var(--ok); }
+.ws-status [data-state="failed"] { background: var(--danger); }
+.ws-status [data-state="skipped"] { background: var(--warn); }
+.ws-feed { flex: 1; overflow-y: auto; padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+.ws-msg { max-width: 92%; padding: var(--s2) var(--s3); border-radius: var(--radius); font-size: var(--fs-14); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-agent { align-self: flex-start; background: var(--page); border: 1px solid var(--border); }
+.ws-user { align-self: flex-end; background: var(--chip-user-bg); border: 1px solid var(--accent); }
+.ws-tool { color: var(--muted); font-size: var(--fs-12); }
+.ws-tool .mono { font-size: var(--fs-12); }
+.ws-div { display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: var(--fs-12); }
+.ws-div::before, .ws-div::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.ws-note { font-size: var(--fs-12); color: var(--muted); }
+.ws-note a { cursor: pointer; }
+.ws-callout { padding: var(--s2) var(--s3); border-radius: var(--radius); border: 1px solid var(--danger); color: var(--danger); background: var(--surface); font-size: var(--fs-13); }
+.ws-callout.info { border-color: var(--info); color: var(--info); }
+.ws-q { display: flex; flex-direction: column; gap: var(--s2); }
+.ws-q[data-done], .ws-q[data-hold] { opacity: .65; }
+.ws-q .ws-hold { margin: 0; color: var(--muted); font-size: var(--fs-12); }
+.ws-q pre { margin: 0; padding: var(--s2); background: var(--page); border-radius: var(--radius); font-size: var(--fs-12); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-q .ws-err { color: var(--danger); font-size: var(--fs-12); margin: 0; }
+.ws-edit { display: flex; flex-direction: column; gap: var(--s1); }
+#pane > .state { margin: var(--s4); }
+.ws-status a, .ws-status button, .ws-status .badge { white-space: nowrap; }

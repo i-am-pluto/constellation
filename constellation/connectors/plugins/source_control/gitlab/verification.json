@@ -1,0 +1,6 @@
+{
+  "verified": false,
+  "checked_on": "2026-12-17",
+  "evidence": "none yet",
+  "notes": "built on glab output shapes from fixtures; not checked against the real service yet"
+}

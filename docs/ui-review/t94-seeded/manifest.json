@@ -1,0 +1,218 @@
+{
+  "mode": "seeded",
+  "viewport": {
+    "width": 1366,
+    "height": 768
+  },
+  "seed": {
+    "app_id": "application:sample-app",
+    "finished_job": "sess-finished-0001",
+    "waiting_job": "sess-waiting-0002",
+    "job_statuses": {
+      "sess-finished-0001": "completed",
+      "sess-waiting-0002": "waiting_for_user"
+    },
+    "scan_counts": {
+      "scanners": {
+        "backstage": {
+          "nodes": 2,
+          "edges": 2,
+          "code_facts": 0,
+          "import_errors": 0
+        },
+        "config-deps": {
+          "nodes": 1,
+          "edges": 1,
+          "code_facts": 0,
+          "import_errors": 0
+        },
+        "config-dockerfile": {
+          "nodes": 2,
+          "edges": 2,
+          "code_facts": 0,
+          "import_errors": 0
+        },
+        "docs": {
+          "nodes": 2,
+          "edges": 2,
+          "code_facts": 0,
+          "import_errors": 0
+        },
+        "k8s-manifests": {
+          "nodes": 2,
+          "edges": 2,
+          "code_facts": 0,
+          "import_errors": 0
+        },
+        "treesitter": {
+          "nodes": 0,
+          "edges": 0,
+          "code_facts": 13,
+          "import_errors": 0
+        }
+      },
+      "nodes": 9,
+      "edges": 9,
+      "code_facts": 13,
+      "first_scan": true,
+      "added": 9,
+      "changed": 0,
+      "deleted": 0
+    },
+    "summary": {
+      "applications": 1,
+      "deployments": 2,
+      "low_confidence_facts": 2,
+      "open_gap_questions": 4,
+      "tasks": 2,
+      "sessions": 2
+    },
+    "warnings": []
+  },
+  "pages": [
+    {
+      "name": "onboard",
+      "path": "/onboard",
+      "status_code": 404,
+      "title": "",
+      "status": "missing",
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "failed_requests": [
+        "404 http://127.0.0.1:51711/onboard"
+      ],
+      "screenshot": "onboard__seeded.png"
+    },
+    {
+      "name": "onboard-session-finished",
+      "path": "/onboard?session=sess-finished-0001",
+      "status_code": 404,
+      "title": "",
+      "status": "missing",
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "failed_requests": [
+        "404 http://127.0.0.1:51711/onboard?session=sess-finished-0001"
+      ],
+      "screenshot": "onboard-session-finished__seeded.png"
+    },
+    {
+      "name": "onboard-session-waiting",
+      "path": "/onboard?session=sess-waiting-0002",
+      "status_code": 404,
+      "title": "",
+      "status": "missing",
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "failed_requests": [
+        "404 http://127.0.0.1:51711/onboard?session=sess-waiting-0002"
+      ],
+      "screenshot": "onboard-session-waiting__seeded.png"
+    },
+    {
+      "name": "apps",
+      "path": "/apps",
+      "status_code": 200,
+      "title": "Applications \u00b7 Constellation",
+      "status": "ok",
+      "console_errors": [],
+      "failed_requests": [],
+      "screenshot": "apps__seeded.png"
+    },
+    {
+      "name": "app-detail",
+      "path": "/apps/application:sample-app",
+      "status_code": 200,
+      "title": "sample-app \u00b7 Constellation",
+      "status": "ok",
+      "console_errors": [],
+      "failed_requests": [],
+      "screenshot": "app-detail__seeded.png"
+    },
+    {
+      "name": "graph",
+      "path": "/graph",
+      "status_code": 200,
+      "title": "Graph \u00b7 Constellation",
+      "status": "ok",
+      "console_errors": [],
+      "failed_requests": [],
+      "screenshot": "graph__seeded.png"
+    },
+    {
+      "name": "graph-root",
+      "path": "/graph?root=application:sample-app",
+      "status_code": 200,
+      "title": "Graph \u00b7 Constellation",
+      "status": "ok",
+      "console_errors": [],
+      "failed_requests": [],
+      "screenshot": "graph-root__seeded.png"
+    },
+    {
+      "name": "questions",
+      "path": "/questions",
+      "status_code": 200,
+      "title": "Questions \u00b7 Constellation",
+      "status": "ok",
+      "console_errors": [],
+      "failed_requests": [],
+      "screenshot": "questions__seeded.png"
+    },
+    {
+      "name": "board",
+      "path": "/board",
+      "status_code": 200,
+      "title": "Board \u00b7 Constellation",
+      "status": "ok",
+      "console_errors": [],
+      "failed_requests": [],
+      "screenshot": "board__seeded.png"
+    },
+    {
+      "name": "connectors",
+      "path": "/connectors",
+      "status_code": 404,
+      "title": "",
+      "status": "missing",
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "failed_requests": [
+        "404 http://127.0.0.1:51711/connectors"
+      ],
+      "screenshot": "connectors__seeded.png"
+    },
+    {
+      "name": "job-finished",
+      "path": "/jobs/sess-finished-0001",
+      "status_code": 404,
+      "title": "",
+      "status": "missing",
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "failed_requests": [
+        "404 http://127.0.0.1:51711/jobs/sess-finished-0001"
+      ],
+      "screenshot": "job-finished__seeded.png"
+    },
+    {
+      "name": "job-waiting",
+      "path": "/jobs/sess-waiting-0002",
+      "status_code": 404,
+      "title": "",
+      "status": "missing",
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "failed_requests": [
+        "404 http://127.0.0.1:51711/jobs/sess-waiting-0002"
+      ],
+      "screenshot": "job-waiting__seeded.png"
+    }
+  ]
+}

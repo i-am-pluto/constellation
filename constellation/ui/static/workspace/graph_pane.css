@@ -1,0 +1,11 @@
+/* Graph pane component. Tokens come from css/app.css; only pane-specific layout lives here. */
+.gp { position: relative; width: 100%; height: 100%; min-height: 240px; background: var(--surface); overflow: hidden; }
+.gp-cy { position: absolute; inset: 0; }
+.gp-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--s4); }
+.gp-overlay[hidden], .gp-tip[hidden] { display: none; }
+.gp-overlay.gp-busy { background: rgba(255, 255, 255, .7); pointer-events: none; }
+.gp-overlay .state { max-width: 360px; background: var(--surface); }
+.gp-overlay .btn { margin-top: var(--s3); }
+.gp-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 140px; max-width: 260px; }
+.gp-tip .gp-name { font-weight: 600; word-break: break-word; }
+.gp-tip .gp-meta { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s1); flex-wrap: wrap; }

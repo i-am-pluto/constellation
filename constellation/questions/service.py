@@ -1,0 +1,211 @@
+"""Gap detection, question generation and answer application (T42).
+
+Questions come from two sources: required edges missing per completeness.json ("gap") and live
+facts below the confidence threshold ("confirm"). Locked facts never produce questions. Question ids
+are deterministic, so regeneration is idempotent and an answered/dismissed question is never re-asked.
+Answers are applied through GraphService as user writes.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from constellation.graph.models import Edge, EdgeType, Node, NodeType, edge_id
+from constellation.graph.queries import low_confidence, nodes_missing_edge
+from constellation.graph.service import GraphService
+from constellation.questions.models import Answer, Question, QuestionStatus
+
+SPEC_PATH = Path(__file__).parent / "completeness.json"
+_MAX_NAME = 120
+
+
+def load_spec(path: Path = SPEC_PATH) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+class QuestionNotFound(KeyError):
+    pass
+
+
+class QuestionClosed(ValueError):
+    """Question was already answered or dismissed."""
+
+
+class QuestionService:
+    def __init__(self, graph: GraphService, *, spec: dict[str, Any] | None = None,
+                 threshold: float | None = None) -> None:
+        self.graph = graph
+        self.store = graph.store
+        self.spec = spec or load_spec()
+        self.threshold = self.spec.get("threshold", 0.7) if threshold is None else threshold
+
+    # ------------------------------------------------------------ generation
+
+    def regenerate(self) -> list[Question]:
+        """Recompute questions. Inserts new open ones, drops open ones that no longer apply, and never
+        touches answered/dismissed ones. Returns the open questions."""
+        wanted = {q.id: q for q in self._gap_questions() + self._confirm_questions()}
+        with psycopg.connect(self.store.database_url, row_factory=dict_row) as conn:
+            for q in wanted.values():
+                conn.execute(
+                    "INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
+                    " VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
+                    (q.id, q.group, q.subject_id, q.text, Jsonb(q.proposed), q.confidence))
+            conn.execute("DELETE FROM questions WHERE status = 'open' AND NOT (id = ANY(%s))",
+                         (list(wanted),))
+        return self.list_questions(status=QuestionStatus.OPEN)
+
+    def _gap_questions(self) -> list[Question]:
+        out: list[Question] = []
+        for ntype, reqs in self.spec["node_types"].items():
+            for req in reqs:
+                edge_type = EdgeType(req["edge"])
+                for node in nodes_missing_edge(self.store, NodeType(ntype), edge_type,
+                                               direction=req["direction"]):
+                    # a locked node (e.g. the user-named application) can still lack required edges
+                    out.append(self._gap_question(node, req))
+        return out
+
+    def _gap_question(self, node: Node, req: dict[str, Any]) -> Question:
+        proposed: dict[str, Any] = {"mode": "missing_edge", "edge_type": req["edge"],
+                                    "direction": req["direction"], "dst_type": req["dst_type"]}
+        conf = 0.0
+        cand = self._suggest(node, req)
+        if cand is not None:
+            proposed["dst"] = cand.id
+            conf = cand.confidence
+        text = req["text"].format(name=_clip(node.name))
+        if cand is not None:
+            text += f" Suggested: {_clip(cand.name)}."
+        return Question(id=f"gap:{node.id}:{req['edge']}", group=f"{node.id}/{req['kind']}",
+                        subject_id=node.id, text=text, proposed=proposed, confidence=conf)
+
+    def _suggest(self, node: Node, req: dict[str, Any]) -> Node | None:
+        """A suggestion only when exactly one eligible connector of the category exists."""
+        category = req.get("category")
+        if not category:
+            return None
+        cands = [n for n in self.graph.list_nodes(type=NodeType.CONNECTOR)
+                 if n.props.get("category") == category]
+        if len(cands) != 1:
+            return None
+        eid = edge_id(EdgeType(req["edge"]), node.id, cands[0].id)
+        if self.store.get_edge(eid, include_tombstoned=True) is not None:  # e.g. user rejected it before
+            return None
+        return cands[0]
+
+    def _confirm_questions(self) -> list[Question]:
+        nodes, edges = low_confidence(self.store, below=self.threshold)
+        out: list[Question] = []
+        for n in nodes:
+            if n.locked:
+                continue
+            out.append(Question(
+                id=f"confirm:{n.id}", group=f"{n.id}/facts", subject_id=n.id,
+                text=f"Is {n.type.value} {_clip(n.name)} correct?",
+                proposed={"mode": "confirm", "props": n.props}, confidence=n.confidence))
+        for e in edges:
+            if e.locked:
+                continue
+            out.append(Question(
+                id=f"confirm:{e.id}", group=f"{self._edge_owner(e)}/{_edge_kind(e)}", subject_id=e.id,
+                text=f"Is it right that {e.src} {e.type.value} {e.dst}?",
+                proposed={"mode": "confirm", "props": e.props}, confidence=e.confidence))
+        return out
+
+    def _edge_owner(self, e: Edge) -> str:
+        for end in (e.src, e.dst):
+            if end.startswith("application:"):
+                return end
+        return e.src
+
+    # ------------------------------------------------------------ reading
+
+    def list_questions(self, *, group: str | None = None, status: QuestionStatus | None = None) -> list[Question]:
+        """`group` matches exactly, or as an application prefix (`application:x` matches `application:x/owners`)."""
+        sql, args = "SELECT * FROM questions WHERE true", []
+        if group:
+            sql += " AND (group_key = %s OR group_key LIKE %s)"
+            args += [group, group.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"]
+        if status:
+            sql += " AND status = %s"
+            args.append(status.value)
+        with psycopg.connect(self.store.database_url, row_factory=dict_row) as conn:
+            rows = conn.execute(sql + " ORDER BY group_key, id", args).fetchall()
+        return [_to_question(r) for r in rows]
+
+    def get(self, question_id: str) -> Question:
+        with psycopg.connect(self.store.database_url, row_factory=dict_row) as conn:
+            row = conn.execute("SELECT * FROM questions WHERE id = %s", (question_id,)).fetchone()
+        if row is None:
+            raise QuestionNotFound(question_id)
+        return _to_question(row)
+
+    # ------------------------------------------------------------ answering
+
+    def answer(self, ans: Answer) -> tuple[Question, Node | Edge | None]:
+        """Apply the answer through GraphService (user write) and close the question.
+        Raises QuestionNotFound, QuestionClosed, ValueError (bad edit value), GraphValidationError."""
+        q = self.get(ans.question_id)
+        if q.status != QuestionStatus.OPEN:
+            raise QuestionClosed(q.id)
+        if q.id.startswith("grant:"):
+            target, status = self._answer_grant(q, ans)
+        elif q.proposed.get("mode") == "missing_edge":
+            target, status = self._answer_gap(q, ans)
+        else:
+            target = self.graph.apply_user_answer(q.subject_id, ans.action, ans.value,
+                                                  user_id=ans.answered_by)
+            status = QuestionStatus.ANSWERED
+        with psycopg.connect(self.store.database_url) as conn:
+            conn.execute("INSERT INTO answers (question_id, action, value, answered_by)"
+                         " VALUES (%s,%s,%s,%s)",
+                         (q.id, ans.action, Jsonb(ans.value) if ans.value is not None else None,
+                          ans.answered_by))
+            conn.execute("UPDATE questions SET status = %s WHERE id = %s", (status.value, q.id))
+        return self.get(q.id), target
+
+    def _answer_grant(self, q: Question, ans: Answer) -> tuple[Node | None, QuestionStatus]:
+        """Privacy opt-in `grant:<source>`: accept records a user grant; reject keeps the source denied."""
+        if ans.action == "reject":
+            return None, QuestionStatus.DISMISSED
+        from constellation.harness.privacy import GraphGrantStore
+
+        GraphGrantStore(self.graph).grant(q.subject_id, by=ans.answered_by)
+        return self.graph.get_node(GraphGrantStore(self.graph).subject_id), QuestionStatus.ANSWERED
+
+    def _answer_gap(self, q: Question, ans: Answer) -> tuple[Edge | None, QuestionStatus]:
+        if ans.action == "reject":  # "no such thing / not applicable": nothing to tombstone, never re-ask
+            return None, QuestionStatus.DISMISSED
+        p = q.proposed
+        value = ans.value or {}
+        dst = value.get("dst") if ans.action == "edit" else p.get("dst")
+        if not dst:
+            raise ValueError("this question has no suggestion: use edit with value {'dst': <node id>}")
+        props = value.get("props", {}) if ans.action == "edit" else {}
+        src, dst_ = (dst, q.subject_id) if p["direction"] == "in" else (q.subject_id, dst)
+        edge = Edge(type=EdgeType(p["edge_type"]), src=src, dst=dst_, props=props, confidence=1.0,
+                    source=f"user:{ans.answered_by}")
+        return self.graph.upsert_edge(edge, actor=edge.source), QuestionStatus.ANSWERED
+
+
+def _edge_kind(e: Edge) -> str:
+    return {"owned_by": "owners", "contains": "repositories", "deployed_as": "deployments"}.get(
+        e.type.value, "connectors" if e.type.value in {
+            "logs_in", "alerts_to", "tracked_in", "notifies_via", "costs_in"} else "facts")
+
+
+def _clip(s: str) -> str:
+    return s if len(s) <= _MAX_NAME else s[:_MAX_NAME - 1] + "…"
+
+
+def _to_question(r: dict[str, Any]) -> Question:
+    return Question(id=r["id"], group=r["group_key"], subject_id=r["subject_id"], text=r["text"],
+                    proposed=r["proposed"], confidence=r["confidence"],
+                    status=QuestionStatus(r["status"]), created_at=r["created_at"])

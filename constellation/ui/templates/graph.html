@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "_components.html" import state_empty, state_loading, state_error %}
+{% block title %}Graph{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/graph/graph.css">
+<div id="graph-page" data-focus="{{ focus or '' }}">
+<div id="bar" class="panel row gap-3">
+  <label><span class="lbl">Root</span><input id="root" class="field" placeholder="application:foo" value="{{ root or '' }}"></label>
+  <label><span class="lbl">Depth</span><input id="depth" class="field" type="number" min="0" max="6" value="{{ depth }}"></label>
+  <label><span class="lbl">Min conf</span><input id="minconf" class="field" type="number" min="0" max="1" step="0.1" value="{{ min_conf }}"></label>
+  <button id="reload" class="btn btn-primary">Reload</button>
+  <button id="fit" class="btn">Fit</button>
+  <label class="row gap-1"><input id="gaps-toggle" type="checkbox"> Show gaps</label>
+  <div class="row gap-2 right">
+    <label class="row gap-1"><input id="connect" type="checkbox"> Connect mode</label>
+    <select id="e-type" class="field" title="Edge type for connect mode"></select>
+  </div>
+  <span id="msg" role="alert"></span>
+</div>
+<div id="graph-wrap" class="panel row">
+  <div id="cy-col" class="grow">
+    <div id="cy"></div>
+    <div id="st-loading" class="overlay">{{ state_loading("Loading graph") }}</div>
+    <div id="st-empty" class="overlay" hidden>
+      {{ state_empty("Nothing here yet. Onboard an application.", "The graph fills in once an application is onboarded.", "/onboard", "Onboard an application") }}
+    </div>
+    <div id="st-error" class="overlay" hidden>
+      {{ state_error("Could not load the graph", "Check the root id and that the API is running, then press Reload.") }}
+    </div>
+  </div>
+  <aside id="side">
+    <p id="hint" class="muted">Select a node or edge to edit. Tick "Show gaps" to highlight facts that need an answer. Tick "Connect mode", then click a source and a target node to add an edge.</p>
+    <section id="gaps-box" hidden>
+      <h3><span id="gaps-title">Gaps (0)</span></h3>
+      <div class="row gap-1"><button id="gap-prev" class="btn btn-sm">Prev</button><button id="gap-next" class="btn btn-sm">Next</button></div>
+      <ul id="gaps-list"></ul>
+    </section>
+    <section id="qbox" hidden>
+      <h3>Open questions</h3>
+      <div id="qlist" class="stack"></div>
+      <p id="qother" class="muted" hidden></p>
+    </section>
+    <div id="form" hidden class="stack">
+      <div><b id="f-id" class="mono"></b><div id="f-meta" class="muted"></div></div>
+      <label id="f-name-row"><span class="lbl">Name</span><input id="f-name" class="field"></label>
+      <label><span class="lbl">Confidence</span><input id="f-conf" type="number" min="0" max="1" step="0.1" class="field"></label>
+      <label><span class="lbl">Props (JSON)</span><textarea id="f-props" rows="6" class="field mono"></textarea></label>
+      <div class="row gap-2"><button id="save" class="btn btn-primary">Save</button><button id="delete" class="btn btn-danger">Delete</button></div>
+    </div>
+    <h3>Add node</h3>
+    <div class="stack">
+      <label><span class="lbl">Type</span><select id="n-type" class="field"></select></label>
+      <label><span class="lbl">Name</span><input id="n-name" class="field"></label>
+      <button id="add" class="btn">Add</button>
+    </div>
+    <h3>Legend</h3>
+    <ul id="legend" class="muted"></ul>
+  </aside>
+</div>
+</div>
+<script src="/static/graph/vendor/cytoscape.min.js"></script>
+<script src="/static/graph/graph.js"></script>
+{% endblock %}

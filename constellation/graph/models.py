@@ -1,0 +1,210 @@
+"""Graph contracts: node/edge models, metadata, edge-type registry data, source helpers.
+
+Contract module (T00). No storage or merge logic here; see graph/service.py (T10).
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class NodeType(StrEnum):
+    APPLICATION = "application"
+    REPOSITORY = "repository"
+    DEPLOYMENT = "deployment"
+    CONNECTOR = "connector"
+    PARTY = "party"  # props.kind = person | team
+    TASK = "task"
+    DOCUMENT = "document"
+
+
+class EdgeType(StrEnum):
+    DEPENDS_ON = "depends_on"
+    CALLED_BY = "called_by"
+    DEPLOYED_AS = "deployed_as"
+    CONTAINS = "contains"
+    LOGS_IN = "logs_in"
+    ALERTS_TO = "alerts_to"
+    OWNED_BY = "owned_by"
+    TRACKED_IN = "tracked_in"
+    COSTS_IN = "costs_in"
+    HOSTED_IN = "hosted_in"
+    DOCUMENTED_IN = "documented_in"
+    ROUTES_TO = "routes_to"
+    NOTIFIES_VIA = "notifies_via"
+    OBSERVED_IN = "observed_in"
+    CONCERNS = "concerns"
+
+
+class EdgeTypeSpec(BaseModel):
+    """One row of the edge-type registry (stored as data in a table by T10)."""
+
+    name: EdgeType
+    allowed: tuple[tuple[NodeType, NodeType], ...]
+    description: str = ""
+
+    def allows(self, src: NodeType, dst: NodeType) -> bool:
+        return (src, dst) in self.allowed
+
+
+_N = NodeType
+_APP, _REPO, _DEP, _CON, _PTY, _TSK, _DOC = (
+    _N.APPLICATION, _N.REPOSITORY, _N.DEPLOYMENT, _N.CONNECTOR, _N.PARTY, _N.TASK, _N.DOCUMENT,
+)
+
+EDGE_TYPE_REGISTRY: dict[EdgeType, EdgeTypeSpec] = {
+    spec.name: spec
+    for spec in (
+        EdgeTypeSpec(name=EdgeType.DEPENDS_ON, allowed=((_APP, _APP), (_REPO, _REPO), (_DEP, _DEP)),
+                     description="src needs dst to function (cross-service)"),
+        EdgeTypeSpec(name=EdgeType.CALLED_BY, allowed=((_APP, _APP),),
+                     description="src is called by dst"),
+        EdgeTypeSpec(name=EdgeType.DEPLOYED_AS, allowed=((_APP, _DEP),),
+                     description="application runs as deployment"),
+        EdgeTypeSpec(name=EdgeType.CONTAINS, allowed=((_REPO, _APP), (_REPO, _DOC)),
+                     description="repository contains application/document (monorepo)"),
+        EdgeTypeSpec(name=EdgeType.LOGS_IN, allowed=((_APP, _CON), (_DEP, _CON)),
+                     description="logs are searchable in logs_search connector; scope on edge props"),
+        EdgeTypeSpec(name=EdgeType.ALERTS_TO, allowed=((_APP, _CON), (_DEP, _CON)),
+                     description="alerts for src come from alerting connector; routing key on edge props"),
+        EdgeTypeSpec(name=EdgeType.OWNED_BY, allowed=((_APP, _PTY), (_REPO, _PTY), (_DEP, _PTY), (_DOC, _PTY)),
+                     description="ownership"),
+        EdgeTypeSpec(name=EdgeType.TRACKED_IN, allowed=((_APP, _CON), (_REPO, _CON), (_TSK, _CON)),
+                     description="work is tracked in task_tracking connector"),
+        EdgeTypeSpec(name=EdgeType.COSTS_IN, allowed=((_APP, _CON), (_DEP, _CON)),
+                     description="cost data lives in cost_observability connector"),
+        EdgeTypeSpec(name=EdgeType.HOSTED_IN, allowed=((_REPO, _CON), (_DEP, _CON)),
+                     description="repo hosted in source_control connector / deployment hosted in cluster connector"),
+        EdgeTypeSpec(name=EdgeType.DOCUMENTED_IN, allowed=((_APP, _DOC), (_REPO, _DOC), (_APP, _CON)),
+                     description="documentation location"),
+        EdgeTypeSpec(name=EdgeType.ROUTES_TO, allowed=((_CON, _CON),),
+                     description="alerting connector routes into communication connector"),
+        EdgeTypeSpec(name=EdgeType.NOTIFIES_VIA, allowed=((_APP, _CON), (_PTY, _CON)),
+                     description="notifications go through communication connector"),
+        EdgeTypeSpec(name=EdgeType.OBSERVED_IN, allowed=((_APP, _CON), (_DEP, _CON)),
+                     description="runtime state observable in kubernetes_observability connector"),
+        EdgeTypeSpec(name=EdgeType.CONCERNS, allowed=((_TSK, _APP), (_TSK, _REPO)),
+                     description="task concerns an application or repository"),
+    )
+}
+
+
+# ---------------------------------------------------------------- source / rank
+
+SOURCE_RE = re.compile(
+    r"^(?:scanner:[a-z0-9_.-]+(?:\+tool:[a-z0-9_.-]+)?|model:[A-Za-z0-9_.:/-]+|user:[A-Za-z0-9_.@-]+)$"
+)
+
+RANK_USER, RANK_SCANNER, RANK_MODEL = 3, 2, 1
+
+
+def scanner_source(name: str, tool: str | None = None) -> str:
+    return f"scanner:{name}" + (f"+tool:{tool}" if tool else "")
+
+
+def model_source(model_id: str) -> str:
+    return f"model:{model_id}"
+
+
+def user_source(user_id: str) -> str:
+    return f"user:{user_id}"
+
+
+def source_kind(source: str) -> Literal["user", "scanner", "model"]:
+    if not SOURCE_RE.match(source):
+        raise ValueError(f"invalid source {source!r}")
+    return source.split(":", 1)[0]  # type: ignore[return-value]
+
+
+def source_rank(source: str) -> int:
+    """user > deterministic scanner > model."""
+    return {"user": RANK_USER, "scanner": RANK_SCANNER, "model": RANK_MODEL}[source_kind(source)]
+
+
+# ---------------------------------------------------------------- core models
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Metadata(BaseModel):
+    confidence: float = Field(ge=0.0, le=1.0)
+    source: str
+    last_verified_at: datetime = Field(default_factory=_utcnow)
+    locked: bool = False
+    tombstoned: bool = False
+
+    @field_validator("source")
+    @classmethod
+    def _check_source(cls, v: str) -> str:
+        source_kind(v)
+        return v
+
+
+class Node(Metadata):
+    id: str  # "<node_type>:<natural_key>", stable so scans are idempotent
+    type: NodeType
+    name: str
+    props: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("id")
+    @classmethod
+    def _check_id(cls, v: str) -> str:
+        head, sep, key = v.partition(":")
+        if not sep or not key or head not in {t.value for t in NodeType}:
+            raise ValueError(f"node id must be '<node_type>:<natural_key>', got {v!r}")
+        return v
+
+    def model_post_init(self, _ctx: Any) -> None:
+        if not self.id.startswith(f"{self.type.value}:"):
+            raise ValueError(f"node id {self.id!r} does not match type {self.type.value!r}")
+
+
+def edge_id(type_: EdgeType, src: str, dst: str) -> str:
+    """Deterministic edge id so rescans are idempotent."""
+    return f"{type_.value}:{src}>{dst}"
+
+
+class Edge(Metadata):
+    id: str = ""
+    type: EdgeType
+    src: str
+    dst: str
+    props: dict[str, Any] = Field(default_factory=dict)
+
+    def model_post_init(self, _ctx: Any) -> None:
+        if not self.id:
+            self.id = edge_id(self.type, self.src, self.dst)
+
+
+class CodeFact(Metadata):
+    """Code-level fact (symbol, call, import...). Lives in code_facts, keyed to a Repository."""
+
+    repo_id: str  # Repository node id
+    kind: str  # e.g. symbol | call | import | route
+    key: str  # stable natural key within (repo_id, kind)
+    path: str | None = None
+    props: dict[str, Any] = Field(default_factory=dict)
+
+
+class GraphEvent(BaseModel):
+    """Append-only change record (graph_events)."""
+
+    seq: int | None = None
+    at: datetime = Field(default_factory=_utcnow)
+    actor: str  # a source string
+    action: Literal["create", "update", "tombstone", "restore", "lock", "reject"]
+    target_kind: Literal["node", "edge", "code_fact"]
+    target_id: str
+    before: dict[str, Any] | None = None
+    after: dict[str, Any] | None = None
+
+
+class Subgraph(BaseModel):
+    nodes: list[Node] = Field(default_factory=list)
+    edges: list[Edge] = Field(default_factory=list)

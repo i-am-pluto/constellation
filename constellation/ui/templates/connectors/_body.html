@@ -1,0 +1,33 @@
+{% from "_components.html" import state_empty, state_error %}
+{% if failed %}
+{{ state_error("Could not load connectors", "The plugin registry or the graph did not answer. Press Refresh to retry, or check the API is running.") }}
+{% elif not plugin_count %}
+{{ state_empty("No plugins found", "Add a plugin directory under connectors/plugins/<category>/<subtype>/ and reload.") }}
+{% else %}
+{% if any_unverified %}
+<div class="callout callout-warn" role="note">Unverified plugins were built from assumptions about the service and have not been checked against it.</div>
+{% endif %}
+{% for err in load_errors %}<p class="muted err-text">Plugin failed to load: {{ err }}</p>{% endfor %}
+{% for g in groups %}
+<section class="panel" data-category="{{ g.name }}">
+  <div class="row panel-head"><h3 class="mono grow">{{ g.name }}</h3><span class="muted">{{ g.rows|length }} plugin{{ "" if g.rows|length == 1 else "s" }}</span></div>
+  {% if not g.rows %}
+  <p class="muted panel-pad">No plugins in this category yet.</p>
+  {% else %}
+  <table class="tbl fixed">
+    <thead><tr><th class="w-20">Subtype</th><th class="w-20">Status</th><th>Notes</th><th class="right w-12">Applications</th></tr></thead>
+    <tbody>
+    {% for r in g.rows %}
+    <tr data-subtype="{{ r.subtype }}">
+      <td class="mono">{{ r.subtype }}</td>
+      <td>{% if r.verified %}<span class="badge status-verified badge-ok">verified{% if r.checked_on %} {{ r.checked_on }}{% endif %}</span>{% else %}<span class="badge status-unverified badge-info">unverified</span>{% endif %}</td>
+      <td class="muted">{{ r.notes }}</td>
+      <td class="right">{{ r.apps }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endfor %}
+{% endif %}

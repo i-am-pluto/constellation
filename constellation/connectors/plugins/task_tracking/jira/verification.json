@@ -1,0 +1,6 @@
+{
+  "verified": true,
+  "checked_on": "2026-12-17",
+  "evidence": "Real response structure recorded from the Atlassian MCP server (resources, search, get issue; wire framing confirmed via McpRemote) and sanitised; see tests/connectors/task_tracking/jira/fixtures/RECORDED.md. Write reply shapes not recorded.",
+  "notes": "Uses the Claude Code login read at call time; the container needs the Claude credentials file (~/.claude/.credentials.json) mounted read-only and CONSTELLATION_MCP_CREDENTIALS pointing at it (human decision)."
+}

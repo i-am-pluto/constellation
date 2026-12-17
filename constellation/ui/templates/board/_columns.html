@@ -1,0 +1,34 @@
+{% from "_components.html" import state_empty, state_error, source_chip %}
+{% if error %}<div class="board-error board-note">{{ state_error("Move failed", error) }}</div>{% endif %}
+{% if total == 0 and not error %}
+{{ state_empty("No tasks yet", "Tasks are created through the API or by an agent you run; nothing is created on a timer.") }}
+<p class="muted">Tasks will appear here as columns: Todo, Approved, In progress, MR raised, Testing, Merged, UAT, Prod, Rejected.</p>
+{% elif not load_failed %}
+<div class="cols">
+{% for col in columns %}
+{% set collapsed = col.status == "rejected" %}
+<section class="col panel{% if collapsed %} col-collapsed{% endif %}" data-status="{{ col.status }}">
+{% if collapsed %}<details{% if col.tasks and error %} open{% endif %}><summary>{% endif %}
+<h2 class="col-head"><span class="grow">{{ col.title }}</span> <span class="badge">{{ col.tasks|length }}</span></h2>
+{% if collapsed %}</summary>{% endif %}
+<div class="stack gap-2">
+{% for t in col.tasks %}
+<div class="card" data-task="{{ t.id }}">
+<strong>{{ t.title }}</strong>
+<div class="row gap-1 wrap">{{ source_chip(t.chip_source) }}{% if t.app_name %}<span class="muted">{{ t.app_name }}</span>{% endif %}<span class="muted right" title="last updated">{{ t.age }}</span></div>
+{% if t.rejection_reason %}<div class="muted">Rejected: {{ t.rejection_reason }}</div>{% endif %}
+{% if col.moves %}<div class="row gap-1 wrap">
+{% for m in col.moves %}
+<button class="btn btn-sm{% if m.to == 'approved' %} btn-primary{% elif m.to == 'rejected' %} btn-danger{% endif %}" hx-post="/board/move?task_id={{ t.id|urlencode }}&to={{ m.to }}&expected={{ col.status }}&app={{ selected_app|urlencode }}"
+ hx-target="#board" hx-swap="innerHTML" hx-indicator="#board-loading"
+ {% if m.to == "rejected" %}hx-prompt="Reason for rejecting this task"{% endif %}>{{ m.label }}</button>
+{% endfor %}
+</div>{% endif %}
+</div>
+{% endfor %}
+</div>
+{% if collapsed %}</details>{% endif %}
+</section>
+{% endfor %}
+</div>
+{% endif %}

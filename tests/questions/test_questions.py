@@ -1,0 +1,171 @@
+import pytest
+
+from constellation.graph.models import EdgeType, NodeType
+from constellation.graph.service import GraphValidationError
+from constellation.questions.models import Answer, QuestionStatus
+from constellation.questions.service import QuestionClosed, QuestionNotFound
+
+from constellation.graph.models import Edge, Node
+
+APP = "application:pay"
+
+
+def node(type_: NodeType, key: str, *, conf=0.95, source="scanner:t", **props) -> Node:
+    return Node(id=f"{type_.value}:{key}", type=type_, name=key, props=props, confidence=conf, source=source)
+
+
+def edge(type_: EdgeType, src: str, dst: str, *, conf=0.95, source="scanner:t") -> Edge:
+    return Edge(type=type_, src=src, dst=dst, confidence=conf, source=source)
+
+
+
+def seed(svc, *, with_owner=False, owner_conf=0.95):
+    svc.upsert_node(node(NodeType.APPLICATION, "pay"), actor="scanner:t")
+    svc.upsert_node(node(NodeType.PARTY, "team-a", kind="team"), actor="scanner:t")
+    svc.upsert_node(node(NodeType.CONNECTOR, "elk", category="logs_search", subtype="x"), actor="scanner:t")
+    if with_owner:
+        svc.upsert_edge(edge(EdgeType.OWNED_BY, APP, "party:team-a", conf=owner_conf), actor="scanner:t")
+
+
+def ids(qs):
+    return {q.id for q in qs.list_questions(status=QuestionStatus.OPEN)}
+
+
+def test_gap_found_grouped_with_suggestion(svc, qs):
+    seed(svc)
+    open_ = qs.regenerate()
+    by_id = {q.id: q for q in open_}
+    owner = by_id[f"gap:{APP}:owned_by"]
+    assert owner.group == f"{APP}/owners" and owner.proposed["mode"] == "missing_edge"
+    logs = by_id[f"gap:{APP}:logs_in"]
+    assert logs.group == f"{APP}/connectors" and logs.proposed["dst"] == "connector:elk"
+    assert f"gap:{APP}:alerts_to" in by_id and "dst" not in by_id[f"gap:{APP}:alerts_to"].proposed
+    assert {q.id for q in qs.list_questions(group=f"{APP}/owners")} == {owner.id}
+    assert len(qs.list_questions(group=APP)) == len(open_)
+
+
+def test_regenerate_idempotent(svc, qs):
+    seed(svc)
+    first = ids_after(qs)
+    assert ids_after(qs) == first
+
+
+def ids_after(qs):
+    qs.regenerate()
+    return ids(qs)
+
+
+def test_answered_accept_no_longer_asked(svc, qs):
+    seed(svc)
+    qs.regenerate()
+    q, target = qs.answer(Answer(question_id=f"gap:{APP}:logs_in", action="accept", answered_by="ann"))
+    assert q.status == QuestionStatus.ANSWERED
+    assert target.confidence == 1.0 and target.locked and target.source == "user:ann"
+    qs.regenerate()
+    assert f"gap:{APP}:logs_in" not in ids(qs)
+    with pytest.raises(QuestionClosed):
+        qs.answer(Answer(question_id=q.id, action="accept", answered_by="ann"))
+
+
+def test_edit_gap_creates_edge_and_accept_without_suggestion_fails(svc, qs):
+    seed(svc)
+    qs.regenerate()
+    qid = f"gap:{APP}:owned_by"
+    with pytest.raises(ValueError):
+        qs.answer(Answer(question_id=qid, action="accept", answered_by="ann"))
+    with pytest.raises(GraphValidationError):
+        qs.answer(Answer(question_id=qid, action="edit", value={"dst": "party:nope"}, answered_by="ann"))
+    assert qs.get(qid).status == QuestionStatus.OPEN
+    _, e = qs.answer(Answer(question_id=qid, action="edit", value={"dst": "party:team-a"}, answered_by="ann"))
+    assert e.id == f"owned_by:{APP}>party:team-a" and e.locked
+    qs.regenerate()
+    assert qid not in ids(qs)
+
+
+def test_gap_reject_not_re_asked(svc, qs):
+    seed(svc)
+    qs.regenerate()
+    q, target = qs.answer(Answer(question_id=f"gap:{APP}:owned_by", action="reject", answered_by="ann"))
+    assert q.status == QuestionStatus.DISMISSED and target is None
+    qs.regenerate()
+    assert f"gap:{APP}:owned_by" not in ids(qs)
+
+
+def test_low_confidence_confirm_edit_and_reject_not_resurrected(svc, qs):
+    seed(svc, with_owner=True, owner_conf=0.4)
+    eid = f"owned_by:{APP}>party:team-a"
+    qs.regenerate()
+    cq = f"confirm:{eid}"
+    assert cq in ids(qs)
+    q, target = qs.answer(Answer(question_id=cq, action="reject", answered_by="ann"))
+    assert q.status == QuestionStatus.ANSWERED and target.tombstoned and target.locked
+    # a rescan cannot resurrect it
+    svc.upsert_edge(edge(EdgeType.OWNED_BY, APP, "party:team-a", conf=0.4), actor="scanner:t")
+    assert svc.get_edge(eid) is None
+    qs.regenerate()
+    assert cq not in ids(qs)
+
+
+def test_low_confidence_accept_and_locked_never_asked(svc, qs):
+    seed(svc, with_owner=True, owner_conf=0.4)
+    qs.regenerate()
+    eid = f"owned_by:{APP}>party:team-a"
+    qs.answer(Answer(question_id=f"confirm:{eid}", action="accept", answered_by="ann"))
+    qs.regenerate()
+    assert not any(i.startswith("confirm:") and eid in i for i in ids(qs))
+    # a locked node with low confidence is skipped even if present
+    n = node(NodeType.APPLICATION, "locked", conf=0.1)
+    svc.upsert_node(n.model_copy(update={"source": "user:bob"}), actor="user:bob")
+    qs.regenerate()
+    assert not any("application:locked" in i and i.startswith("confirm:") for i in ids(qs))
+
+
+def test_unknown_question(qs):
+    with pytest.raises(QuestionNotFound):
+        qs.get("nope")
+
+
+def test_router_flow(svc, qs, client):
+    seed(svc, with_owner=True, owner_conf=0.4)
+    qs.regenerate()
+    r = client.get("/api/questions", params={"group": f"{APP}/owners"})
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body) == 1 and body[0]["status"] == "open"
+    qid = body[0]["id"]  # contains ':' '>' characters
+    r = client.post(f"/api/questions/{qid}/answer", json={"action": "reject"})
+    assert r.status_code == 200
+    out = r.json()
+    assert out["question"]["status"] == "answered" and out["target"]["tombstoned"] is True
+    assert client.post(f"/api/questions/{qid}/answer", json={"action": "reject"}).status_code == 409
+    assert client.post("/api/questions/zzz/answer", json={"action": "accept"}).status_code == 404
+    assert client.post(f"/api/questions/gap:{APP}:alerts_to/answer", json={"action": "accept"}).status_code == 422
+    assert client.get("/api/questions", params={"group": f"{APP}/owners"}).json() == []
+
+
+def _grant_q(db_url, source="slack"):
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    with psycopg.connect(db_url, autocommit=True) as c:
+        c.execute("INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
+                  " VALUES (%s,%s,%s,%s,%s,0)", (f"grant:{source}", "application:x/privacy", source, "May I?",
+                                                   Jsonb({"grant": source})))
+    return f"grant:{source}"
+
+
+def test_privacy_grant_accept_records_user_grant_reject_stays_denied(svc, qs, db_url):
+    from constellation.harness.privacy import GraphGrantStore
+    from constellation.questions.models import Answer, QuestionStatus
+
+    store = GraphGrantStore(svc)
+    qid = _grant_q(db_url, "slack")
+    q, target = qs.answer(Answer(question_id=qid, action="accept", answered_by="bob"))
+    assert q.status == QuestionStatus.ANSWERED and store.is_granted("slack")
+    node = svc.get_node("party:user")
+    assert node.locked and node.source == "user:bob" and target.id == "party:user"
+
+    qid2 = _grant_q(db_url, "chat")
+    q2, t2 = qs.answer(Answer(question_id=qid2, action="reject", answered_by="bob"))
+    assert q2.status == QuestionStatus.DISMISSED and t2 is None and not store.is_granted("chat")
+    assert store.is_granted("slack")

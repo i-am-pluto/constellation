@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_components.html" import state_empty, state_loading, state_error %}
+{% block title %}{{ app.name if app else "Application" }}{% endblock %}
+{% block content %}
+<p><a href="/apps">&larr; Applications</a></p>
+{% if error %}
+{{ state_error("Could not load this application", "The graph service failed. Reload the page to retry, or check the API and database are running.") }}
+{% elif missing %}
+{{ state_error("Application not found", "No application has the id " ~ app_id ~ ". Check the id, or go back to the applications list.") }}
+{% else %}
+<div class="row gap-3 page-head">
+  <h1 class="grow">{{ app.name }}</h1>
+  <a href="/onboard?app={{ app.id }}" class="btn btn-primary">Re-scan / ask me questions</a>
+</div>
+<p class="muted">Confidence {{ "%.2f"|format(app.confidence) }} &middot; last verified {{ app.last_verified or "-" }}
+{% if app.low %}<span class="badge low">low confidence</span>{% endif %}</p>
+<div class="page-head" hx-get="/fragments/apps/session?app_id={{ app.id|urlencode }}" hx-trigger="load" hx-swap="innerHTML">
+{{ state_loading("Loading latest session") }}
+</div>
+{% if gaps %}<p class="low">Gaps:
+{% for g in gaps %}<a href="/graph?root={{ app.id|urlencode }}" title="Show {{ app.name }} in the graph">{{ g }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+
+{% macro rows(items, empty) %}
+{% if not items %}{{ state_empty(empty[0], empty[1]) }}{% else %}
+<div class="panel">
+<table class="tbl">
+<thead><tr><th>Name</th><th>Relation</th><th>Scope</th><th>Confidence</th><th>Last verified</th></tr></thead>
+<tbody>
+{% for i in items %}
+<tr{% if i.low %} class="low"{% endif %}>
+<td><a href="/graph?root={{ i.id|urlencode }}">{{ i.name }}</a>
+{% if i.unverified %}<span class="badge badge-info" title="{{ i.unverified.notes }}">unverified</span>{% endif %}</td>
+<td>{{ i.relation }}</td>
+<td>{% for k, v in i.scope.items() %}{% if v is mapping %}{% for kk, vv in v.items() %}{{ k }}.{{ kk }}={{ vv }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ k }}={{ v }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+<td>{{ "%.2f"|format(i.confidence) }}</td><td class="nowrap">{{ i.last_verified or "-" }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% for title, items, empty in [("Repository", repositories, ("No repository linked", "Re-scan to find it, or answer the questions.")), ("Owner", owners, ("No owner", "Re-scan or answer the owner question.")), ("Deployments", deployments, ("No deployments", "Re-scan to look for deployment files.")), ("Connectors", connectors, ("No connectors", "Re-scan to infer logs and alerting connectors."))] %}
+<h2 class="section-title">{{ title }}</h2>{{ rows(items, empty) }}
+{% endfor %}
+{% endif %}
+{% endblock %}

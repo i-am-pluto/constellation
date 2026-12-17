@@ -1,0 +1,6 @@
+{% from "_components.html" import state_empty, state_error %}
+{% if load_failed %}{{ state_error("Could not load the questions", "The question store did not answer. Reload the page to retry, or check the API and database are running.") }}{% else %}
+{% for g in groups %}{% include "questions/_group.html" %}{% endfor %}
+{% if not groups %}{% if status == "open" and type == "all" %}{{ state_empty("No open questions. Everything on the graph is confirmed or answered.", "Start an onboarding session to find more gaps.") }}{% else %}{{ state_empty("No questions match these filters.", "Change the status or type filter to see more.") }}{% endif %}{% endif %}
+{% if oob_total %}<span class="badge" id="qtotal" hx-swap-oob="true">{{ total }}</span>{% endif %}
+{% endif %}

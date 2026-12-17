@@ -1,0 +1,65 @@
+# One command: docker compose up -d --build
+# Persistent local deployment: containers restart unless stopped, data lives in the named volume.
+# PIP_INDEX_URL / PIP_TRUSTED_HOST: optional internal package mirror for the build.
+# CA_BUNDLE: optional host CA bundle passed to pip as a build secret (when the network intercepts TLS).
+name: constellation
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: constellation
+      POSTGRES_PASSWORD: constellation-local-only
+      POSTGRES_DB: constellation
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U constellation -d constellation"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      secrets: [cabundle]
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
+    image: constellation:local
+    # run as the host user so the 0600 credentials mount is readable (set CONSTELLATION_UID/GID in .env)
+    user: "${CONSTELLATION_UID:-10001}:${CONSTELLATION_GID:-10001}"
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://constellation:constellation-local-only@db:5432/constellation
+      CONSTELLATION_PORT: "8000"
+      CONSTELLATION_REPOS_ROOT: /repos
+      # Model access, same as the Chotu prototype: internal AI gateway token (read from the host env, never written here).
+      DEVEX_AI_GATEWAY_TOKEN: ${DEVEX_AI_GATEWAY_TOKEN:-}
+      CONSTELLATION_GATEWAY_URL: ${CONSTELLATION_GATEWAY_URL:-https://devex-ai-gateway.ia55.net}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CONSTELLATION_AUTH_MODE: ${CONSTELLATION_AUTH_MODE:-}
+      CLAUDE_CODE_USE_BEDROCK: ${CLAUDE_CODE_USE_BEDROCK:-}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_PROFILE: ${AWS_PROFILE:-}
+      # Remote MCP login (Jira, Slack, OpenSearch): Claude Code's credential file, mounted read-only below.
+      CONSTELLATION_MCP_CREDENTIALS: /run/claude/.credentials.json
+    ports:
+      - "127.0.0.1:${CONSTELLATION_HOST_PORT:-8100}:8000"
+    volumes:
+      # repositories to onboard, read-only; onboard with path /repos/<name>
+      - ${CONSTELLATION_REPOS:-/home/dabasp/code}:/repos:ro
+      # Human-approved credential mount (read-only). Tokens are read at call time and never stored or refreshed.
+      - ${CLAUDE_CREDENTIALS_FILE:-/home/dabasp/.claude/.credentials.json}:/run/claude/.credentials.json:ro
+      # Radar (Kerberos), human supplies the ticket: `kinit -c /path/ccache`, then uncomment both lines below.
+      # - /path/ccache:/run/krb5/ccache:ro      (and under environment: KRB5CCNAME: FILE:/run/krb5/ccache)
+
+secrets:
+  cabundle:
+    file: ${CA_BUNDLE:-/dev/null}
+
+volumes:
+  dbdata:

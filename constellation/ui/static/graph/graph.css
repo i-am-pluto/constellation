@@ -1,0 +1,29 @@
+/* Graph page layout. Tokens come from css/app.css; this file only places things. */
+#bar { padding: var(--s2) var(--s3); margin-bottom: var(--s2); flex-wrap: wrap; align-items: flex-end; overflow: visible; }
+#bar input[type="number"] { width: 80px; }
+#root { width: 240px; }
+#e-type { width: 176px; }
+#bar label.row { height: var(--ctl-h); }
+#msg { width: 100%; color: var(--danger); font-size: var(--fs-13); }
+#msg:empty { display: none; }
+#graph-wrap { gap: 0; align-items: stretch; height: calc(100vh - var(--nav-h) - 130px); min-height: 420px; }
+#cy-col { position: relative; }
+#cy { position: absolute; inset: 0; background: var(--page); }
+.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface); }
+.overlay[hidden], #side [hidden] { display: none; }
+#side { width: 340px; flex: 0 0 340px; overflow: auto; border-left: 1px solid var(--border); background: var(--page); padding: var(--s4); }
+#side h3 { margin-top: var(--s4); font-size: var(--fs-14); }
+#side section { margin-bottom: var(--s3); }
+#f-id { word-break: break-all; }
+#legend, #gaps-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+#legend { display: flex; flex-wrap: wrap; }
+#legend li { display: flex; align-items: center; gap: var(--s2); height: 24px; flex: 0 0 50%; }
+#qother { margin: var(--s2) 0 0; }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+#gaps-list li { display: flex; align-items: center; gap: var(--s2); min-height: var(--row-h); padding: 0 var(--s2); border-radius: var(--radius); cursor: pointer; font-size: var(--fs-13); }
+#gaps-list li:hover, #gaps-list li.cur { background: var(--warn-bg); }
+.q { padding: var(--s3); }
+.q p { margin: 0 0 var(--s2); }
+.q pre { margin: 0 0 var(--s2); padding: var(--s2); background: var(--page); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; max-height: 120px; }
+.q .edit { margin-top: var(--s2); }
+.q .err { color: var(--danger); font-size: var(--fs-13); }

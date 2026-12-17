@@ -1,0 +1,6 @@
+{
+  "verified": false,
+  "checked_on": "2026-12-17",
+  "evidence": "none: no live call was recorded; tests use invented structure-only fixtures",
+  "notes": "Rewritten on McpRemote with the read-only allowlist. Tool argument names and reply shapes (JSON text, possibly after a one-line preface) are assumed, not observed. Container needs the Claude credentials file mounted read-only (human decision)."
+}

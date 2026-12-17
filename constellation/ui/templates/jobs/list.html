@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_components.html" import state_empty, state_error %}
+{% block title %}Jobs{% endblock %}
+{% block content %}
+<div class="row gap-3 page-head">
+  <div class="grow">
+    <h1>Jobs</h1>
+    <p class="muted">Onboarding sessions, newest first.</p>
+  </div>
+  <a href="/onboard" class="btn btn-primary">Onboard an application</a>
+</div>
+{% if error %}
+{{ state_error("Could not load jobs", "The job store failed. Reload the page to retry, or check the API and database are running.") }}
+{% elif not jobs %}
+{{ state_empty("No jobs yet", "Use Onboard an application to start one.") }}
+{% else %}
+<div class="panel">
+<table class="tbl">
+<thead><tr><th>State</th><th>Application</th><th>Started</th><th>Job</th></tr></thead>
+<tbody>
+{% for j in jobs %}
+<tr>
+<td><span class="badge{% if j.status in ("waiting_for_user", "interrupted") %} low{% elif j.tone %} badge-{{ j.tone }}{% endif %}">{{ j.status }}</span></td>
+<td>{{ j.application }}</td>
+<td>{{ j.started }}</td>
+<td><a href="/jobs/{{ j.id }}" class="mono">{{ j.id }}</a></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

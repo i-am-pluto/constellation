@@ -1,0 +1,23 @@
+{
+  "threshold": 0.7,
+  "node_types": {
+    "application": [
+      {"kind": "repositories", "edge": "contains", "direction": "in", "dst_type": "repository",
+       "text": "Which repository contains {name}?"},
+      {"kind": "owners", "edge": "owned_by", "direction": "out", "dst_type": "party",
+       "text": "Who owns {name}?"},
+      {"kind": "deployments", "edge": "deployed_as", "direction": "out", "dst_type": "deployment",
+       "text": "Where is {name} deployed?"},
+      {"kind": "connectors", "edge": "logs_in", "direction": "out", "dst_type": "connector",
+       "category": "logs_search", "text": "Where are the logs of {name}?"},
+      {"kind": "connectors", "edge": "alerts_to", "direction": "out", "dst_type": "connector",
+       "category": "alerting", "text": "Which alerting tool covers {name}?"},
+      {"kind": "connectors", "edge": "tracked_in", "direction": "out", "dst_type": "connector",
+       "category": "task_tracking", "text": "Where is work for {name} tracked?"},
+      {"kind": "connectors", "edge": "notifies_via", "direction": "out", "dst_type": "connector",
+       "category": "communication", "text": "Which channel does {name} use for communication?"},
+      {"kind": "connectors", "edge": "costs_in", "direction": "out", "dst_type": "connector",
+       "category": "cost_observability", "text": "Where is the cost of {name} tracked?"}
+    ]
+  }
+}

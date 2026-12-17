@@ -1,0 +1,51 @@
+/* Chat page layout only. Tokens and components come from css/app.css. */
+.ch { display: flex; gap: var(--s3); height: calc(100vh - var(--nav-h) - var(--s5)); min-height: 520px; }
+.ch [hidden] { display: none !important; }
+.ch-list { flex: 0 0 220px; display: flex; flex-direction: column; min-width: 0; }
+.ch-list-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border); }
+.ch-list-body { flex: 1; overflow-y: auto; padding: var(--s2); display: flex; flex-direction: column; gap: var(--s1); }
+.ch-list-body > .state { margin: var(--s2); padding: var(--s4) var(--s3); }
+.ch-retry { margin: var(--s2) 0 0; text-align: center; }
+.ch-item { display: block; width: 100%; text-align: left; padding: var(--s2); border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: var(--fs-13); cursor: pointer; }
+.ch-item:hover { background: var(--page); }
+.ch-item[aria-current="true"] { background: var(--page); border-color: var(--accent); }
+.ch-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ch-item .t { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-item .p { display: block; color: var(--muted); font-size: var(--fs-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-main { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
+.ch-graph { flex: 1 1 0; min-width: 0; }
+#pane { height: 100%; }
+#pane > .state { margin: var(--s4); }
+.ch-head { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border); font-size: var(--fs-13); }
+.ch-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-feed { flex: 1; overflow-y: auto; padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+.ch-msg { max-width: 88%; padding: var(--s2) var(--s3); border-radius: var(--radius); font-size: var(--fs-14); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ch-agent { align-self: flex-start; background: var(--page); border: 1px solid var(--border); }
+.ch-user { align-self: flex-end; background: var(--chip-user-bg); border: 1px solid var(--accent); }
+.ch-tool { color: var(--muted); font-size: var(--fs-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-tool .mono { font-size: var(--fs-12); }
+.ch-note { font-size: var(--fs-12); color: var(--muted); }
+.ch-note a { cursor: pointer; }
+.ch-callout { padding: var(--s2) var(--s3); border-radius: var(--radius); border: 1px solid var(--danger); color: var(--danger); background: var(--surface); font-size: var(--fs-13); overflow-wrap: anywhere; }
+.ch-callout.info { border-color: var(--info); color: var(--info); }
+.ch-q { display: flex; flex-direction: column; gap: var(--s2); }
+.ch-q[data-done], .ch-q[data-hold] { opacity: .7; }
+.ch-q .ch-hold, .ch-q .ch-err, .ch-q .ch-result { margin: 0; font-size: var(--fs-12); }
+.ch-q .ch-err { color: var(--danger); }
+.ch-q .ch-result { color: var(--muted); font-weight: 600; }
+.ch-q pre { margin: 0; padding: var(--s2); background: var(--page); border-radius: var(--radius); font-size: var(--fs-12); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ch-prop { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s3); margin: 0; padding: var(--s2); background: var(--page); border-radius: var(--radius); font-size: var(--fs-13); }
+.ch-prop dt { color: var(--muted); }
+.ch-prop dd { margin: 0; overflow-wrap: anywhere; }
+.ch-edit { display: flex; flex-direction: column; gap: var(--s1); }
+.ch-working { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3); color: var(--muted); font-size: var(--fs-12); }
+.ch-working i { width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+.ch-banner { margin: 0 var(--s3) var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--info); border-radius: var(--radius); color: var(--info); font-size: var(--fs-13); overflow-wrap: anywhere; }
+.ch-composer { padding: var(--s2) var(--s3) var(--s3); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--s2); }
+.ch-chips { flex-wrap: wrap; }
+.ch-chip { height: var(--ctl-h); padding: 0 var(--s3); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-12); cursor: pointer; }
+.ch-chip:hover { border-color: var(--accent); }
+.ch-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ch-box { align-items: flex-end; }
+.ch-box textarea { resize: none; height: auto; min-height: 56px; }
+.ch-err { margin: 0; color: var(--danger); font-size: var(--fs-13); }

@@ -1,0 +1,6 @@
+{
+  "verified": true,
+  "checked_on": "2026-12-17",
+  "evidence": "local tests",
+  "notes": "Local plugin posting to a configured URL; behaviour is covered by local tests, no vendor service involved."
+}

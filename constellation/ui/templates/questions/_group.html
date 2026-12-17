@@ -1,0 +1,9 @@
+{% from "_components.html" import state_empty %}
+<details class="qgroup panel" id="{{ g.dom_id }}" open>
+<summary class="row gap-2 panel-pad"><strong class="mono">{{ g.key }}</strong> <span class="badge{% if g.count %} low{% endif %}">{{ g.count }} open</span></summary>
+{% if not g.questions %}{{ state_empty("No questions here.", "Change the status or type filter to see more.") }}{% endif %}
+<div class="qlist stack panel-pad">
+{% for q in g.questions %}{% include "questions/_row.html" %}{% endfor %}
+</div>
+{% if oob_total %}<span class="badge" id="qtotal" hx-swap-oob="true">{{ total }}</span>{% endif %}
+</details>

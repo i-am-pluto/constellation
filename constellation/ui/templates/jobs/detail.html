@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_components.html" import state_empty, state_loading, state_error %}
+{% block title %}Job {{ job_id }}{% endblock %}
+{% block content %}
+<p><a href="/jobs">&larr; Jobs</a></p>
+{% if error %}
+{{ state_error("Could not load this job", "The job store failed. Reload the page to retry, or check the API and database are running.") }}
+{% elif missing %}
+{{ state_error("Job not found", "No job has the id " ~ job_id ~ ". Check the id, or go back to the jobs list.") }}
+{% else %}
+<div class="row gap-3 page-head">
+  <h1 class="grow">Onboarding job <span class="mono">{{ job.id }}</span></h1>
+  {% if job.status == "interrupted" %}
+  <button class="btn btn-primary" hx-post="/api/sessions/{{ job.id }}/resume" hx-swap="none" hx-on::after-request="location.reload()">Resume</button>
+  {% endif %}
+  <a href="/onboard?session={{ job.id }}" class="btn">Open in workspace</a>
+</div>
+<p class="row gap-2">
+  <span class="badge{% if job.status in ("waiting_for_user", "interrupted") %} low{% elif tone %} badge-{{ tone }}{% endif %}">{{ job.status }}</span>
+  <span class="muted">{{ job.subject_id or "no application" }} &middot; started {{ started }} &middot; updated {{ updated }}</span>
+</p>
+{% if job.error %}<p class="{% if tone == "danger" %}err-text{% else %}callout callout-info{% endif %}">{{ job.error }}</p>{% endif %}
+{% if job.status == "waiting_for_user" %}
+<p class="low callout">The agent is waiting for an answer. <a href="/onboard?session={{ job.id }}">Answer in workspace</a></p>
+{% endif %}
+
+<h2 class="section-title">Layers</h2>
+<div class="panel">
+<table class="tbl">
+<thead><tr><th>Layer</th><th>Status</th><th>Counts</th><th>Message</th></tr></thead>
+<tbody>
+{% for s in steps %}
+<tr>
+<td class="mono">{{ s.name }}</td>
+<td><span class="badge{% if s.tone %} badge-{{ s.tone }}{% endif %}">{{ s.status }}</span></td>
+<td>{{ s.counts or "-" }}</td>
+<td>{% if s.error %}{{ s.error }}{% if s.error_code %} <span class="muted mono">({{ s.error_code }})</span>{% endif %}{% else %}-{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<h2 class="section-title">Timeline</h2>
+{% if not timeline %}
+{{ state_empty("No events yet", "Events appear here once the job starts. Reload to check again.") }}
+{% else %}
+<div class="panel">
+<table class="tbl">
+<thead><tr><th>Seq</th><th>Time (UTC)</th><th>Type</th><th>Summary</th></tr></thead>
+<tbody>
+{% for e in timeline %}
+<tr>
+<td class="mono">{{ e.seq }}</td><td class="muted nowrap">{{ e.time }}</td>
+<td><span class="badge{% if e.type == "error" %} badge-danger{% endif %}">{{ e.type }}</span></td>
+<td>{{ e.summary }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+
+<h2 class="section-title">Transcript</h2>
+{% if layer2_skipped and not run_id %}
+{{ state_empty("No agent run: layer 2 was skipped", "Configure model access and resume to run the agent.") }}
+{% else %}
+<div hx-get="/fragments/jobs/{{ job.id }}/transcript" hx-trigger="load" hx-swap="innerHTML">
+{{ state_loading("Loading transcript") }}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
