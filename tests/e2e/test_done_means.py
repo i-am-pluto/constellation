@@ -36,7 +36,7 @@ def test_startup_serves_health_pages_and_wiring(client, app):
     assert client.get("/api/health").json() == {"status": "ok"}
     r = client.get("/", follow_redirects=False)
     assert r.status_code in (302, 307) and r.headers["location"] == "/chat"
-    for page in ("/onboard", "/apps", "/graph", "/questions", "/board", "/jobs"):
+    for page in ("/chat", "/apps", "/graph", "/vendors", "/board", "/jobs"):
         assert client.get(page).status_code == 200, page
     assert 'class="main"' in client.get("/graph").text  # graph page extends base.html
     types = client.get("/api/edge-types").json()
