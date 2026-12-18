@@ -1,4 +1,4 @@
-"""Run transcript route (T96)."""
+"""Run transcript route: the scrubbed, ordered record of one agent run."""
 
 from __future__ import annotations
 

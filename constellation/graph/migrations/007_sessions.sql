@@ -1,4 +1,4 @@
--- T92: sessions. Ordered per-job event log; widen jobs.status to the 7 session states.
+-- Sessions. Ordered per-job event log; widen jobs.status to the 7 session states.
 -- (a step's error_code lives inside the steps JSON, not in a column)
 CREATE TABLE IF NOT EXISTS job_events (
     job_id     TEXT        NOT NULL,

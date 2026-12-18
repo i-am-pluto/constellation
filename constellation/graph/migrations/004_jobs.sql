@@ -1,4 +1,4 @@
--- T41: background jobs (onboarding). `steps` holds per-layer status and counts.
+-- Background jobs (onboarding). `steps` holds per-layer status and counts.
 CREATE TABLE IF NOT EXISTS jobs (
     id         TEXT        PRIMARY KEY,
     kind       TEXT        NOT NULL,

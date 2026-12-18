@@ -1,4 +1,4 @@
-"""ScanResult -> graph importer (T36), with a reconcile step for Application ids.
+"""ScanResult -> graph importer, with a reconcile step for Application ids.
 
 Application id convention
 -------------------------

@@ -1,4 +1,4 @@
--- T30: incremental scan cache. Only scan_state lives here (code_facts is created by 001, T10).
+-- Incremental scan cache. Only scan_state lives here (code_facts is created by 001).
 CREATE TABLE IF NOT EXISTS scan_state (
     repo_id      TEXT        NOT NULL,
     path         TEXT        NOT NULL,

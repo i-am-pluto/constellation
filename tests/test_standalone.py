@@ -41,3 +41,13 @@ def test_no_company_references() -> None:
             line = text.count("\n", 0, m.start()) + 1
             hits.append(f"{f.relative_to(ROOT)}:{line}: {m.group(0)}")
     assert hits == [], "company-specific references remain:\n" + "\n".join(hits[:50])
+
+
+def test_no_task_ids() -> None:
+    """Comments say what code does, not which planning ticket (T41, T113 ...) once produced it."""
+    task_id = re.compile(r"\bT\d{2,3}\b")
+    hits = [f"{f.relative_to(ROOT)}:{n}" for f in sorted((ROOT / "constellation").rglob("*"))
+            if f.is_file() and f.suffix in TEXT_SUFFIXES and "__pycache__" not in f.parts
+            for n, line in enumerate(f.read_text(encoding="utf-8", errors="ignore").splitlines(), 1)
+            if task_id.search(line)]
+    assert hits == [], hits

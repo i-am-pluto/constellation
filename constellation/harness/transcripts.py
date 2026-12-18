@@ -1,4 +1,4 @@
-"""Transcript sinks (T96). Everything stored goes through scrub_obj first."""
+"""Transcript sinks: where a run's messages are recorded. Everything stored goes through scrub_obj first."""
 
 from __future__ import annotations
 

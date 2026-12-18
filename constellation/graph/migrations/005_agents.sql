@@ -1,4 +1,4 @@
--- T44: agent registry and run records. No schedule/cron columns by design.
+-- Agent registry and run records. No schedule/cron columns by design.
 CREATE TABLE IF NOT EXISTS agent_defs (
     key        TEXT        PRIMARY KEY,
     definition JSONB       NOT NULL,

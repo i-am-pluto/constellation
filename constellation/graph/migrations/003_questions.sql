@@ -1,4 +1,4 @@
--- T42: generated questions and the answers given to them.
+-- Generated questions and the answers given to them.
 CREATE TABLE IF NOT EXISTS questions (
     id          TEXT        PRIMARY KEY,
     group_key   TEXT        NOT NULL,

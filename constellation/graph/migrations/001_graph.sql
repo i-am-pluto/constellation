@@ -1,4 +1,4 @@
--- T10: graph tables, edge-type registry (data), code_facts, graph_events.
+-- Graph tables, edge-type registry (data), code_facts, graph_events.
 -- Edge-type rows are seeded here and must stay in sync with EDGE_TYPE_REGISTRY (tests/graph/test_registry_sync.py).
 
 CREATE TABLE IF NOT EXISTS nodes (

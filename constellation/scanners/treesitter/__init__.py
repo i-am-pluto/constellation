@@ -1,1 +1,1 @@
-"""Tree-sitter code scanner (T31)."""
+"""Tree-sitter code scanner."""

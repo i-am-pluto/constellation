@@ -1,4 +1,4 @@
--- T96: scrubbed, ordered transcript of every harness run. seq is gapless per run, starting at 1.
+-- Scrubbed, ordered transcript of every harness run. seq is gapless per run, starting at 1.
 CREATE TABLE IF NOT EXISTS run_transcripts (
     run_id     TEXT        NOT NULL,
     seq        INTEGER     NOT NULL,

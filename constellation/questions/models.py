@@ -1,4 +1,4 @@
-"""Question/Answer contracts (T00). Logic is T42."""
+"""Questions the graph asks a person, and the answers they give. The logic lives in service.py."""
 
 from __future__ import annotations
 

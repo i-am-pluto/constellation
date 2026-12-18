@@ -1,1 +1,1 @@
-"""Kubernetes / Helm / Kustomize manifest scanner (T32)."""
+"""Kubernetes / Helm / Kustomize manifest scanner."""

@@ -1,1 +1,1 @@
-"""Optional code-graph tool adapters exposed as scanners (T34)."""
+"""Optional code-graph tool adapters exposed as scanners."""

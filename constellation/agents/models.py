@@ -1,4 +1,4 @@
-"""Agent definition (T00). Stored as data; run manually with caps. No schedulers."""
+"""Agent definition: stored as data and run on demand with turn and budget caps. There are no schedulers."""
 
 from __future__ import annotations
 

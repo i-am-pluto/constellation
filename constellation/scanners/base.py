@@ -1,4 +1,4 @@
-"""Scanner contracts (T00). Deterministic layer-1 scanners are real code (reproducible output).
+"""Scanner contracts. Deterministic layer-1 scanners are real code (reproducible output).
 
 Code-graph tools are optional helpers exposed as scanners behind this same interface; the agent
 decides whether to use them and records the path in each fact's `source` (scanner:<name>+tool:<x>).

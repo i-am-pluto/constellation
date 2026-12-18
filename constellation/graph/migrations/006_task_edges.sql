@@ -1,4 +1,4 @@
--- Board tasks link to the applications/repositories they concern (T80).
+-- Board tasks link to the applications/repositories they concern.
 INSERT INTO edge_types (name, description) VALUES
  ('concerns', 'task concerns an application or repository')
 ON CONFLICT (name) DO NOTHING;
