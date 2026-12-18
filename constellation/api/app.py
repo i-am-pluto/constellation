@@ -12,8 +12,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from constellation.config import get_settings
+from constellation.config import allowed_hosts, get_settings
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 
@@ -35,8 +36,7 @@ def _start_scan_callback(app: FastAPI, graph: Any, jobs: Any, agents: Any, servi
                          events: Any) -> Any:
     """A synchronous callback for the `start_scan` chat tool: start an onboarding job in the background."""
     from constellation.api.routers import sessions
-    from constellation.api.routers.onboarding import OnboardingRunner
-    from constellation.vendors.oauth import public_url
+    from constellation.api.routers.onboarding import OnboardingRunner, get_base_url
 
     def start_scan(path: str, name: str | None = None) -> str:
         scan_name = (name or Path(path).name).strip()
@@ -51,7 +51,7 @@ def _start_scan_callback(app: FastAPI, graph: Any, jobs: Any, agents: Any, servi
             if runtime is None:
                 raise ValueError("no harness runtime configured")
             runner = OnboardingRunner(graph=graph, agents=agents, runtime=runtime, jobs=jobs, services=services,
-                                      tokens=tokens, base_url=public_url(), events=events)
+                                      tokens=tokens, base_url=get_base_url(), events=events)
             return sessions.start_session(app, graph=graph, jobs=jobs, runner=runner, name=scan_name,
                                           user="local", path=path, repo_url=None)
 
@@ -69,6 +69,9 @@ def _start_scan_callback(app: FastAPI, graph: Any, jobs: Any, agents: Any, servi
 def create_app() -> FastAPI:
     app = FastAPI(title="Constellation")
     app.state.settings = get_settings()
+    hosts = allowed_hosts()
+    if hosts:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.state.templates = Jinja2Templates(directory=str(UI_DIR / "templates"))
     app.state.backstage_repo_root = app.state.settings.backstage_repo_root  # None = writes refused
 

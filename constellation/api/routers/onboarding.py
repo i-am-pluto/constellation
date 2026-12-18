@@ -90,10 +90,13 @@ def get_run_tokens(request: Request) -> RunTokens:
 
 
 def get_base_url() -> str:
-    """Where the harness reaches `/mcp`: the public URL of this app."""
+    """Where the harness reaches `/mcp`: `CONSTELLATION_INTERNAL_URL` (loopback, when the harness runs on the
+    same machine) or else the public URL of this app."""
+    import os
+
     from constellation.vendors.oauth import public_url
 
-    return public_url()
+    return (os.environ.get("CONSTELLATION_INTERNAL_URL") or public_url()).rstrip("/")
 
 
 class SessionRunner(Protocol):

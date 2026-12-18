@@ -16,6 +16,8 @@ CONNECTOR_HINTS: list[tuple[re.Pattern[str], str, str, EdgeType]] = [
         (r"^(pdpyras|pagerduty|python-pagerduty|@pagerduty/.+)$", "alerting", "pagerduty", EdgeType.ALERTS_TO),
         (r"^(jira|atlassian-python-api|jira-client|com\.atlassian\..+)$",
          "task_tracking", "jira", EdgeType.TRACKED_IN),
+        (r"^(pg|postgres|pg-promise|psycopg2?(-binary|-pool)?|asyncpg|org\.postgresql:postgresql)$",
+         "database", "postgres", EdgeType.STORES_DATA_IN),
     ]
 ]
 

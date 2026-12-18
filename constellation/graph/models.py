@@ -45,6 +45,7 @@ class EdgeType(StrEnum):
     NOTIFIES_VIA = "notifies_via"
     OBSERVED_IN = "observed_in"
     CONCERNS = "concerns"
+    STORES_DATA_IN = "stores_data_in"
 
 
 class EdgeTypeSpec(BaseModel):
@@ -96,6 +97,8 @@ EDGE_TYPE_REGISTRY: dict[EdgeType, EdgeTypeSpec] = {
                      description="runtime state observable in kubernetes_observability connector"),
         EdgeTypeSpec(name=EdgeType.CONCERNS, allowed=((_TSK, _APP), (_TSK, _REPO)),
                      description="task concerns an application or repository"),
+        EdgeTypeSpec(name=EdgeType.STORES_DATA_IN, allowed=((_APP, _CON), (_DEP, _CON)),
+                     description="src keeps its data in a database connector"),
     )
 }
 

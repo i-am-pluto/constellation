@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 from pathlib import PurePosixPath
 
 from constellation.graph.models import EdgeType, NodeType
@@ -37,11 +38,13 @@ class ComposeScanner(ConfigScanner):
             return
         repo = slug(ctx.name)
         ids = {s: f"deployment:{repo}:compose:{slug(str(s))}" for s in services}
+        external = _external_networks(doc.get("networks"))
         for sname, svc in services.items():
             svc = svc if isinstance(svc, dict) else {}
             build = svc.get("build")
             props = {"kind": "compose", "path": rel, "service": str(sname), "image": svc.get("image"),
-                     "built_from_source": build is not None, "exposed_ports": _container_ports(svc)}
+                     "built_from_source": build is not None, "exposed_ports": _container_ports(svc),
+                     "external_networks": [external[n] for n in _service_networks(svc) if n in external]}
             dep = b.node(NodeType.DEPLOYMENT, ids[sname].split(":", 1)[1], str(sname), props, EXPLICIT)
             if build is not None:  # image-only services are third-party; only built ones are our applications
                 app = application_for(b, ctx, str(sname), conf=WEAK_EXPLICIT)
@@ -51,3 +54,20 @@ class ComposeScanner(ConfigScanner):
             for target in names:
                 if target in ids:
                     b.edge(EdgeType.DEPENDS_ON, dep, ids[target], EXPLICIT)
+
+
+def _external_networks(networks: Any) -> dict[str, str]:
+    """Top-level networks declared `external: true`, by compose key -> the network's real name. Services on the
+    same external network can reach each other (and shared services such as a database) by container name."""
+    if not isinstance(networks, dict):
+        return {}
+    return {str(key): str(net.get("name") or key) for key, net in networks.items()
+            if isinstance(net, dict) and net.get("external")}
+
+
+def _service_networks(svc: dict) -> list[str]:
+    """The networks a service joins; a service that names none joins `default`."""
+    networks = svc.get("networks")
+    if isinstance(networks, (list, dict)):
+        return [str(n) for n in networks]
+    return ["default"]

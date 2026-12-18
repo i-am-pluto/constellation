@@ -1,0 +1,8 @@
+{
+  "name": "ledger",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": { "start": "node server.mjs", "test": "node --test" },
+  "dependencies": { "pg": "^8.13.0" }
+}

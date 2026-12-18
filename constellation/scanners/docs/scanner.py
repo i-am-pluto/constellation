@@ -109,6 +109,8 @@ def classify_doc(path: str, title: str) -> str | None:
     parts = [x.lower() for x in p.parts[:-1]]
     if name.startswith("readme"):
         return "readme"
+    if name in ("agents", "claude") and not parts:  # the repository's guide for coding agents
+        return "agent-guide"
     if any(x in ("adr", "adrs", "decisions") or x.startswith("adr") for x in parts) or re.match(r"adr[-_ ]?\d", name):
         return "adr"
     if any(x in ("runbook", "runbooks", "playbooks", "oncall") for x in parts) or "runbook" in name or "playbook" in name:
