@@ -1,29 +1,32 @@
-/* Graph page layout. Tokens come from css/app.css; this file only places things. */
-#bar { padding: var(--s2) var(--s3); margin-bottom: var(--s2); flex-wrap: wrap; align-items: flex-end; overflow: visible; }
-#bar input[type="number"] { width: 80px; }
-#root { width: 240px; }
-#e-type { width: 176px; }
-#bar label.row { height: var(--ctl-h); }
-#msg { width: 100%; color: var(--danger); font-size: var(--fs-13); }
-#msg:empty { display: none; }
-#graph-wrap { gap: 0; align-items: stretch; height: calc(100vh - var(--nav-h) - 130px); min-height: 420px; }
-#cy-col { position: relative; }
-#cy { position: absolute; inset: 0; background: var(--page); }
-.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface); }
-.overlay[hidden], #side [hidden] { display: none; }
-#side { width: 340px; flex: 0 0 340px; overflow: auto; border-left: 1px solid var(--border); background: var(--page); padding: var(--s4); }
-#side h3 { margin-top: var(--s4); font-size: var(--fs-14); }
-#side section { margin-bottom: var(--s3); }
-#f-id { word-break: break-all; }
-#legend, #gaps-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
-#legend { display: flex; flex-wrap: wrap; }
-#legend li { display: flex; align-items: center; gap: var(--s2); height: 24px; flex: 0 0 50%; }
-#qother { margin: var(--s2) 0 0; }
-.dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
-#gaps-list li { display: flex; align-items: center; gap: var(--s2); min-height: var(--row-h); padding: 0 var(--s2); border-radius: var(--radius); cursor: pointer; font-size: var(--fs-13); }
-#gaps-list li:hover, #gaps-list li.cur { background: var(--warn-bg); }
-.q { padding: var(--s3); }
-.q p { margin: 0 0 var(--s2); }
-.q pre { margin: 0 0 var(--s2); padding: var(--s2); background: var(--page); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; max-height: 120px; }
-.q .edit { margin-top: var(--s2); }
-.q .err { color: var(--danger); font-size: var(--fs-13); }
+/* The shared graph view (graph_view.js). Tokens come from css/app.css; this file only places things. */
+.gv { display: flex; flex-direction: column; gap: var(--s2); height: 100%; min-height: 420px; }
+.gv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.gv-search { flex: 1 1 220px; max-width: 360px; }
+.gv-chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.gv-chip { height: 24px; padding: 0 var(--s2); border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: var(--fs-12); cursor: pointer; }
+.gv-chip::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--s1); border-radius: 50%; background: var(--muted); }
+.gv-chip[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.gv-t-application::before { background: var(--accent); }
+.gv-t-repository::before { background: var(--info); }
+.gv-t-deployment::before { background: var(--ok); }
+.gv-t-connector::before { background: var(--chip-scanner); }
+.gv-t-party::before { background: var(--danger); }
+.gv-results { list-style: none; margin: 0; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); max-height: 240px; overflow: auto; }
+.gv-results li { display: flex; align-items: center; gap: var(--s2); min-height: var(--row-h); }
+.gv-note { margin: 0; font-size: var(--fs-13); }
+.gv-body { display: flex; flex: 1 1 auto; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.gv-canvas { position: relative; flex: 1 1 auto; min-width: 0; background: var(--page); }
+.gv-cy { position: absolute; inset: 0; }
+.gv-state { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--s2); align-items: center; justify-content: center; color: var(--muted); background: var(--surface); }
+.gv-state[hidden], .gv-side[hidden], .gv-results[hidden], .gv-note[hidden] { display: none; }
+.gv-side { flex: 0 0 320px; overflow: auto; padding: var(--s3); border-left: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; gap: var(--s2); }
+.gv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); word-break: break-all; }
+.gv-field { display: flex; flex-direction: column; }
+.gv-field .mono { word-break: break-all; font-size: var(--fs-13); }
+.gv-props { margin: 0; padding: var(--s2); max-height: 160px; overflow: auto; background: var(--page); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--fs-12); }
+.gv-conn, .gv-edit { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s2); }
+.gv-conn h3, .gv-edit h3 { margin: 0; font-size: var(--fs-14); }
+.gv-conn p { margin: 0; font-size: var(--fs-12); }
+.gv-conn textarea, .gv-edit textarea { height: auto; padding: var(--s2); }
+.gv-status { font-size: var(--fs-12); }
+#graph-page { height: calc(100vh - var(--nav-h) - 64px); }

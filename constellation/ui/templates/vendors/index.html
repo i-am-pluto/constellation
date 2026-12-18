@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_components.html" import state_empty, state_loading, state_error %}
+{% block title %}Vendors{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/vendors/vendors.css">
+<div id="vendors" class="stack">
+  <div class="row gap-3"><h1 class="grow">Vendors</h1></div>
+  <p class="muted">A vendor is an MCP server or a Claude plugin that agents use to reach a tool: docs, chat, logs, alerts. Edges in the graph pick a vendor by category; write tools only ever run after a person accepts a proposal.</p>
+  <section class="panel">
+    <h2 class="section-title">Added</h2>
+    <div class="vd-list" aria-live="polite">
+      <div id="vl-loading">{{ state_loading("Loading vendors") }}</div>
+      <div id="vl-empty" hidden>{{ state_empty("No vendors yet", "Add one from the catalog below, or from a plugin directory, git URL or MCP server URL.") }}</div>
+      <div id="vl-error" hidden>{{ state_error("Could not load the vendors", "Check that the API is running, then reload.") }}</div>
+      <table id="vl-table" class="tbl" hidden><thead><tr><th>Vendor</th><th>Kind</th><th>Categories</th><th>Status</th><th>Tools</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+  <section class="panel">
+    <h2 class="section-title">Catalog</h2>
+    <p class="muted">Bundled local servers and pinned official plugins, added in one step.</p>
+    <div id="catalog" class="vd-catalog"></div>
+  </section>
+  <section class="panel">
+    <h2 class="section-title">Add from a source</h2>
+    <form id="add-form" class="vd-form" autocomplete="off">
+      <label><span class="lbl">Source</span><input id="vendor-source" class="field" required placeholder="/path/to/plugin, https://github.com/org/repo.git or https://host/mcp"></label>
+      <label><span class="lbl">Kind</span><select id="vendor-kind" class="field"><option value="plugin">Claude plugin</option><option value="mcp">MCP server (URL)</option></select></label>
+      <label><span class="lbl">Name (optional)</span><input id="vendor-name" class="field"></label>
+      <label><span class="lbl">Categories (comma separated)</span><input id="vendor-categories" class="field" placeholder="docs, comms"></label>
+      <div class="row gap-2"><button type="submit" class="btn btn-primary">Add vendor</button><span id="add-status" class="muted" role="status"></span></div>
+    </form>
+  </section>
+</div>
+<script src="/static/vendors/vendors.js"></script>
+{% endblock %}

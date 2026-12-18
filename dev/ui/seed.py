@@ -15,7 +15,7 @@ import psycopg
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from constellation.connectors.scrub import scrub_obj
+from constellation.redaction import scrub_obj
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "fixtures" / "sample-app"
@@ -94,7 +94,8 @@ def seed(database_url: str) -> dict:
     app_id, repo_id = seed_graph(graph, name=APP_NAME, user="local", path=str(SAMPLE), repo_url=None,
                                  aliases=[SAMPLE.name])
     onboarding = Onboarding(graph=graph, agents=agents.get_agent_store(), runtime=None, jobs=JobStore(database_url),
-                            scanners=discover())
+                            services=app.state.tool_services, tokens=app.state.run_tokens,
+                            base_url="http://constellation.local", scanners=discover())
     counts, errors = onboarding._scan({"name": APP_NAME, "path": str(SAMPLE), "app_id": app_id, "repo_id": repo_id,
                                        "aliases": [SAMPLE.name]})
     if errors:

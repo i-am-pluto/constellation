@@ -10,7 +10,7 @@
 {% else %}
 <div class="row gap-3 page-head">
   <h1 class="grow">{{ app.name }}</h1>
-  <a href="/onboard?app={{ app.id }}" class="btn btn-primary">Re-scan / ask me questions</a>
+  <a href="/graph?root={{ app.id | urlencode }}" class="btn btn-primary">Open in the graph</a>
 </div>
 <p class="muted">Confidence {{ "%.2f"|format(app.confidence) }} &middot; last verified {{ app.last_verified or "-" }}
 {% if app.low %}<span class="badge low">low confidence</span>{% endif %}</p>

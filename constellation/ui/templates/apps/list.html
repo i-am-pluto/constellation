@@ -7,12 +7,12 @@
     <h1>Applications</h1>
     <p class="muted">Everything Constellation knows about your apps. Low confidence or missing items need a look.</p>
   </div>
-  <a href="/onboard" class="btn btn-primary">Onboard an application</a>
+  <a href="/chat" class="btn btn-primary">Onboard an application from chat</a>
 </div>
 {% if error %}
 {{ state_error("Could not load applications", "The graph service failed. Reload the page to retry, or check the API and database are running.") }}
 {% elif not apps %}
-{{ state_empty("No applications onboarded", "Press the Onboard an application button to add your first one.") }}
+{{ state_empty("No applications onboarded", "Open the chat and say: scan /path/to/repo.") }}
 {% else %}
 <div class="panel">
 <table class="tbl">

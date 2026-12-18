@@ -241,7 +241,8 @@ def to_cytoscape(nodes: list[Node], edges: list[Edge]) -> dict[str, list[dict[st
     ids = {n.id for n in nodes}
     return {
         "nodes": [{"data": {"id": n.id, "label": n.name, "type": n.type, **_flags(n)}} for n in nodes],
-        "edges": [{"data": {"id": e.id, "source": e.src, "target": e.dst, "type": e.type, **_flags(e)}}
+        "edges": [{"data": {"id": e.id, "source": e.src, "target": e.dst, "type": e.type,
+                            "connection_info": e.connection_info, **_flags(e)}}
                   for e in edges if e.src in ids and e.dst in ids],
     }
 

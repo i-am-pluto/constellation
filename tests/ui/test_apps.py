@@ -74,7 +74,7 @@ FULL = (
 def test_nav_and_htmx_static():
     c = client(*FULL)
     html = c.get("/apps").text
-    for label in ("Applications", "Graph", "Questions", "Board"):
+    for label in ("Applications", "Graph", "Vendors", "Board"):
         assert label in html
     r = c.get("/static/js/htmx.min.js")
     assert r.status_code == 200 and len(r.content) > 1000
@@ -84,13 +84,13 @@ def test_list_summary_and_gaps():
     html = client(*FULL).get("/apps").text
     assert "/apps/application:pay" in html and "/apps/application:bare" in html
     assert "(repository, owner, deployment, logs connector, alerting connector)" in html  # bare: 5 gaps
-    assert 'href="/onboard"' in html and "Onboard an application" in html and "btn-primary" in html
+    assert 'href="/chat"' in html and "Onboard an application from chat" in html and "btn-primary" in html
     assert '<span class="badge low">' in html  # pay has low-confidence items
 
 
 def test_list_empty():
     h = client([], []).get("/apps").text
-    assert "No applications onboarded" in h and "state-empty" in h and "Onboard an application button" in h  # D-12: wording no longer inlines the button label as a sentence
+    assert "No applications onboarded" in h and "state-empty" in h and "scan /path/to/repo" in h
 
 
 def test_list_error_state_when_graph_fails():
@@ -115,7 +115,7 @@ def test_detail_sections_scope_and_low_highlight():
     assert "2026-12-02" in h
     assert '<tr class="low">' in h and h.count('<tr class="low">') == 1
     assert "Gaps:" not in h
-    assert 'href="/onboard?app=application:pay"' in h and "Re-scan / ask me questions" in h
+    assert 'href="/graph?root=application%3Apay"' in h and "Open in the graph" in h
     assert "state-loading" in h and "/fragments/apps/session?app_id=application%3Apay" in h
 
 
@@ -142,6 +142,6 @@ def test_session_fragment_latest_status_and_link():
 
 def test_session_fragment_empty_and_error():
     h = client(*FULL, jobs=FakeJobs()).get("/fragments/apps/session", params={"app_id": "application:pay"}).text
-    assert "No onboarding session yet" in h and "/onboard?app=application:pay" in h
+    assert "No onboarding session yet" in h and 'href="/chat"' in h
     h = client(*FULL, jobs=FakeJobs(fail=True)).get("/fragments/apps/session", params={"app_id": "application:pay"}).text
     assert "state-error" in h and "Could not load the latest session" in h

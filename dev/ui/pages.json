@@ -1,16 +1,12 @@
 [
   {"name": "chat", "path": "/chat"},
-  {"name": "onboard", "path": "/onboard"},
-  {"name": "onboard-session-finished", "path": "/onboard?session={finished_job}"},
-  {"name": "onboard-session-waiting", "path": "/onboard?session={waiting_job}"},
   {"name": "apps", "path": "/apps"},
   {"name": "app-detail", "path": "/apps/{app_id}"},
   {"name": "graph", "path": "/graph"},
   {"name": "graph-root", "path": "/graph?root={app_id}"},
-  {"name": "questions", "path": "/questions"},
+  {"name": "vendors", "path": "/vendors"},
   {"name": "board", "path": "/board"},
   {"name": "jobs", "path": "/jobs"},
-  {"name": "connectors", "path": "/connectors"},
   {"name": "job-finished", "path": "/jobs/{finished_job}"},
-  {"name": "job-waiting", "path": "/jobs/{waiting_job}"}
+  {"name": "job-running", "path": "/jobs/{waiting_job}"}
 ]

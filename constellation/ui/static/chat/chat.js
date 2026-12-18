@@ -1,4 +1,5 @@
-// Chat page: chat list, transcript built from the session event stream, message box, graph pane.
+// Chat page: chat list, a transcript rebuilt from the chat's event stream (the reply streams in as it is written),
+// proposal cards a person accepts, rejects or edits, and the shared graph view on the right.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -7,13 +8,14 @@
     turn_in_progress: "The agent is still working on the last message. Wait for it to finish.",
     empty_message: "Type a message first.",
     chat_not_found: "That chat does not exist.",
-    question_closed: "This question was already answered.",
+    proposal_closed: "This proposal was already decided.",
   };
-  const PAUSED = "The chat is interrupted. Press Resume to continue, then answer.";
-  const EVENTS = ["state", "layer", "message", "tool", "question", "answer", "graph_change", "error", "user_message", "turn"];
+  const EVENTS = ["state", "message", "message_delta", "tool", "proposal", "proposal_decided", "graph_change", "error",
+                  "user_message", "turn"];
+  const DECIDED = {applied: "Applied", rejected: "Rejected", accepted: "Accepted", failed: "Failed"};
   const NO_ACCESS = /model access|no model|credential|api[_ ]key|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|claude auth login/i;
   let es = null, pane = null, chatId = null, appId = null, lastSeq = 0, status = null, turning = false;
-  let refreshTimer = null, replayTimer = null, replaying = false, sending = false;
+  let refreshTimer = null, replayTimer = null, replaying = false, sending = false, streaming = null;
   const cards = {};
 
   function el(tag, cls, text) {
@@ -82,8 +84,6 @@
     const b = $("chat-status");
     b.textContent = String(s || "idle").replace(/_/g, " ");
     b.className = "badge" + (s === "failed" || s === "interrupted" ? " low" : "");
-    $("resume-btn").hidden = s !== "interrupted";
-    Object.values(cards).forEach((c) => c.hold(s === "interrupted", PAUSED));
   }
   function banner(msg) { $("banner").hidden = !msg; $("banner").textContent = msg || ""; }
 
@@ -91,7 +91,7 @@
   function summary(proposed, reason) {
     const dl = el("dl", "ch-prop");
     const row = (k, v) => { if (v === undefined || v === null || v === "") return; dl.append(el("dt", "", k), el("dd", "", String(v))); };
-    const kind = proposed.kind, spec = proposed.spec || proposed.edge || proposed.node || proposed;
+    const kind = proposed.kind, spec = proposed.spec || proposed;
     const isEdge = proposed.edge || kind === "edge" || (spec.src && spec.dst);
     if (isEdge) {
       row("Change", "Add a relationship" + (spec.type ? ": " + spec.type : ""));
@@ -107,76 +107,86 @@
     return dl.children.length ? dl : null;
   }
 
-  // ---- question cards
-  function questionCard(p) {
-    const card = el("div", "card ch-q");
+  // ---- proposal cards: the agent never changes the graph or a vendor itself; a person decides here
+  function proposalBody(p) {
+    const payload = p.payload || {};
+    if (p.kind === "graph_change") return summary(payload, p.reason) || el("pre", "mono", JSON.stringify(payload, null, 2));
+    const dl = el("dl", "ch-prop");
+    const row = (k, v) => { if (v !== undefined && v !== null && v !== "") dl.append(el("dt", "", k), el("dd", "", String(v))); };
+    if (p.kind === "vendor_write") {
+      row("Change", "Run " + payload.tool + " on " + payload.vendor_id + (payload.server ? " (" + payload.server + ")" : ""));
+      row("Arguments", JSON.stringify(payload.args || {}));
+    } else {
+      row("Question", payload.question_id); row("Answer", payload.action);
+      if (payload.value !== undefined && payload.value !== null) row("Value", typeof payload.value === "object" ? JSON.stringify(payload.value) : payload.value);
+    }
+    row("Why", p.reason);
+    return dl;
+  }
+  const EDITABLE = {graph_change: "spec", answer: "value", vendor_write: "args"};
+
+  function proposalCard(p) {
+    const card = el("div", "card ch-proposal");
     const err = el("p", "ch-err"); err.hidden = true;
     const result = el("p", "ch-result"); result.hidden = true;
-    const actions = el("div", "row gap-2");
-    const inputs = [];
-    const send = async (action, value) => {
+    const area = el("textarea", "field mono"); area.rows = 6;
+    area.value = JSON.stringify((p.payload || {})[EDITABLE[p.kind]] || {}, null, 2);
+    area.setAttribute("aria-label", "Edited value (JSON)");
+    const edit = el("div", "ch-edit"); edit.hidden = true;
+    const decide = async (action, value) => {
       card.lock(); err.hidden = true;
       try {
-        await api("POST", "/api/sessions/" + encodeURIComponent(chatId) + "/answer",
-                  {question_id: p.question_id, action, value: value === undefined ? null : value});
+        const done = await api("POST", "/api/chat/" + encodeURIComponent(chatId) + "/proposals/" + encodeURIComponent(p.id),
+                               value === undefined ? {action} : {action, value});
+        card.decided(done.status, done.outcome);
       } catch (e) {
-        if (e.code !== "question_closed") card.unlock();
+        if (e.code !== "proposal_closed") card.unlock();
         err.textContent = e.message; err.hidden = false;
       }
     };
-    card.append(el("div", "", p.text));
-    const proposed = p.proposed && Object.keys(p.proposed).length ? p.proposed : null;
-    if (p.kind === "privacy_grant") {
-      const src = (proposed && proposed.source) || "a private source";
-      card.append(el("div", "muted", "Approving lets the agent read " + src + " for this application only. Denying keeps it closed."));
-      inputs.push(btn("Approve", "btn-primary btn-sm", () => send("accept")), btn("Deny", "btn-sm", () => send("reject")));
-      actions.append(...inputs);
-      card.append(actions);
-    } else if (p.kind === "free_text") {
-      const box = el("textarea", "field"); box.rows = 2; box.setAttribute("aria-label", "Your answer");
-      const go = btn("Send", "btn-primary btn-sm", () => {
-        if (!box.value.trim()) { err.textContent = "Type an answer first."; err.hidden = false; return; }
-        send("accept", box.value.trim());
-      });
-      inputs.push(box, go);
-      card.append(box); actions.append(go); card.append(actions);
-    } else {
-      if (proposed) {
-        const s = summary(proposed, p.reason);
-        card.append(s || el("pre", "mono", JSON.stringify(proposed, null, 2)));
-      }
-      const edit = el("div", "ch-edit"); edit.hidden = true;
-      const area = el("textarea", "field mono"); area.rows = 5; area.value = JSON.stringify(proposed || {}, null, 2);
-      area.setAttribute("aria-label", "Edited value (JSON)");
-      const save = btn("Save", "btn-primary btn-sm", () => {
-        try { send("edit", JSON.parse(area.value)); } catch (e) { err.textContent = "That is not valid JSON."; err.hidden = false; }
-      });
-      edit.append(area, save);
-      const b = [btn("Accept", "btn-primary btn-sm", () => send("accept")), btn("Reject", "btn-sm", () => send("reject")),
-                 btn("Edit", "btn-sm", () => { edit.hidden = !edit.hidden; })];
-      inputs.push(...b, area, save);
-      actions.append(...b);
-      card.append(actions, edit);
-    }
-    if (p.target_id) {
+    const save = btn("Save and accept", "btn-primary btn-sm", () => {
+      try { decide("edit", JSON.parse(area.value)); } catch (e) { err.textContent = "That is not valid JSON."; err.hidden = false; }
+    });
+    edit.append(area, save);
+    const buttons = [btn("Accept", "btn-primary btn-sm", () => decide("accept")), btn("Reject", "btn-sm", () => decide("reject")),
+                     btn("Edit", "btn-sm", () => { edit.hidden = !edit.hidden; })];
+    const actions = el("div", "row gap-2"); actions.append(...buttons);
+    card.append(el("div", "ch-kind muted", p.kind === "vendor_write" ? "Proposed action" : p.kind === "answer" ? "Proposed answer" : "Proposed change"),
+                proposalBody(p), actions, edit, result, err);
+    const spec = (p.payload || {}).spec || {};
+    const target = spec.id || (spec.src && spec.dst ? spec.src : null);
+    if (target) {
       const a = el("a", "ch-note", "Show on graph");
-      a.href = "#"; a.onclick = (e) => { e.preventDefault(); if (pane) pane.focus(p.target_id); };
+      a.href = "#"; a.onclick = (e) => { e.preventDefault(); if (pane) pane.focus(target); };
       card.append(a);
     }
-    const hold = el("p", "ch-hold muted"); hold.hidden = true;
-    card.append(result, err, hold);
-    card.dataset.question = p.question_id;
-    card.lock = () => { card.dataset.done = "1"; inputs.forEach((i) => { i.disabled = true; }); };
-    card.unlock = () => { delete card.dataset.done; inputs.forEach((i) => { i.disabled = false; }); };
-    card.hold = (on, why) => {
-      if (card.dataset.answered) return;
-      if (on) { card.dataset.hold = "1"; hold.textContent = why; hold.hidden = false; }
-      else { delete card.dataset.hold; hold.hidden = true; }
-      inputs.forEach((i) => { i.disabled = on; });
+    const inputs = [...buttons, area, save];
+    card.lock = () => { inputs.forEach((i) => { i.disabled = true; }); };
+    card.unlock = () => { if (!card.dataset.status) inputs.forEach((i) => { i.disabled = false; }); };
+    card.decided = (status, outcome) => {
+      card.dataset.status = status; card.lock(); edit.hidden = true;
+      const why = outcome && outcome.error ? ": " + outcome.error : "";
+      result.textContent = (DECIDED[status] || status) + why; result.hidden = false;
+      result.className = "ch-result" + (status === "failed" ? " ch-err" : "");
+      if (status === "applied" && pane && !replaying) pane.refresh();
     };
-    card.answered = (label) => { card.lock(); card.dataset.answered = "1"; hold.hidden = true; result.textContent = label; result.hidden = false; };
-    if (status === "interrupted") card.hold(true, PAUSED);
+    card.dataset.proposal = p.id;
     return card;
+  }
+
+  // ---- the reply being written: deltas append to one bubble; the final `message` replaces its text
+  function streamBubble() {
+    if (!streaming) streaming = add(el("div", "ch-msg ch-agent ch-streaming"));
+    return streaming;
+  }
+  function endStream(finalText) {
+    const bubble = streaming;
+    streaming = null;
+    if (!bubble) return finalText ? add(text(el("div", "ch-msg ch-agent"), finalText)) : null;
+    bubble.classList.remove("ch-streaming");
+    if (finalText !== undefined) { bubble.textContent = ""; text(bubble, finalText); }
+    if (!bubble.textContent) bubble.remove();
+    return bubble;
   }
 
   // ---- event rendering
@@ -184,14 +194,13 @@
     const p = ev.payload || {};
     switch (ev.type) {
       case "state": setStatus(p.status); if (p.status === "idle") setTurn(false); break;
-      case "turn": setTurn(p.state === "start"); if (p.state === "end") { loadList(); syncApp(); } break;
+      case "turn": setTurn(p.state === "start"); if (p.state === "end") { endStream(); loadList(); syncApp(); } break;
       case "user_message": add(el("div", "ch-msg ch-user", p.text)); break;
       case "message": {
-        if (p.text) {
-          const none = NO_ACCESS.test(p.text) && !p.focus;
-          if (none) { add(el("div", "ch-callout info", p.text)); banner(p.text); }
-          else { add(text(el("div", "ch-msg ch-agent"), p.text)); banner(""); }
-        }
+        if (p.code === "harness_not_ready" || (p.text && NO_ACCESS.test(p.text) && !p.focus)) {
+          endStream("");
+          add(el("div", "ch-callout info", p.text)); banner(p.text);
+        } else if (p.text) { endStream(p.text); banner(""); }
         if (p.focus) {
           const n = el("div", "ch-note");
           const a = el("a", "mono", p.focus); a.href = "#";
@@ -202,17 +211,19 @@
         }
         break;
       }
+      case "message_delta": {
+        const bubble = streamBubble();
+        bubble.append(document.createTextNode(p.text || ""));
+        const feed = $("feed"); feed.scrollTop = feed.scrollHeight;
+        break;
+      }
       case "tool": {
         const t = el("div", "ch-tool"); t.append(el("span", "mono", p.name || "tool"), document.createTextNode(" " + (p.summary || "")));
         t.title = (p.name || "tool") + " " + (p.summary || "");
         add(t); break;
       }
-      case "question": cards[p.question_id] = add(questionCard(p)); break;
-      case "answer": {
-        const c = cards[p.question_id];
-        if (c) c.answered(p.action === "accept" ? "Accepted" : p.action === "reject" ? "Rejected" : p.action === "edit" ? "Edited and accepted" : String(p.action));
-        break;
-      }
+      case "proposal": if (!cards[p.id]) cards[p.id] = add(proposalCard(p)); break;
+      case "proposal_decided": if (cards[p.id]) cards[p.id].decided(p.status, p.outcome); break;
       case "graph_change": {
         const n = el("div", "ch-note");
         n.append(document.createTextNode(p.action + " " + p.target_kind + " "));
@@ -226,7 +237,7 @@
         }
         break;
       }
-      case "error": add(el("div", "ch-callout" + (/credential|model/i.test((p.code || "") + (p.message || "")) ? " info" : ""), p.message || "Something went wrong.")); break;
+      case "error": endStream(); add(el("div", "ch-callout" + (/credential|model/i.test((p.code || "") + (p.message || "")) ? " info" : ""), p.message || "Something went wrong.")); break;
     }
   }
 
@@ -256,7 +267,7 @@
     if (pane && pane.destroy) pane.destroy();
     pane = null; appId = id || null;
     $("pane").textContent = "";
-    if (id && window.GraphPane) { pane = window.GraphPane.mount($("pane"), {appId: id}); pane.highlightLow(0.7); window.chatPane = pane; }
+    if (id && window.GraphView) { pane = window.GraphView.mount($("pane"), {rootId: id, depth: 1}); window.chatPane = pane; }
     else {
       const st = el("div", "state state-empty"); st.append(el("strong", "", "The graph appears here"), el("span", "", "Ask about an application, or scan one, to see its graph."));
       $("pane").append(st);
@@ -268,7 +279,7 @@
   }
 
   async function open(id) {
-    chatId = id; lastSeq = 0; status = null; turning = false; sending = false;
+    chatId = id; lastSeq = 0; status = null; turning = false; sending = false; streaming = null;
     if (es) { es.close(); es = null; }
     clearFeed(); banner(""); setTurn(false);
     markCurrent();
@@ -356,10 +367,6 @@
   document.querySelectorAll("#chips [data-fill]").forEach((c) => {
     c.onclick = () => { const m = $("msg"); m.value = c.dataset.fill; m.focus(); m.setSelectionRange(m.value.length, m.value.length); };
   });
-  $("resume-btn").onclick = async () => {
-    try { await api("POST", "/api/sessions/" + encodeURIComponent(chatId) + "/resume"); setStatus("idle"); connect(); }
-    catch (e) { fail(e.message); }
-  };
 
   loadList();
   const initial = root.dataset.chat;

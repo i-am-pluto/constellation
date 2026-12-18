@@ -45,16 +45,18 @@ def test_no_tailwind():
 def test_assets_linked_and_served():
     c = _client()
     html = c.get("/chat").text
-    for path in ("/static/chat/chat.css", "/static/chat/chat.js", "/static/workspace/graph_pane.js",
-                 "/static/workspace/graph_pane.css", "/static/graph/vendor/cytoscape.min.js", "/static/css/app.css"):
+    for path in ("/static/chat/chat.css", "/static/chat/chat.js", "/static/graph/graph_view.js",
+                 "/static/graph/graph.css", "/static/graph/vendor/cytoscape.min.js",
+                 "/static/graph/vendor/cytoscape-fcose.js", "/static/css/app.css"):
         assert path in html, path
         assert c.get(path).status_code == 200, path
 
 
 def test_script_contract():
     js = (UI / "static/chat/chat.js").read_text()
-    for needle in ("EventSource", "/api/sessions/", "/answer", "/api/chat", "/messages", "GraphPane.mount",
-                   "pane.focus", "pane.refresh", "user_message", "turn_in_progress", "shiftKey"):
+    for needle in ("EventSource", "/api/sessions/", "/proposals/", "/api/chat", "/messages", "GraphView.mount",
+                   "pane.focus", "pane.refresh", "user_message", "message_delta", "proposal_decided",
+                   "turn_in_progress", "shiftKey"):
         assert needle in js, needle
     assert "innerHTML" not in js
 
@@ -66,7 +68,7 @@ def test_nav_has_chat_first_and_root_redirects():
     html = c.get("/chat").text
     nav = re.findall(r'<nav class="main">(.*?)</nav>', html, re.S)[0]
     assert re.findall(r'href="([^"]+)"', nav)[0] == "/chat"
-    assert 'class="active"' in nav.split("Onboard")[0]
+    assert 'class="active"' in nav.split("Graph")[0]
     r = c.get("/", follow_redirects=False)
     assert r.status_code in (302, 307) and r.headers["location"] == "/chat"
-    assert c.get("/onboard").status_code == 200
+    assert c.get("/onboard").status_code == 404 and c.get("/questions").status_code == 404

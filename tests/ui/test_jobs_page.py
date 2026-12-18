@@ -100,7 +100,7 @@ def test_partial_shows_message_layers_and_timeline():
     assert "layer1_scan" in h and "layer3_questions" in h and "nodes=12" in h and "no_model_credentials" in h
     assert "job is partial" in h and "layer2_infer: skipped" in h
     assert "No agent run: layer 2 was skipped" in h and "hx-get" not in h
-    assert "Open in workspace" in h and "/onboard?session=j1" in h
+    assert "/onboard?session=j1" not in h
     assert ">Resume<" not in h and "Answer in workspace" not in h
 
 
@@ -111,7 +111,7 @@ def test_interrupted_has_resume():
 
 def test_interrupted_job_is_flagged_low():
     h = client(FakeJobs([job("j1", "interrupted", ("succeeded", "running", "pending"))])).get("/jobs/j1").text
-    assert 'class="badge low"' in h and "/onboard?session=j1" in h
+    assert 'class="badge low"' in h
 
 
 def test_transcript_loaded_via_fragment_and_escaped():

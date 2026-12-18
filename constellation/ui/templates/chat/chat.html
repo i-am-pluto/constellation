@@ -3,7 +3,7 @@
 {% block title %}Chat{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/workspace/graph_pane.css">
+<link rel="stylesheet" href="/static/graph/graph.css">
 <link rel="stylesheet" href="/static/chat/chat.css">
 <div id="chat" class="ch" data-chat="{{ chat }}">
   <aside class="panel ch-list">
@@ -19,10 +19,9 @@
       <strong id="chat-title" class="grow"></strong>
       <span id="conn" class="muted" hidden>Reconnecting</span>
       <span id="chat-status" class="badge">idle</span>
-      <button id="resume-btn" type="button" class="btn btn-sm btn-primary" hidden>Resume</button>
     </div>
     <div id="feed" class="ch-feed" role="log" aria-live="polite">
-      <div id="st-empty">{{ state_empty("Start a conversation", "Ask about an application, or say scan /repos/sample-app. The agent asks you before it writes anything to the graph.") }}</div>
+      <div id="st-empty">{{ state_empty("Start a conversation", "Ask about an application, or say scan /repos/sample-app. The agent proposes changes; nothing is written until you accept.") }}</div>
       <div id="st-loading" hidden>{{ state_loading("Loading the conversation") }}</div>
       <div id="st-error" hidden>{{ state_error("Could not open the chat", "Check the link or start a new chat.") }}</div>
     </div>
@@ -44,6 +43,9 @@
   <section class="panel ch-graph"><div id="pane">{{ state_empty("The graph appears here", "Open a chat about an application to see its graph.") }}</div></section>
 </div>
 <script src="/static/graph/vendor/cytoscape.min.js"></script>
-<script src="/static/workspace/graph_pane.js"></script>
+<script src="/static/graph/vendor/layout-base.js"></script>
+<script src="/static/graph/vendor/cose-base.js"></script>
+<script src="/static/graph/vendor/cytoscape-fcose.js"></script>
+<script src="/static/graph/graph_view.js"></script>
 <script src="/static/chat/chat.js"></script>
 {% endblock %}

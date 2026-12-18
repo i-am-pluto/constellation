@@ -13,7 +13,6 @@
   {% if job.status == "interrupted" %}
   <button class="btn btn-primary" hx-post="/api/sessions/{{ job.id }}/resume" hx-swap="none" hx-on::after-request="location.reload()">Resume</button>
   {% endif %}
-  <a href="/onboard?session={{ job.id }}" class="btn">Open in workspace</a>
 </div>
 <p class="row gap-2">
   <span class="badge{% if job.status == "interrupted" %} low{% elif tone %} badge-{{ tone }}{% endif %}">{{ job.status }}</span>
