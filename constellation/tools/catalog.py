@@ -62,9 +62,9 @@ def has_repo(context: RunContext) -> bool:
 
 def all_tools() -> list[ToolDef]:
     """Every tool, in the order models see them. Imported lazily so the modules can import this one."""
-    from constellation.tools import graph_tools, proposal_tools, scan_tools
+    from constellation.tools import connection_tools, graph_tools, proposal_tools, scan_tools
 
-    return [*graph_tools.TOOLS, *scan_tools.TOOLS, *proposal_tools.TOOLS]
+    return [*graph_tools.TOOLS, *scan_tools.TOOLS, *proposal_tools.TOOLS, *connection_tools.TOOLS]
 
 
 def tools_for(context: RunContext) -> list[ToolDef]:

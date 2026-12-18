@@ -1,0 +1,112 @@
+"""The three layers on an edge (category skill, vendor skills, connection info) and how a run is assembled."""
+
+from __future__ import annotations
+
+import asyncio
+
+import psycopg
+import pytest
+
+from constellation.graph.models import Edge, Node
+from constellation.graph.service import GraphService
+from constellation.graph.store import PostgresGraphStore
+from constellation.tools.run_tokens import RunContext
+from constellation.vendors import tokens
+from constellation.vendors.models import SkillInfo, Vendor, VendorTool
+from constellation.vendors.skill_stack import connections_for, run_assembly, skill_stack
+from constellation.vendors.store import VendorStore
+
+APP = "application:pay"
+USER = "user:test"
+
+
+@pytest.fixture
+def graph(clean_vendors):
+    with psycopg.connect(clean_vendors, autocommit=True) as c:
+        c.execute("TRUNCATE graph_events, code_facts, edges, nodes, vendor_tokens RESTART IDENTITY CASCADE")
+    return GraphService(PostgresGraphStore(clean_vendors))
+
+
+def vendor(vid="notion", status="ready", servers=None):
+    return Vendor(id=vid, name=vid.title(), kind="plugin", source="/x", plugin_dir=f"/data/vendors/{vid}",
+                  status=status, categories=["docs"],
+                  servers=servers or {vid: {"type": "http", "url": f"https://mcp.{vid}.example/mcp"}},
+                  skills=[SkillInfo(name=f"{vid}-search", description="Find pages", path="/x/SKILL.md")],
+                  tools=[VendorTool(server=vid, name="search", access="read"),
+                         VendorTool(server=vid, name="create-page", access="write")])
+
+
+def seed(graph, vendor_id="notion", info="Space ENG, page 1234 is the runbook index."):
+    for node in (Node(id=APP, type="application", name="pay", confidence=1, source=USER),
+                 Node(id=f"connector:{vendor_id}-eng", type="connector", name=f"{vendor_id} eng", confidence=1,
+                      source=USER, props={"vendor_id": vendor_id, "account": "eng workspace"})):
+        graph.upsert_node(node, actor=USER)
+    graph.upsert_edge(Edge(type="documented_in", src=APP, dst=f"connector:{vendor_id}-eng", confidence=1,
+                           source=USER, connection_info=info), actor=USER)
+
+
+def test_connections_for_application(graph):
+    seed(graph)
+    [ref] = connections_for(graph, APP)
+    assert (ref.edge_type, ref.category, ref.vendor_id, ref.account) == ("documented_in", "docs", "notion",
+                                                                         "eng workspace")
+    assert ref.connection_info.startswith("Space ENG")
+
+
+def test_stack_order_category_vendor_connection_info(graph):
+    seed(graph)
+    [ref] = connections_for(graph, APP)
+    text = skill_stack(ref, vendor())
+    category, vendor_part, info = text.index("# Docs"), text.index("notion:notion-search"), text.index("Space ENG")
+    assert category < vendor_part < info
+    assert "create-page" in text and "propose_vendor_action" in text  # write tools are named as proposals only
+
+
+def test_stack_without_connection_info_says_so(graph):
+    seed(graph, info="")
+    [ref] = connections_for(graph, APP)
+    assert "No connection info yet" in skill_stack(ref, vendor())
+
+
+def test_write_tools_never_in_allowed_tools(graph, clean_vendors):
+    seed(graph)
+    store = VendorStore(clean_vendors)
+    store.add(vendor())
+    assembly = asyncio.run(run_assembly(graph, store, RunContext(run_id="r", chat_id="c", application_id=APP)))
+    assert "mcp__notion__search" in assembly.allowed_tools
+    assert "mcp__notion__create-page" not in assembly.allowed_tools
+    assert "mcp__notion__create-page" in assembly.disallowed_tools
+    assert "mcp__constellation__search_graph" in assembly.allowed_tools
+    assert [str(p) for p in assembly.plugin_dirs] == ["/data/vendors/notion"]
+
+
+def test_disabled_or_needs_login_vendor_excluded_with_note(graph, clean_vendors):
+    seed(graph)
+    seed(graph, "slack")
+    store = VendorStore(clean_vendors)
+    store.add(vendor())
+    store.add(vendor("slack", status="needs_login"))
+    assembly = asyncio.run(run_assembly(graph, store, RunContext(run_id="r", chat_id="c", application_id=APP)))
+    assert set(assembly.mcp_servers) == {"notion"}
+    assert "slack" in assembly.prompt_skill_index and "log in" in assembly.prompt_skill_index
+    assert "documented_in" in assembly.prompt_skill_index and "load_connection" in assembly.prompt_skill_index
+
+
+def test_headers_injected_not_in_prompt(graph, clean_vendors, monkeypatch):
+    monkeypatch.setenv("CONSTELLATION_SECRET_KEY", "k")
+    seed(graph)
+    store = VendorStore(clean_vendors)
+    store.add(vendor())
+    tokens.save("notion", "notion", tokens.StoredLogin(kind="static", secret={"token": "tok-secret-123"}),
+                clean_vendors)
+    assembly = asyncio.run(run_assembly(graph, store, RunContext(run_id="r", chat_id="c", application_id=APP)))
+    assert assembly.mcp_servers["notion"]["headers"] == {"Authorization": "Bearer tok-secret-123"}
+    assert "tok-secret-123" not in assembly.prompt_skill_index
+
+
+def test_no_application_means_all_ready_vendors(graph, clean_vendors):
+    store = VendorStore(clean_vendors)
+    store.add(vendor())
+    store.add(vendor("jira", status="disabled"))
+    assembly = asyncio.run(run_assembly(graph, store, RunContext(run_id="r", chat_id="c")))
+    assert set(assembly.mcp_servers) == {"notion"}

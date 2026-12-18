@@ -25,7 +25,7 @@ from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, Streamable
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from constellation.connectors.scrub import scrub_obj
+from constellation.redaction import scrub_obj
 
 from constellation.tools.catalog import ToolCall, ToolFailure, tools_for
 from constellation.tools.run_tokens import RunContext, RunTokens
@@ -43,7 +43,7 @@ class ToolServices:
     questions: Any
     proposals: Any
     start_scan: Callable[[str, str | None], str] | None = None
-    connections: Any = None  # vendor connections, added with the vendor layer
+    vendors: Any = None  # VendorStore, for the connection tools
 
 
 def constellation_mcp_config(base_url: str, token: str) -> dict[str, Any]:

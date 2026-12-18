@@ -130,10 +130,11 @@ def create_app() -> FastAPI:
         from constellation.questions.service import QuestionService
         from constellation.tools.run_tokens import RunTokens
         from constellation.tools.server import ToolServices, mount_tools
+        from constellation.vendors.store import VendorStore
 
         # The tools every agent run reaches over MCP at /mcp, whichever harness mode runs it.
         mount_tools(app, ToolServices(graph=app.state.graph_service, questions=QuestionService(app.state.graph_service),
-                                      proposals=ProposalService(url)), RunTokens())
+                                      proposals=ProposalService(url), vendors=VendorStore(url)), RunTokens())
 
     @app.get("/", include_in_schema=False)
     def index() -> RedirectResponse:
