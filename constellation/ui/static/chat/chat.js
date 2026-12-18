@@ -66,6 +66,9 @@
     });
     return parent;
   }
+  function md(parent, s) {  // an agent reply: markdown (markdown.js), with the same /jobs/<id> links
+    return window.renderMarkdown ? window.renderMarkdown(parent, s, text) : text(parent, s);
+  }
 
   // ---- state: status badge, working row, composer
   function setTurn(on) {
@@ -182,9 +185,10 @@
   function endStream(finalText) {
     const bubble = streaming;
     streaming = null;
-    if (!bubble) return finalText ? add(text(el("div", "ch-msg ch-agent"), finalText)) : null;
+    if (!bubble) return finalText ? add(md(el("div", "ch-msg ch-agent"), finalText)) : null;
     bubble.classList.remove("ch-streaming");
-    if (finalText !== undefined) { bubble.textContent = ""; text(bubble, finalText); }
+    bubble.textContent = "";
+    md(bubble, finalText !== undefined ? finalText : bubble.source || "");
     if (!bubble.textContent) bubble.remove();
     return bubble;
   }
@@ -207,13 +211,17 @@
           a.onclick = (e) => { e.preventDefault(); if (pane) pane.focus(p.focus); };
           n.append(document.createTextNode("Showing "), a, document.createTextNode(" in the graph"));
           add(n);
-          if (!replaying && pane) Promise.resolve(pane.ready).then(() => pane.focus(p.focus));
+          const fresh = !pane;  // a chat with no application yet has no graph: open it on what the agent shows
+          if (fresh) mountPane(p.focus);
+          if (pane && (fresh || !replaying)) Promise.resolve(pane.ready).then(() => pane.focus(p.focus));
         }
         break;
       }
       case "message_delta": {
         const bubble = streamBubble();
-        bubble.append(document.createTextNode(p.text || ""));
+        bubble.source = (bubble.source || "") + (p.text || "");
+        bubble.textContent = "";
+        md(bubble, bubble.source);
         const feed = $("feed"); feed.scrollTop = feed.scrollHeight;
         break;
       }

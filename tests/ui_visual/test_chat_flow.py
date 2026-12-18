@@ -56,3 +56,23 @@ def test_not_ready_harness_shows_the_fix(live, ui_page):
         page.wait_for_function("!document.getElementById('msg').disabled")
     finally:
         live.runtime.ready = True
+
+
+def test_reply_renders_markdown_and_focus_opens_the_graph(live, ui_page):
+    live.graph.upsert_node(Node(id=APP, type=NodeType.APPLICATION, name="pay", confidence=1.0, source=USER),
+                           actor=USER)
+    live.runtime.scripts.append([
+        ("tool", "show_in_graph", {"node_ids": [APP]}),
+        ("delta", "**pay** has:\n\n| field | value |\n|---|---|\n| owner | `payments` |\n\n"
+                  "- one\n- two <script>window.pwned=1</script>\n"),
+    ])
+    page = ui_page
+    page.goto(f"{live.url}/chat")
+    page.get_by_role("button", name="New chat").click()  # a chat with no application yet
+    send(page, "what do you know about pay?")
+    reply = page.locator(".ch-agent").last
+    reply.locator("strong", has_text="pay").wait_for()
+    assert reply.locator("table td code", has_text="payments").count() == 1
+    assert reply.locator("li").count() == 2 and "<script>" in reply.locator("li").last.inner_text()
+    page.wait_for_function("window.chatPane && window.cy && window.cy.$(':selected').map(n => n.id()).includes('%s')" % APP)
+    assert page.evaluate("window.pwned") is None and page.errors == []

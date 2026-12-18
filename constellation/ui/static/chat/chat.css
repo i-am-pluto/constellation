@@ -21,6 +21,18 @@
 .ch-feed { flex: 1; overflow-y: auto; padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
 .ch-msg { max-width: 88%; padding: var(--s2) var(--s3); border-radius: var(--radius); font-size: var(--fs-14); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ch-agent { align-self: flex-start; background: var(--page); border: 1px solid var(--border); }
+/* Agent replies are markdown (markdown.js): normal wrapping, compact blocks. */
+.ch-agent { white-space: normal; }
+.ch-agent > * { margin: 0 0 var(--s2); }
+.ch-agent > :last-child { margin-bottom: 0; }
+.ch-agent h3, .ch-agent h4 { font-size: var(--fs-14); }
+.ch-agent ul, .ch-agent ol { padding-left: 1.4em; }
+.ch-agent li > ul, .ch-agent li > ol { margin: 0; }
+.ch-agent code { padding: 0 3px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); }
+.ch-agent pre { overflow-x: auto; padding: var(--s2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.ch-agent pre code { padding: 0; border: 0; }
+.ch-agent .md-table { overflow-x: auto; }
+.ch-agent .tbl { background: var(--surface); }
 .ch-user { align-self: flex-end; background: var(--chip-user-bg); border: 1px solid var(--accent); }
 .ch-tool { color: var(--muted); font-size: var(--fs-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-tool .mono { font-size: var(--fs-12); }

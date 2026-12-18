@@ -315,8 +315,9 @@
       }
       cy.elements().unselect();
       node.select();
-      cy.animate({center: {eles: node}, zoom: Math.max(cy.zoom(), 1)}, {duration: 150});
       showDetails(node);
+      cy.resize();  // the details panel narrows the canvas: centre in what is left
+      cy.animate({center: {eles: node}, zoom: Math.max(cy.zoom(), 1)}, {duration: 150});
       emit("focus", id);
     }
 
