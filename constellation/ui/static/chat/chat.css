@@ -53,3 +53,11 @@
 .ch-box { align-items: flex-end; }
 .ch-box textarea { resize: none; height: auto; min-height: 56px; }
 .ch-err { margin: 0; color: var(--danger); font-size: var(--fs-13); }
+
+/* Phones: chats, then the conversation at full height, then the graph. */
+@media (max-width: 720px) {
+  .ch { flex-direction: column; height: auto; min-height: 0; }
+  .ch-list { flex: none; max-height: 168px; }
+  .ch-main { flex: none; height: calc(100dvh - var(--nav-h) - var(--s5)); }
+  .ch-graph { flex: none; height: 70vh; }
+}

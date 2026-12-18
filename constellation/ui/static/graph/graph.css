@@ -30,3 +30,10 @@
 .gv-conn textarea, .gv-edit textarea { height: auto; padding: var(--s2); }
 .gv-status { font-size: var(--fs-12); }
 #graph-page { height: calc(100vh - var(--nav-h) - 64px); }
+
+/* Phones: the details panel goes under the canvas instead of beside it. */
+@media (max-width: 720px) {
+  .gv-search { max-width: none; }
+  .gv-body { flex-direction: column; }
+  .gv-side { flex: none; max-height: 45%; border-left: 0; border-top: 1px solid var(--border); }
+}

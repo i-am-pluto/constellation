@@ -116,3 +116,17 @@ textarea.field { height: auto; min-height: 72px; padding: var(--s1) var(--s2); }
 .qedit > summary { display: inline-flex; list-style: none; cursor: pointer; }
 .qedit[open] > summary { margin-bottom: var(--s2); }
 .state p { margin: var(--s3) 0 0; }
+
+/* Phones: one column, nothing wider than the screen. */
+@media (max-width: 720px) {
+  .topnav .inner { gap: var(--s3); padding: 0 var(--s3); }
+  nav.main { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  nav.main a { flex: none; }
+  main, main.wide, main.full { padding: var(--s3); }
+  .row { flex-wrap: wrap; }
+  .btn { height: auto; min-height: var(--ctl-h); padding-block: var(--s1); line-height: 1.3; text-align: center; }
+  .tbl { display: block; overflow-x: auto; }
+  .tbl th, .tbl td { min-width: 8em; }
+  .topnav .brand span { display: none; }
+  .field, textarea.field { font-size: 16px; } /* below 16px iOS zooms in on focus */
+}
