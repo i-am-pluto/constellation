@@ -56,7 +56,8 @@ install() {
 
 serve() {
   set -a; . "$ENV_FILE"; set +a
-  docker compose up -d --wait db >/dev/null
+  # compose checks the whole file, so the app container's repos mount needs a value even when only db starts
+  CONSTELLATION_REPOS=${CONSTELLATION_REPOS:-$CONSTELLATION_REPOS_ROOT} docker compose up -d --wait db >/dev/null
   exec .venv/bin/python -m constellation
 }
 

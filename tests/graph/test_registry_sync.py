@@ -9,5 +9,5 @@ def test_db_registry_matches_python_registry(db_url):
         pairs = {(r[0], r[1], r[2]) for r in c.execute("SELECT edge_type, src_type, dst_type FROM edge_type_pairs")}
     want_pairs = {(t.value, s.value, d.value) for t, spec in EDGE_TYPE_REGISTRY.items() for s, d in spec.allowed}
     assert types == {t.value for t in EDGE_TYPE_REGISTRY}
-    assert len(types) == 15
+    assert len(types) == 16
     assert pairs == want_pairs
