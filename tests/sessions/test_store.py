@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from constellation.graph.migrate import MIGRATIONS_DIR
-from constellation.harness.onboarding.jobs import JobStore
+from constellation.onboarding.jobs import JobStore
 from constellation.sessions.models import EventType
 from constellation.sessions.store import PostgresEventLog
 
@@ -89,21 +89,20 @@ def test_job_store_status_events_and_errors(db_url, log, job_id):
 def test_sweep_interrupted(db_url, log, job_id):
     js = JobStore(db_url, events=log)
     mk = lambda: js.create(kind="onboard", subject_id=job_id, params={})  # noqa: E731
-    queued, running, waiting, done = mk(), mk(), mk(), mk()
-    for j in (running, waiting, done):
+    queued, running, running2, done = mk(), mk(), mk(), mk()
+    for j in (running, running2, done):
         js.set_status(j.id, "running")
-    js.set_status(waiting.id, "waiting_for_user")
     js.set_status(done.id, "completed")
     swept = js.sweep_interrupted()
-    assert {running.id, waiting.id} <= set(swept)
+    assert {running.id, running2.id} <= set(swept)
     assert queued.id not in swept and done.id not in swept
-    assert js.get(running.id).status == js.get(waiting.id).status == "interrupted"
+    assert js.get(running.id).status == js.get(running2.id).status == "interrupted"
     assert js.get(queued.id).status == "queued" and js.get(done.id).status == "completed"
     assert log.list_after(running.id)[-1].payload == {"status": "interrupted"}
     assert js.sweep_interrupted() == []
     js.set_status(running.id, "running")  # interrupted is resumable
     ids = [j.id for j in js.list(application_id=job_id)]
-    assert set(ids) == {queued.id, running.id, waiting.id, done.id} and len(ids) == 4
+    assert set(ids) == {queued.id, running.id, running2.id, done.id} and len(ids) == 4
     assert len(js.list(application_id=job_id, limit=2)) == 2
     assert js.list(application_id=job_id + "-none") == []
     with psycopg.connect(db_url, autocommit=True) as c:
@@ -112,10 +111,12 @@ def test_sweep_interrupted(db_url, log, job_id):
 
 def test_migration_007_converts_succeeded_rows(db_url, job_id):
     sql = (MIGRATIONS_DIR / "007_sessions.sql").read_text()
-    with psycopg.connect(db_url, autocommit=True) as c:
+    with psycopg.connect(db_url) as c:
         c.execute("ALTER TABLE jobs DROP CONSTRAINT jobs_status_check")
+        c.execute("UPDATE jobs SET status='completed' WHERE status='idle'")
         c.execute("INSERT INTO jobs (id, kind, status) VALUES (%s,'onboard','succeeded')", (job_id,))
         c.execute(sql)  # re-applying must be safe and convert old rows
         assert c.execute("SELECT status FROM jobs WHERE id=%s", (job_id,)).fetchone()[0] == "completed"
         with pytest.raises(psycopg.errors.CheckViolation):
             c.execute("UPDATE jobs SET status='succeeded' WHERE id=%s", (job_id,))
+        c.rollback()  # keep the current schema and the test rows out of the database

@@ -1,0 +1,37 @@
+"""Apply a proposal a person accepted: write the graph fact, answer the question, or call the vendor's tool."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from constellation.chat.proposals import Proposal
+from constellation.questions.models import Answer
+from constellation.redaction import scrub
+from constellation.vendors import client
+
+
+async def decide(services: Any, proposal_id: str, action: str, value: Any, *, by: str) -> Proposal:
+    """Record the decision (once; ProposalClosed otherwise), then apply an accepted proposal and store the
+    outcome as `applied` or `failed`. `services` is the ToolServices the tools use."""
+    proposal = services.proposals.decide(proposal_id, action, value, by)
+    if proposal.status == "rejected":
+        return proposal
+    try:
+        ok, outcome = await _apply(services, proposal, by)
+    except Exception as exc:  # a bad spec or a closed question: the card shows why
+        ok, outcome = False, {"error": scrub(f"{type(exc).__name__}: {exc}")[:500]}
+    return services.proposals.finish(proposal.id, "applied" if ok else "failed", outcome)
+
+
+async def _apply(services: Any, proposal: Proposal, by: str) -> tuple[bool, dict[str, Any]]:
+    p = proposal.payload
+    if proposal.kind == "graph_change":
+        fact = services.graph.upsert_user_fact(p["kind"], p["spec"], by=by)
+        return True, {"id": fact.id}
+    if proposal.kind == "answer":
+        question, _ = services.questions.answer(Answer(question_id=p["question_id"], action=p["action"],
+                                                       value=p.get("value"), answered_by=by))
+        return True, {"question_id": question.id, "status": question.status.value}
+    result = await client.call_tool(p["vendor_id"], p["server"], p["tool"], p.get("args") or {},
+                                    services.vendors.database_url)
+    return result.ok, result.model_dump()

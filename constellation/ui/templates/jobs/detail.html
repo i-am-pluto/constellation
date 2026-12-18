@@ -16,13 +16,10 @@
   <a href="/onboard?session={{ job.id }}" class="btn">Open in workspace</a>
 </div>
 <p class="row gap-2">
-  <span class="badge{% if job.status in ("waiting_for_user", "interrupted") %} low{% elif tone %} badge-{{ tone }}{% endif %}">{{ job.status }}</span>
+  <span class="badge{% if job.status == "interrupted" %} low{% elif tone %} badge-{{ tone }}{% endif %}">{{ job.status }}</span>
   <span class="muted">{{ job.subject_id or "no application" }} &middot; started {{ started }} &middot; updated {{ updated }}</span>
 </p>
 {% if job.error %}<p class="{% if tone == "danger" %}err-text{% else %}callout callout-info{% endif %}">{{ job.error }}</p>{% endif %}
-{% if job.status == "waiting_for_user" %}
-<p class="low callout">The agent is waiting for an answer. <a href="/onboard?session={{ job.id }}">Answer in workspace</a></p>
-{% endif %}
 
 <h2 class="section-title">Layers</h2>
 <div class="panel">

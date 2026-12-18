@@ -69,7 +69,7 @@ def setup(qs=QS, monkeypatch=None):
     app = create_app()
     app.dependency_overrides[qrouter.get_question_service] = lambda: fake
     app.dependency_overrides[qrouter.get_graph_service] = lambda: None
-    for dep in (pq.get_session_jobs, pq.get_event_log, pq.get_broker):
+    for dep in (pq.get_session_jobs, pq.get_event_log):
         app.dependency_overrides[dep] = lambda: None
     calls = []
     if monkeypatch:

@@ -1,4 +1,4 @@
-"""Session contracts (T90). See tasks/CONTRACTS.md section 8."""
+"""Jobs and chats, and the events they append: the states a job moves through and the payload of each event type."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class JobStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
-    WAITING_FOR_USER = "waiting_for_user"
     COMPLETED = "completed"
     PARTIAL = "partial"
     FAILED = "failed"
@@ -39,6 +38,9 @@ class EventType(StrEnum):
     ERROR = "error"
     USER_MESSAGE = "user_message"
     TURN = "turn"
+    MESSAGE_DELTA = "message_delta"  # chat: a piece of the reply while it is written
+    PROPOSAL = "proposal"  # chat: a change the agent suggests; a person decides on its card
+    PROPOSAL_DECIDED = "proposal_decided"
 
 
 class AskKind(StrEnum):
@@ -59,9 +61,8 @@ TERMINAL_STATES = frozenset({JobStatus.COMPLETED, JobStatus.PARTIAL, JobStatus.F
 # who may move which state to which (CONTRACTS 8.2); terminal states have no exits
 TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
     JobStatus.QUEUED: frozenset({JobStatus.RUNNING, JobStatus.FAILED}),
-    JobStatus.RUNNING: frozenset({JobStatus.WAITING_FOR_USER, JobStatus.COMPLETED, JobStatus.PARTIAL,
-                                  JobStatus.FAILED, JobStatus.INTERRUPTED, JobStatus.IDLE}),
-    JobStatus.WAITING_FOR_USER: frozenset({JobStatus.RUNNING, JobStatus.INTERRUPTED}),
+    JobStatus.RUNNING: frozenset({JobStatus.COMPLETED, JobStatus.PARTIAL, JobStatus.FAILED, JobStatus.INTERRUPTED,
+                                  JobStatus.IDLE}),
     JobStatus.INTERRUPTED: frozenset({JobStatus.RUNNING, JobStatus.IDLE}),
     JobStatus.IDLE: frozenset({JobStatus.RUNNING, JobStatus.INTERRUPTED}),
     JobStatus.COMPLETED: frozenset(),
@@ -136,6 +137,23 @@ class TurnPayload(_Payload):
     n: int = Field(ge=1)
 
 
+class MessageDeltaPayload(_Payload):
+    text: str
+
+
+class ProposalPayload(_Payload):
+    id: str
+    kind: str
+    payload: dict[str, Any]
+    reason: str = ""
+
+
+class ProposalDecidedPayload(_Payload):
+    id: str
+    status: str
+    outcome: dict[str, Any] | None = None
+
+
 PAYLOAD_MODELS: dict[EventType, type[BaseModel]] = {
     EventType.STATE: StatePayload,
     EventType.LAYER: LayerPayload,
@@ -147,6 +165,9 @@ PAYLOAD_MODELS: dict[EventType, type[BaseModel]] = {
     EventType.ERROR: ErrorPayload,
     EventType.USER_MESSAGE: UserMessagePayload,
     EventType.TURN: TurnPayload,
+    EventType.MESSAGE_DELTA: MessageDeltaPayload,
+    EventType.PROPOSAL: ProposalPayload,
+    EventType.PROPOSAL_DECIDED: ProposalDecidedPayload,
 }
 
 
@@ -162,29 +183,3 @@ class SessionEvent(BaseModel):
     def _check_payload(self) -> "SessionEvent":
         PAYLOAD_MODELS[self.type].model_validate(self.payload)
         return self
-
-
-class AskRequest(BaseModel):
-    """Input of the agent-side ask_user tool."""
-
-    kind: AskKind
-    text: str
-    proposed: dict[str, Any] = Field(default_factory=dict)
-    target_id: str | None = None
-
-    @model_validator(mode="after")
-    def _check_proposed(self) -> "AskRequest":
-        if self.kind == AskKind.PRIVACY_GRANT and not isinstance(self.proposed.get("source"), str):
-            raise ValueError('privacy_grant needs proposed={"source": "<private source>"}')
-        if self.kind == AskKind.CONFIRM_FACT and not self.proposed:
-            raise ValueError("confirm_fact needs proposed (the node or edge)")
-        return self
-
-
-class AskAnswer(BaseModel):
-    """Body of POST /api/sessions/{id}/answer, and the ask_user tool output."""
-
-    question_id: str
-    action: Literal["accept", "reject", "edit"]
-    value: dict[str, Any] | str | None = None
-    answered_by: str | None = None

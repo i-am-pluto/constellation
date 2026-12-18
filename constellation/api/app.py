@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import pkgutil
 from pathlib import Path
+from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -14,7 +16,6 @@ from fastapi.templating import Jinja2Templates
 from constellation.config import get_settings
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
-MODEL_ID = "claude"  # appears in the source of model-written facts: model:claude:<path>
 
 
 def discover_routers() -> list[str]:
@@ -23,85 +24,46 @@ def discover_routers() -> list[str]:
     return sorted(m.name for m in pkgutil.iter_modules(pkg.__path__) if not m.name.startswith("_"))
 
 
-def get_privacy_gate(request: Request):
-    """The one PrivacyGate for this app: grants live in the graph, so answering `grant:<source>` takes effect."""
-    from constellation.api.routers.graph import get_graph_service
-    from constellation.harness.privacy import GraphGrantStore, PrivacyGate
-
-    gate = getattr(request.app.state, "privacy_gate", None)
-    if gate is None:
-        gate = request.app.state.privacy_gate = PrivacyGate(GraphGrantStore(get_graph_service(request)))
-    return gate
-
-
-class LazyRuntime:
-    """A runtime that builds ToolRegistrySDKRuntime on first run, so the app starts without a model key
-    and the SDK is only imported when an agent actually runs."""
-
-    def __init__(self, build) -> None:
-        self._build, self._rt = build, None
-
-    async def run(self, *args, **kwargs):
-        if self._rt is None:
-            self._rt = self._build()
-        return await self._rt.run(*args, **kwargs)
-
-
-def get_harness_runtime(request: Request) -> LazyRuntime:
-    from constellation.api.routers.graph import get_graph_service
-    from constellation.harness.onboarding.tools import onboarding_registry
-    from constellation.harness.runtime import ToolRegistrySDKRuntime
-
-    rt = getattr(request.app.state, "harness_runtime", None)
-    if rt is None:
-        graph, gate = get_graph_service(request), get_privacy_gate(request)
-        rt = request.app.state.harness_runtime = LazyRuntime(
-            lambda: ToolRegistrySDKRuntime(onboarding_registry(graph, model_id=MODEL_ID, gate=gate)))
-    return rt
-
-
-def get_runtime_factory(request: Request):
-    """`runtime_factory(session) -> runtime` for Onboarding: a per-job runtime whose registry has `ask_user`."""
-    from constellation.api.routers.graph import get_graph_service
-    from constellation.harness.onboarding.tools import onboarding_registry
-
-    graph, gate = get_graph_service(request), get_privacy_gate(request)
-    cls = getattr(request.app.state, "runtime_class", None)
-    if cls is None:
-        from constellation.harness.runtime import ToolRegistrySDKRuntime as cls
-
-    def factory(session):
-        return cls(onboarding_registry(graph, session=session, model_id=MODEL_ID, gate=gate))
-
-    return factory
-
-
-def get_chat_runtime_factory(request: Request):
-    """`runtime_factory(session) -> runtime` for ChatRunner: per-turn runtime with the chat tools and `ask_user`."""
-    from constellation.api.routers.graph import get_graph_service
-    from constellation.harness.chat.runner import chat_tool_registry
-
-    graph, gate = get_graph_service(request), get_privacy_gate(request)
-    cls = getattr(request.app.state, "runtime_class", None)
-    if cls is None:
-        from constellation.harness.runtime import ToolRegistrySDKRuntime as cls
-
-    def factory(session):
-        return cls(chat_tool_registry(graph, session=session, model_id=MODEL_ID, gate=gate))
-
-    return factory
-
-
 def _wire(app: FastAPI) -> None:
-    """Make every router's overridable dependency resolve to one shared instance."""
-    from constellation.api.routers import agents, chat, graph, onboarding, questions
+    """Make every router's overridable graph dependency resolve to the one shared GraphService."""
+    from constellation.api.routers import graph, questions
 
-    for mod in (onboarding, questions):  # routers with their own zero-arg get_graph_service
-        app.dependency_overrides[mod.get_graph_service] = graph.get_graph_service
-    app.dependency_overrides[agents.get_harness_runtime] = get_harness_runtime
-    app.dependency_overrides[onboarding.get_runtime_factory] = get_runtime_factory
-    app.dependency_overrides[chat.get_chat_runtime_factory] = get_chat_runtime_factory
-    app.dependency_overrides[onboarding.get_privacy_gate] = get_privacy_gate
+    app.dependency_overrides[questions.get_graph_service] = graph.get_graph_service
+
+
+def _start_scan_callback(app: FastAPI, graph: Any, jobs: Any, agents: Any, services: Any, tokens: Any,
+                         events: Any) -> Any:
+    """A synchronous callback for the `start_scan` chat tool: start an onboarding job in the background."""
+    from constellation.api.routers import sessions
+    from constellation.api.routers.onboarding import OnboardingRunner
+    from constellation.vendors.oauth import public_url
+
+    def start_scan(path: str, name: str | None = None) -> str:
+        scan_name = (name or Path(path).name).strip()
+        if not scan_name:
+            raise ValueError("name is required")
+        loop = getattr(app.state, "loop", None)
+        if loop is None:
+            raise ValueError("the server is not running yet")
+
+        async def _start() -> dict[str, str]:
+            runtime = getattr(app.state, "harness_runtime", None)
+            if runtime is None:
+                raise ValueError("no harness runtime configured")
+            runner = OnboardingRunner(graph=graph, agents=agents, runtime=runtime, jobs=jobs, services=services,
+                                      tokens=tokens, base_url=public_url(), events=events)
+            return sessions.start_session(app, graph=graph, jobs=jobs, runner=runner, name=scan_name,
+                                          user="local", path=path, repo_url=None)
+
+        try:
+            result = asyncio.run_coroutine_threadsafe(_start(), loop).result(timeout=15)
+        except HTTPException as exc:
+            detail = exc.detail
+            message = detail.get("message") if isinstance(detail, dict) else str(detail)
+            raise ValueError(message) from None
+        return result["job_id"]
+
+    return start_scan
 
 
 def create_app() -> FastAPI:
@@ -109,32 +71,49 @@ def create_app() -> FastAPI:
     app.state.settings = get_settings()
     app.state.templates = Jinja2Templates(directory=str(UI_DIR / "templates"))
     app.state.backstage_repo_root = app.state.settings.backstage_repo_root  # None = writes refused
+
+    from constellation.harness.select import runtime_from_env
+    from constellation.tools.run_tokens import RunTokens
+
+    app.state.harness_runtime = runtime_from_env()
+    app.state.run_tokens = RunTokens()
+
     url = app.state.settings.database_url
     if url:
+        from constellation.agents.store import AgentStore
+        from constellation.agents.builtin import ensure_builtins
+        from constellation.chat.proposals import ProposalService
         from constellation.graph.migrate import run_migrations
         from constellation.graph.service import GraphService
         from constellation.graph.store import PostgresGraphStore
-
-        run_migrations(url)
-        app.state.graph_service = GraphService(PostgresGraphStore(url))
-
-        from constellation.harness.onboarding.jobs import JobStore
-        from constellation.sessions.broker import SessionBroker
-        from constellation.sessions.store import PostgresEventLog
-
-        app.state.event_log = PostgresEventLog(url)
-        app.state.session_broker = SessionBroker()
-        JobStore(url, app.state.event_log).sweep_interrupted()  # jobs left running by a dead process
-
-        from constellation.chat.proposals import ProposalService
+        from constellation.onboarding.jobs import JobStore
         from constellation.questions.service import QuestionService
-        from constellation.tools.run_tokens import RunTokens
+        from constellation.sessions.store import PostgresEventLog
         from constellation.tools.server import ToolServices, mount_tools
         from constellation.vendors.store import VendorStore
 
-        # The tools every agent run reaches over MCP at /mcp, whichever harness mode runs it.
-        mount_tools(app, ToolServices(graph=app.state.graph_service, questions=QuestionService(app.state.graph_service),
-                                      proposals=ProposalService(url), vendors=VendorStore(url)), RunTokens())
+        run_migrations(url)
+        graph = GraphService(PostgresGraphStore(url))
+        events = PostgresEventLog(url)
+        jobs = JobStore(url, events=events)
+        jobs.sweep_interrupted()  # jobs left running by a dead process
+        agents = AgentStore(url)
+        ensure_builtins(agents)
+        questions = QuestionService(graph)
+        proposals = ProposalService(url)
+        vendors = VendorStore(url)
+        services = ToolServices(graph=graph, questions=questions, proposals=proposals, vendors=vendors)
+        services.start_scan = _start_scan_callback(app, graph, jobs, agents, services, app.state.run_tokens, events)
+
+        app.state.graph_service = graph
+        app.state.event_log = events
+        app.state.jobs = jobs
+        app.state.agents = agents
+        app.state.questions = questions
+        app.state.proposals = proposals
+        app.state.vendors = vendors
+        app.state.tool_services = services
+        mount_tools(app, services, app.state.run_tokens)
 
     @app.get("/", include_in_schema=False)
     def index() -> RedirectResponse:

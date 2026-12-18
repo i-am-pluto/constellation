@@ -247,6 +247,12 @@ def event_summary(etype: str, p: dict) -> str:
         return f"{p.get('name')} {p.get('status')} {c}".strip()
     if etype == "message":
         return f"{p.get('role')}: {clip(p.get('text', ''))}"
+    if etype == "message_delta":
+        return clip(p.get("text", ""))
+    if etype == "user_message":
+        return f"user: {clip(p.get('text', ''))}"
+    if etype == "turn":
+        return f"turn {p.get('state')} {p.get('n')}"
     if etype == "tool":
         return f"{p.get('name')}: {clip(p.get('summary', ''))}"
     if etype == "question":
@@ -254,6 +260,10 @@ def event_summary(etype: str, p: dict) -> str:
                 + (f" proposed={clip(json.dumps(p.get('proposed')), 100)}" if p.get("proposed") else ""))
     if etype == "answer":
         return f"{p.get('question_id')} {p.get('action')}"
+    if etype == "proposal":
+        return f"{p.get('id')} [{p.get('kind')}] {clip(p.get('reason', ''))}"
+    if etype == "proposal_decided":
+        return f"{p.get('id')} {p.get('status')}"
     if etype == "graph_change":
         return (f"{p.get('action')} {p.get('target_kind')} {p.get('target_id')} conf={fmt_conf(p.get('confidence'))}"
                 f" src={p.get('source')}")
@@ -273,32 +283,63 @@ def open_questions_of(cl: Client, job: str) -> list[dict]:
     return cl.call("GET", f"/api/sessions/{job}").get("questions", [])
 
 
+def print_open_question(out: Out, q: dict) -> None:
+    proposed = q.get("proposed") or {}
+    extra = f" proposed={clip(json.dumps(proposed), 100)}" if proposed else ""
+    out.line(f"     question     {q['id']}  {scrub(clip(q.get('text', '')))}{extra}")
+
+
+def _open_question(cl: Client, job: str, handled: set[str]) -> dict | None:
+    for q in open_questions_of(cl, job):
+        if q["id"] not in handled:
+            return q
+    return None
+
+
 def watch_job(cl: Client, job: str, out: Out, *, after: int = 0, until_wait: bool = False, timeout: float = 600,
               on_question=None) -> dict[str, Any]:
     """Print events. Returns {"end": reason, "events": [...], "question": q|None}; reason is end|question|timeout.
-    on_question(payload) may return True when it answered the question (the stream then continues)."""
+
+    Onboarding never emits a `question` event: `--until-wait` polls the session view and stops when an open
+    question needs an answer. on_question(q) may answer it and return True to keep watching."""
     deadline = time.monotonic() + timeout
     seen: list[dict] = []
+    handled: set[str] = set()
+
+    def check_wait() -> dict[str, Any] | None:
+        if not until_wait:
+            return None
+        while True:
+            q = _open_question(cl, job, handled)
+            if q is None:
+                return None
+            if on_question is not None and on_question(q):
+                handled.add(q["id"])
+                continue
+            return {"end": "question", "events": seen, "question": q}
+
     while True:
         left = deadline - time.monotonic()
         if left <= 0:
             return {"end": "timeout", "events": seen, "question": None}
+        stop = check_wait()
+        if stop is not None:
+            return stop
         try:
-            for etype, data in cl.events(job, after, timeout=min(left, 30)):
+            read_timeout = min(left, 0.5) if until_wait else min(left, 30)
+            for etype, data in cl.events(job, after, timeout=read_timeout):
                 if etype == "end":
                     print_event(out, etype, data)
+                    stop = check_wait()
+                    if stop is not None:
+                        return stop
                     return {"end": "end", "events": seen, "question": None}
                 seen.append({"type": etype, **data})
                 after = max(after, data.get("seq", after))
                 print_event(out, etype, data)
-                if etype == "question":
-                    still_open = next((x for x in open_questions_of(cl, job) if x["id"] == data["payload"]["question_id"]), None)
-                    if still_open is None:
-                        continue  # an old question that was already answered (replay)
-                    if on_question is not None and on_question(data["payload"]):
-                        continue
-                    if until_wait:
-                        return {"end": "question", "events": seen, "question": data["payload"]}
+                stop = check_wait()
+                if stop is not None:
+                    return stop
                 if time.monotonic() >= deadline:
                     return {"end": "timeout", "events": seen, "question": None}
         except TimeoutError:
@@ -308,7 +349,7 @@ def watch_job(cl: Client, job: str, out: Out, *, after: int = 0, until_wait: boo
 
 
 def job_exit(status: str, waiting: bool) -> int:
-    if waiting or status == "waiting_for_user":
+    if waiting:
         return WAITING
     return OK if status in ("completed", "partial") else FAIL
 
@@ -351,6 +392,8 @@ def cmd_health(cl: Client, a, out: Out) -> int:
                 continue
             if l2["status"] == "succeeded":
                 model = {"status": "ok", "detail": f"layer 2 succeeded in session {j['id']}"}
+            elif l2.get("error_code") == "harness_not_ready":
+                model = {"status": "missing", "detail": scrub(clip(l2.get("error") or "harness is not ready", 160))}
             elif l2.get("error_code") == "no_model_credentials":
                 model = {"status": "missing", "detail": "no model credentials configured (layer 2 is skipped)"}
             else:
@@ -384,19 +427,33 @@ def cmd_watch(cl: Client, a, out: Out) -> int:
     except KeyboardInterrupt:
         return FAIL
     v = cl.call("GET", f"/api/sessions/{a.job}")
+    for q in v.get("questions", []):
+        print_open_question(out, q)
     out.result({"watch": w["end"], "job": v})
     out.line(f"result: {w['end']}  state={v['status']}  open questions={len(v['questions'])}")
     if w["end"] == "timeout":
         out.line("timed out waiting")
-        return WAITING if v["status"] == "waiting_for_user" else FAIL
-    return job_exit(v["status"], w["end"] == "question")
+        return WAITING if v.get("questions") else FAIL
+    return job_exit(v["status"], bool(v.get("questions")))
 
 
 def cmd_status(cl: Client, a, out: Out) -> int:
     v = cl.call("GET", f"/api/sessions/{a.job}")
     out.result(v)
     print_status(out, v)
-    return job_exit(v["status"], False)
+    return job_exit(v["status"], bool(v.get("questions")))
+
+
+def question_kind(proposed: dict) -> str:
+    if proposed.get("mode"):
+        return str(proposed["mode"])
+    if isinstance(proposed.get("node"), dict):
+        return "node"
+    if isinstance(proposed.get("edge"), dict):
+        return "edge"
+    if proposed.get("grant"):
+        return "grant"
+    return str(proposed.get("_kind") or "fact")
 
 
 def cmd_questions(cl: Client, a, out: Out) -> int:
@@ -408,7 +465,7 @@ def cmd_questions(cl: Client, a, out: Out) -> int:
     out.result(qs)
     out.line(f"{len(qs)} {a.status} question(s)")
     for x in qs:
-        out.line(f"  {x['id']}  [{x.get('proposed', {}).get('mode') or x.get('proposed', {}).get('_kind') or 'fact'}]"
+        out.line(f"  {x['id']}  [{question_kind(x.get('proposed') or {})}]"
                  f"  {scrub(clip(x['text']))}")
         if x.get("proposed"):
             out.line(f"      proposed: {scrub(clip(json.dumps(x['proposed']), 140))}  conf={fmt_conf(x.get('confidence'))}")
@@ -573,28 +630,30 @@ def cmd_verify(cl: Client, a, out: Out) -> int:
     r = cl.call("POST", "/api/sessions", {"name": name, "path": path})
     job = r["job_id"]
     out.line(f"verify: started job {job} on {path}")
-    auto: list[str] = []
-
-    def on_question(p: dict) -> bool:
-        if not a.auto_accept or p.get("kind") != "confirm_fact":
-            return False
-        out.line(f"      >>> AUTO-ACCEPT (unattended, --auto-accept; not a human answer): {p['question_id']}")
-        do_answer(cl, p["question_id"], "accept", None)
-        auto.append(p["question_id"])
-        return True
-
-    w = watch_job(cl, job, out, until_wait=True, timeout=a.timeout, on_question=on_question)
+    w = watch_job(cl, job, out, timeout=a.timeout)
     v = cl.call("GET", f"/api/sessions/{job}")
+    auto: list[str] = []
+    if a.auto_accept:
+        for q in list(v.get("questions", [])):
+            proposed = q.get("proposed") or {}
+            if not (isinstance(proposed.get("node"), dict) or isinstance(proposed.get("edge"), dict)):
+                continue
+            out.line(f"      >>> AUTO-ACCEPT (unattended, --auto-accept; not a human answer): {q['id']}")
+            do_answer(cl, q["id"], "accept", None)
+            auto.append(q["id"])
+        if auto:
+            v = cl.call("GET", f"/api/sessions/{job}")
     out.line("")
     print_status(out, v)
     gp = compute_gaps(cl, app, a.depth)
     out.line("")
     print_gaps(out, gp)
-    waiting = w["end"] == "question" or v["status"] == "waiting_for_user"
+    open_qs = v.get("questions", [])
+    waiting = bool(open_qs)
     if waiting:
         out.line("")
         out.line("WAITING FOR USER: answer with:")
-        for x in v["questions"]:
+        for x in open_qs:
             out.line(f"  dev/cs.py answer {x['id']} accept     # {scrub(clip(x['text'], 100))}")
         out.line(f"  then: dev/cs.py watch {job}")
     code = job_exit(v["status"], waiting)

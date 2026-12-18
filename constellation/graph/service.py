@@ -23,6 +23,7 @@ from constellation.graph.models import (
     Subgraph,
     TypeRegistry,
     source_rank,
+    user_source,
 )
 from constellation.graph.store import PostgresGraphStore, code_fact_id
 
@@ -119,6 +120,16 @@ class GraphService:
             raise GraphValidationError(f"edge {edge.id}: missing endpoint node(s)")
         if not self.store.edge_pair_allowed(edge.type, src.type, dst.type):
             raise GraphValidationError(f"edge type {edge.type!r} does not allow {src.type} -> {dst.type}")
+
+    def upsert_user_fact(self, kind: str, spec: dict[str, Any], *, by: str) -> Node | Edge:
+        """Write a node or edge a person confirmed: confidence 1, locked, source user:<by>."""
+        source = user_source(by)
+        full = {**spec, "confidence": 1.0, "source": source, "locked": True}
+        if kind == "edge":
+            return self.upsert_edge(Edge(**full), actor=source)
+        if not full.get("name") and isinstance(full.get("id"), str):  # a model may propose a node without a name
+            full["name"] = full["id"].partition(":")[2] or full["id"]
+        return self.upsert_node(Node(**full), actor=source)
 
     def upsert_edge(self, edge: Edge, *, actor: str) -> Edge:
         self._validate_edge(edge)

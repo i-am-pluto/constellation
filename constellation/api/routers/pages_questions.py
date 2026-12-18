@@ -9,8 +9,8 @@ from urllib.parse import parse_qs, quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from constellation.api.routers.onboarding import get_broker, get_event_log, get_session_jobs
-from constellation.api.routers.questions import get_graph_service, get_question_service
+from constellation.api.routers.onboarding import get_event_log, get_session_jobs
+from constellation.api.routers.questions import get_question_service
 from constellation.api.routers.sessions import AnswerBody, answer_session
 from constellation.graph.service import GraphService
 from constellation.questions.models import Answer, Question, QuestionStatus
@@ -196,9 +196,7 @@ def _parse_edit(mode: str | None, form: dict[str, str]) -> dict[str, Any]:
 
 @router.post("/questions/answer", response_class=HTMLResponse)
 async def questions_answer(request: Request, svc: QuestionService = Depends(get_question_service),
-                           jobs=Depends(get_session_jobs), events=Depends(get_event_log),
-                           broker=Depends(get_broker),
-                           graph: GraphService = Depends(get_graph_service)) -> HTMLResponse:
+                           jobs=Depends(get_session_jobs), events=Depends(get_event_log)) -> HTMLResponse:
     form = {k: v[0] for k, v in parse_qs((await request.body()).decode(), keep_blank_values=True).items()}
     qid, group, action = form.get("id", ""), form.get("group", ""), form.get("action", "")
     if not qid or action not in ("accept", "reject", "edit"):
@@ -214,8 +212,7 @@ async def questions_answer(request: Request, svc: QuestionService = Depends(get_
             elif action == "edit":
                 value = _parse_edit(None, form)
             body = AnswerBody(question_id=qid, action=action, value=value, answered_by="local")
-            answer_session(_session_job(q), body, jobs=jobs, events=events, broker=broker, graph=graph,
-                           questions=svc)
+            answer_session(_session_job(q), body, jobs=jobs, events=events, questions=svc)
         else:
             svc.answer(Answer(question_id=qid, action=action, answered_by="local",
                               value=_parse_edit(form.get("mode"), form) if action == "edit" else None))

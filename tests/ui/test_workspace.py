@@ -65,7 +65,7 @@ def test_script_contract():
     js = (UI / "static/workspace/workspace.js").read_text()
     assert len(js.splitlines()) < 300
     for needle in ("EventSource", "/api/sessions/", "/answer", "GraphPane.mount", "pane.focus", "pane.refresh",
-                   "500", "Reconnecting", "Waiting for your answer", "path_outside_repos", "encodeURIComponent"):
+                   "500", "Reconnecting", "path_outside_repos", "encodeURIComponent"):
         assert needle in js or needle in (UI / "templates/workspace/onboard.html").read_text(), needle
     assert "innerHTML" not in js  # all event text goes through textContent
 

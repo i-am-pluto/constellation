@@ -110,3 +110,14 @@ def test_no_application_means_all_ready_vendors(graph, clean_vendors):
     store.add(vendor("jira", status="disabled"))
     assembly = asyncio.run(run_assembly(graph, store, RunContext(run_id="r", chat_id="c")))
     assert set(assembly.mcp_servers) == {"notion"}
+
+
+def test_private_vendor_needs_grant(graph, clean_vendors):
+    seed(graph, "slack")
+    store = VendorStore(clean_vendors)
+    store.add(vendor("slack").model_copy(update={"categories": ["comms"]}))
+    ctx = RunContext(run_id="r", chat_id="c", application_id=APP)
+    denied = asyncio.run(run_assembly(graph, store, ctx))
+    assert denied.mcp_servers == {} and denied.needs_grant == ["slack"] and "grant:slack" in denied.prompt_skill_index
+    allowed = asyncio.run(run_assembly(graph, store, ctx, granted=lambda v: v == "slack"))
+    assert set(allowed.mcp_servers) == {"slack"} and allowed.needs_grant == []

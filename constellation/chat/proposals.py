@@ -1,8 +1,8 @@
 """Proposals: what the agent suggests changing, stored until a person accepts or rejects it.
 
-The agent never writes the graph or a vendor from a chat. It creates a proposal and its turn ends; the person
-decides on the card in the chat, and the decision is applied by the server (see `decide`, added with the chat
-runner). Creating a proposal never blocks the agent.
+The agent never writes the graph or a vendor from a chat. It creates a proposal and carries on; the person
+decides on the card in the chat, and the server applies the decision (chat/decisions.py). A proposal is decided
+once: `decide` moves it out of `pending` with a compare-and-set, so a second click or a race gets ProposalClosed.
 """
 
 from __future__ import annotations
@@ -37,6 +37,18 @@ class ProposalNotFound(LookupError):
     pass
 
 
+class ProposalClosed(RuntimeError):
+    """The proposal was already decided."""
+
+    def __init__(self, proposal: Proposal) -> None:
+        super().__init__(f"{proposal.id} is already {proposal.status}")
+        self.proposal = proposal
+
+
+# where an edit's value goes in each kind's payload
+EDITED_FIELD = {"graph_change": "spec", "answer": "value", "vendor_write": "args"}
+
+
 class ProposalService:
     def __init__(self, database_url: str) -> None:
         self.database_url = database_url
@@ -65,3 +77,28 @@ class ProposalService:
             args.append(status)
         with self._connect() as conn:
             return [Proposal(**r) for r in conn.execute(sql + " ORDER BY created_at, id", args).fetchall()]
+
+    def decide(self, proposal_id: str, action: Literal["accept", "reject", "edit"], value: Any, by: str) -> Proposal:
+        """pending -> accepted (accept, or edit with `value` replacing the proposed spec, answer or args) or
+        rejected. Raises ProposalClosed when it is no longer pending."""
+        current = self.get(proposal_id)
+        payload = current.payload
+        if action == "edit":
+            payload = {**payload, EDITED_FIELD[current.kind]: value}
+            if current.kind == "answer":
+                payload["action"] = "edit"
+        status = "rejected" if action == "reject" else "accepted"
+        with self._connect() as conn:
+            row = conn.execute(
+                "UPDATE proposals SET status = %s, payload = %s, decided_at = now(), decided_by = %s"
+                " WHERE id = %s AND status = 'pending' RETURNING *",
+                (status, Jsonb(payload), by, proposal_id)).fetchone()
+        if row is None:
+            raise ProposalClosed(self.get(proposal_id))
+        return Proposal(**row)
+
+    def finish(self, proposal_id: str, status: Literal["applied", "failed"], outcome: dict[str, Any]) -> Proposal:
+        with self._connect() as conn:
+            row = conn.execute("UPDATE proposals SET status = %s, outcome = %s WHERE id = %s AND status = 'accepted'"
+                               " RETURNING *", (status, Jsonb(outcome), proposal_id)).fetchone()
+        return Proposal(**row) if row else self.get(proposal_id)

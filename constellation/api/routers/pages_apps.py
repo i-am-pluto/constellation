@@ -11,7 +11,7 @@ from constellation.api.routers.graph import LOW_CONFIDENCE, get_graph_service
 from constellation.config import get_settings
 from constellation.graph.models import Edge, EdgeType, Node, NodeType
 from constellation.graph.service import GraphService
-from constellation.harness.onboarding.jobs import JobStore
+from constellation.onboarding.jobs import JobStore
 
 router = APIRouter()
 

@@ -7,7 +7,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import graph as graph_router
+from tests.e2e.conftest import onboarding_script
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "fixtures" / "sample-app"
@@ -24,7 +24,8 @@ def wait_terminal(client, job_id, timeout=60):
     raise AssertionError(f"job {job_id} did not finish: {job['status']}")
 
 
-def onboard(client, name="sample-app"):
+def onboard(client, name="sample-app", *, ask=False):
+    client.app.state.test_runtime.scripts.append(onboarding_script(ask=ask))
     r = client.post("/api/onboard", json={"name": name, "path": str(FIXTURE)})
     assert r.status_code == 202, r.text
     return r.json(), wait_terminal(client, r.json()["job_id"])
@@ -50,17 +51,19 @@ def test_default_wiring_is_shared_and_lazy(empty_db, monkeypatch):
     from starlette.requests import Request
 
     from constellation.api import app as appmod
-    from constellation.api.routers import agents, onboarding, questions
+    from constellation.api.routers import agents, graph, onboarding, questions
 
     monkeypatch.setenv("DATABASE_URL", empty_db)
-    app = create_app()
-    ov = app.dependency_overrides
-    assert ov[onboarding.get_graph_service] is graph_router.get_graph_service
-    assert ov[questions.get_graph_service] is graph_router.get_graph_service
+    monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "http://constellation.test")
+    app = appmod.create_app()
+    assert app.dependency_overrides[questions.get_graph_service] is graph.get_graph_service
     req = Request({"type": "http", "app": app, "headers": []})
-    rt = ov[agents.get_harness_runtime](req)  # builds lazily, needs no model key
-    assert isinstance(rt, appmod.LazyRuntime) and rt._rt is None
-    assert ov[onboarding.get_privacy_gate](req) is ov[onboarding.get_privacy_gate](req) is app.state.privacy_gate
+    assert onboarding.get_event_log(req) is app.state.event_log
+    assert onboarding.get_session_jobs(req, events=app.state.event_log) is app.state.jobs
+    assert onboarding.get_tool_services(req, graph=app.state.graph_service) is app.state.tool_services
+    assert onboarding.get_run_tokens(req) is app.state.run_tokens
+    assert onboarding.get_question_service(req, graph=app.state.graph_service) is app.state.questions
+    assert agents.get_harness_runtime(req) is app.state.harness_runtime
     assert app.state.graph_service.store.database_url == empty_db
 
 
@@ -151,14 +154,14 @@ def test_board_task_gets_concerns_edges(client, app):
 
 
 # ------------------------------------------------------------------ hygiene
-CORE = ["constellation/graph", "constellation/harness", "constellation/api/app.py",
+CORE = ["constellation/graph", "constellation/harness", "constellation/onboarding", "constellation/api/app.py",
         "constellation/scanners/base.py", "constellation/scanners/registry.py", "constellation/scanners/importer.py",
         "constellation/vendors/models.py", "constellation/vendors/service.py", "constellation/vendors/bundle.py",
         "constellation/vendors/inspect.py", "constellation/tools"]
 CORE_ROUTERS = ["graph.py", "tasks.py", "questions.py", "onboarding.py", "agents.py", "backstage.py"]
 VENDORS = re.compile(r"\b(jira|gitlab|slack|opensearch|kubectl|datadog|github|pagerduty|confluence)\b", re.I)
-ALLOWED_VENDOR_FILES = {"constellation/harness/privacy.py", "constellation/harness/onboarding/orchestrator.py",
-                        "constellation/harness/onboarding/SKILL.md"}
+ALLOWED_VENDOR_FILES = {"constellation/harness/privacy.py", "constellation/onboarding/orchestrator.py",
+                        "constellation/onboarding/SKILL.md"}
 
 
 def _py_files(rel):

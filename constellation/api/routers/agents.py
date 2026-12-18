@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from constellation.agents.builtin import ensure_builtins
@@ -12,7 +12,7 @@ from constellation.agents.models import AgentDef
 from constellation.agents.runner import AgentDisabled, AgentNotFound, run_agent
 from constellation.agents.store import AgentRun, AgentStore, agent_key
 from constellation.config import get_settings
-from constellation.harness.base import ToolRegistryRuntime, RunTask
+from constellation.harness.base import HarnessRuntime, RunRequest
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -33,12 +33,17 @@ def get_agent_store() -> AgentStore:
     return _default_store
 
 
-def get_harness_runtime() -> ToolRegistryRuntime:
-    raise HTTPException(503, "no harness runtime configured")
+def get_harness_runtime(request: Request) -> HarnessRuntime:
+    """The runtime the app was built with (`CONSTELLATION_HARNESS`), or 503 when no app supplied one."""
+    runtime = getattr(request.app.state, "harness_runtime", None)
+    if runtime is None:
+        raise HTTPException(503, "no harness runtime configured")
+    return runtime
 
 
-class RunRequest(BaseModel):
-    instruction: str
+class RunRequestBody(BaseModel):
+    instruction: str | None = None
+    prompt: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
     task_id: str | None = None
 
@@ -67,19 +72,18 @@ def get_run(run_id: str, store: AgentStore = Depends(get_agent_store)) -> AgentR
 @router.post("/{key}/run")
 async def run(
     key: str,
-    body: RunRequest,
+    body: RunRequestBody,
     store: AgentStore = Depends(get_agent_store),
-    runtime: ToolRegistryRuntime = Depends(get_harness_runtime),
+    runtime: HarnessRuntime = Depends(get_harness_runtime),
 ) -> AgentRun:
+    prompt = (body.prompt if body.prompt is not None else body.instruction or "").strip()
+    if not prompt:
+        raise HTTPException(422, "prompt or instruction is required")
     try:
-        return await run_agent(
-            store,
-            runtime,
-            key,
-            RunTask(instruction=body.instruction, context=body.context, task_id=body.task_id),
-            trigger="api",
-        )
+        run_record, _result = await run_agent(
+            store, runtime, key, RunRequest(system_prompt="", prompt=prompt), trigger="api")
     except AgentNotFound:
         raise HTTPException(404, "agent not found")
     except AgentDisabled:
         raise HTTPException(409, "agent is disabled")
+    return run_record

@@ -1,5 +1,5 @@
-"""T119: the browserless client dev/cs.py against the real app (uvicorn thread on an ephemeral port), with the scripted
-layer-2 runtime from tests/e2e/test_session_flow.py. The gap flow mirrors docs/human-timing.md: find a gap, fix it,
+"""The browserless client dev/cs.py against the real app (uvicorn thread on an ephemeral port), with the scripted
+layer-2 runtime from tests/e2e/conftest.py. The gap flow mirrors docs/human-timing.md: find a gap, fix it,
 see the gap count drop. No model is called."""
 import importlib.util
 import json
@@ -12,8 +12,8 @@ import psycopg
 import pytest
 import uvicorn
 
-from tests.e2e.conftest import APP_ID, DB_URL, FIXTURE
-from tests.e2e.test_session_flow import CONN, AskingStub, NoAskStub, fresh_app, wait_for
+from tests.e2e.conftest import APP_ID, CONN, DB_URL, FIXTURE, fresh_app, onboarding_script
+from tests.e2e.test_session_flow import wait_for
 
 CS_PATH = Path(__file__).resolve().parents[2] / "dev" / "cs.py"
 _spec = importlib.util.spec_from_file_location("cs", CS_PATH)
@@ -24,8 +24,8 @@ EDGE_ID = f"logs_in:{APP_ID}>{CONN}"
 
 @pytest.fixture
 def server(monkeypatch, request):
-    """Fresh DB, real app served over HTTP; param = runtime class (default asking)."""
-    runtime = getattr(request, "param", AskingStub)
+    """Fresh DB, real app served over HTTP; param = whether layer 2 asks a question (default yes)."""
+    ask = getattr(request, "param", True)
     try:
         with psycopg.connect(DB_URL, autocommit=True) as c:
             c.execute("DROP SCHEMA public CASCADE")
@@ -34,7 +34,7 @@ def server(monkeypatch, request):
         pytest.fail(f"test Postgres not reachable: {e}")  # skips count as failures
     from constellation.api.routers import agents
     agents._default_store = None
-    app = fresh_app(monkeypatch, DB_URL, runtime)
+    app = fresh_app(monkeypatch, DB_URL, scripts=[onboarding_script(ask=ask) for _ in range(2)])
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     srv = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
@@ -84,7 +84,7 @@ def test_health_and_start_errors(server, capsys):
     assert code == 1 and "session_not_found" in err
 
 
-@pytest.mark.parametrize("server", [AskingStub], indirect=True)
+@pytest.mark.parametrize("server", [True], indirect=True)
 def test_start_watch_until_wait_answer_resume_exit_codes(server, capsys):
     app, _ = server
     job = start(capsys)
@@ -92,7 +92,7 @@ def test_start_watch_until_wait_answer_resume_exit_codes(server, capsys):
     assert code == 3
     assert f"ask:{job}:1" in out and "question" in out and "Does sample-app log to OpenSearch?" in out
     code, out, _ = run(capsys, "status", job)
-    assert code == 3 and "waiting_for_user" in out and "layer layer1_scan" in out and f"ask:{job}:1" in out
+    assert code == 3 and f"ask:{job}:1" in out  # an open question means "waiting", whether or not the run ended
     code, out, _ = run(capsys, "questions", "--job", job)
     assert code == 0 and f"ask:{job}:1" in out
     code, d, _ = jrun(capsys, "answer", f"ask:{job}:1", "accept")
@@ -100,7 +100,7 @@ def test_start_watch_until_wait_answer_resume_exit_codes(server, capsys):
     code, out, _ = run(capsys, "answer", f"ask:{job}:1", "accept")
     assert code == 1 and out == ""  # closed: error on stderr
     code, out, _ = run(capsys, "watch", job, "--timeout", "60")
-    assert code == 0 and "completed" in out and out.splitlines()[-1].startswith("result: end")
+    assert code == 0 and out.splitlines()[-1].startswith("result: end")
     edge = app.state.graph_service.get_edge(EDGE_ID)
     assert edge.locked and edge.confidence == 1.0 and edge.source == "user:local"
     code, _, err = run(capsys, "resume", job)
@@ -109,7 +109,7 @@ def test_start_watch_until_wait_answer_resume_exit_codes(server, capsys):
     assert code == 0 and "   1 " not in out  # replay honoured --after
 
 
-@pytest.mark.parametrize("server", [NoAskStub], indirect=True)
+@pytest.mark.parametrize("server", [False], indirect=True)
 def test_gap_flow_mirrors_human_timing(server, capsys):
     """docs/human-timing.md steps: find an amber (gap) node, answer its question, see the gap count drop."""
     app, _ = server
@@ -154,7 +154,7 @@ def test_gap_flow_mirrors_human_timing(server, capsys):
     assert code == 2
 
 
-@pytest.mark.parametrize("server", [NoAskStub], indirect=True)
+@pytest.mark.parametrize("server", [False], indirect=True)
 def test_graph_outline_and_transcript(server, capsys):
     job = start(capsys)
     run(capsys, "watch", job, "--timeout", "60")
@@ -166,7 +166,7 @@ def test_graph_outline_and_transcript(server, capsys):
     assert code == 1 and "404" in err
 
 
-@pytest.mark.parametrize("server", [AskingStub], indirect=True)
+@pytest.mark.parametrize("server", [True], indirect=True)
 def test_verify_exit_3_then_auto_accept(server, capsys):
     code, out, _ = run(capsys, "verify", "sample-app", str(FIXTURE), "--timeout", "60")
     assert code == 3 and "WAITING FOR USER" in out and "cs.py answer ask:" in out and "Gaps (" in out

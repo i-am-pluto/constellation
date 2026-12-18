@@ -1,5 +1,9 @@
-"""POST /api/onboard, GET /api/jobs/{id}: aliases of the sessions routes (same code path, see sessions.py).
-Also holds the dependencies shared with sessions.py. All are overridable via app.dependency_overrides."""
+"""Onboarding routes and the shared dependencies of the HTTP API.
+
+`POST /api/onboard` and `GET /api/jobs/{id}` are aliases of the sessions routes. The dependency functions
+here resolve to one shared object per app (graph, event log, jobs, questions, tool services, run tokens),
+so the chat, onboarding and sessions routes always work with the same state.
+"""
 
 from __future__ import annotations
 
@@ -11,66 +15,85 @@ from pydantic import BaseModel, Field, model_validator
 
 from constellation.agents.store import AgentStore
 from constellation.api.routers.agents import get_agent_store, get_harness_runtime
+from constellation.api.routers.graph import get_graph_service
 from constellation.config import get_settings
 from constellation.graph.service import GraphService
-from constellation.graph.store import PostgresGraphStore
-from constellation.harness.base import ToolRegistryRuntime
-from constellation.harness.onboarding.jobs import JobStore
-from constellation.harness.privacy import PrivacyGate
+from constellation.onboarding.jobs import JobStore
 from constellation.questions.service import QuestionService
 from constellation.scanners.registry import ScannerRegistry
-from constellation.sessions.broker import SessionBroker
-from constellation.sessions.store import PostgresEventLog
+from constellation.tools.run_tokens import RunTokens
+from constellation.tools.server import ToolServices
 
 router = APIRouter(tags=["onboarding"])
 
 
-def get_graph_service() -> GraphService:
+def _require_database_url() -> str:
     url = get_settings().database_url
     if not url:
         raise HTTPException(503, "DATABASE_URL is not configured")
-    return GraphService(PostgresGraphStore(url))
+    return url
 
 
-def get_job_store(graph: GraphService = Depends(get_graph_service)) -> JobStore:
-    return JobStore(graph.store.database_url)
+def get_event_log(request: Request) -> Any:
+    """The app's event log; built from DATABASE_URL when the app was created without a database."""
+    log = getattr(request.app.state, "event_log", None)
+    if log is not None:
+        return log
+    from constellation.sessions.store import PostgresEventLog
+
+    log = PostgresEventLog(_require_database_url())
+    request.app.state.event_log = log
+    return log
+
+
+def get_session_jobs(request: Request, events: Any = Depends(get_event_log)) -> JobStore:
+    """The app's job store, with the shared event log attached."""
+    jobs = getattr(request.app.state, "jobs", None)
+    if jobs is not None:
+        return jobs
+    jobs = JobStore(_require_database_url(), events=events)
+    request.app.state.jobs = jobs
+    return jobs
 
 
 def get_scanner_registry() -> ScannerRegistry | None:
     return None  # None = discover()
 
 
-def get_privacy_gate() -> PrivacyGate | None:
-    """Override with the gate shared with the harness tool registry so pending opt-ins surface as questions."""
-    return None
-
-
-def get_session_jobs(jobs: JobStore = Depends(get_job_store)) -> JobStore:
-    """The job store with an event log attached, so every status change writes a `state` event."""
-    if jobs.events is not None:
-        return jobs
-    return JobStore(jobs.database_url, events=PostgresEventLog(jobs.database_url))
-
-
-def get_event_log(jobs: JobStore = Depends(get_session_jobs)) -> Any:
-    return jobs.events
-
-
-def get_broker(request: Request) -> SessionBroker:
-    """One in-process broker per app; ask_user awaits its futures, the answer route resolves them."""
-    broker = getattr(request.app.state, "session_broker", None)
-    if broker is None:
-        broker = request.app.state.session_broker = SessionBroker()
-    return broker
-
-
-def get_runtime_factory() -> Any:
-    """Overridden by the app (`api.app.get_runtime_factory`); None keeps the shared runtime (no ask_user)."""
-    return None
-
-
-def get_question_service(graph: GraphService = Depends(get_graph_service)) -> QuestionService:
+def get_question_service(request: Request, graph: GraphService = Depends(get_graph_service)) -> QuestionService:
+    shared = getattr(request.app.state, "questions", None)
+    if shared is not None and shared.graph is graph:
+        return shared
     return QuestionService(graph)
+
+
+def get_tool_services(request: Request, graph: GraphService = Depends(get_graph_service)) -> ToolServices:
+    """The services the MCP tools use; shared with the `/mcp` server mounted by the app."""
+    shared = getattr(request.app.state, "tool_services", None)
+    if shared is not None:
+        return shared
+    from constellation.chat.proposals import ProposalService
+    from constellation.vendors.store import VendorStore
+
+    url = graph.store.database_url
+    shared = ToolServices(graph=graph, questions=QuestionService(graph), proposals=ProposalService(url),
+                          vendors=VendorStore(url))
+    request.app.state.tool_services = shared
+    return shared
+
+
+def get_run_tokens(request: Request) -> RunTokens:
+    tokens = getattr(request.app.state, "run_tokens", None)
+    if tokens is None:
+        tokens = request.app.state.run_tokens = RunTokens()
+    return tokens
+
+
+def get_base_url() -> str:
+    """Where the harness reaches `/mcp`: the public URL of this app."""
+    from constellation.vendors.oauth import public_url
+
+    return public_url()
 
 
 class SessionRunner(Protocol):
@@ -80,10 +103,10 @@ class SessionRunner(Protocol):
 
 
 class OnboardingRunner:
-    """Default runner: builds the orchestrator, passing the session collaborators it accepts."""
+    """Runs onboarding jobs through a fresh `Onboarding` object built from the shared dependencies."""
 
     def __init__(self, **deps: Any) -> None:
-        from constellation.harness.onboarding.orchestrator import Onboarding
+        from constellation.onboarding.orchestrator import Onboarding
 
         accepted = inspect.signature(Onboarding.__init__).parameters
         self.onboarding = Onboarding(**{k: v for k, v in deps.items() if k in accepted})
@@ -95,16 +118,16 @@ class OnboardingRunner:
         await self.onboarding.resume(job_id)
 
 
-def get_session_runner(graph: GraphService = Depends(get_graph_service), jobs: JobStore = Depends(get_session_jobs),
+def get_session_runner(request: Request, graph: GraphService = Depends(get_graph_service),
+                       jobs: JobStore = Depends(get_session_jobs),
                        agents: AgentStore = Depends(get_agent_store),
-                       runtime: ToolRegistryRuntime = Depends(get_harness_runtime),
+                       runtime: Any = Depends(get_harness_runtime),
+                       services: ToolServices = Depends(get_tool_services),
+                       tokens: RunTokens = Depends(get_run_tokens),
                        scanners: ScannerRegistry | None = Depends(get_scanner_registry),
-                       gate: PrivacyGate | None = Depends(get_privacy_gate),
-                       events: Any = Depends(get_event_log), broker: SessionBroker = Depends(get_broker),
-                       questions: QuestionService = Depends(get_question_service),
-                       runtime_factory: Any = Depends(get_runtime_factory)) -> SessionRunner:
-    return OnboardingRunner(graph=graph, agents=agents, runtime=runtime, jobs=jobs, scanners=scanners, gate=gate,
-                            events=events, broker=broker, questions=questions, runtime_factory=runtime_factory)
+                       events: Any = Depends(get_event_log)) -> SessionRunner:
+    return OnboardingRunner(graph=graph, agents=agents, runtime=runtime, jobs=jobs, services=services,
+                            tokens=tokens, base_url=get_base_url(), scanners=scanners, events=events)
 
 
 class OnboardRequest(BaseModel):

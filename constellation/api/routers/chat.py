@@ -1,8 +1,8 @@
-"""Chat API (tasks/CHAT.md): a chat is a job with kind="chat"; events, SSE and answers are the sessions routes."""
+"""Chat API: a chat is a job with kind "chat"; a turn streams, and proposals wait for a person's decision."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -11,15 +11,17 @@ from pydantic import BaseModel, Field
 from constellation.agents.store import AgentStore
 from constellation.api.routers import sessions
 from constellation.api.routers.agents import get_agent_store, get_harness_runtime
-from constellation.api.routers.onboarding import (get_broker, get_event_log, get_graph_service, get_question_service,
-                                                  get_session_jobs)
-from constellation.redaction import scrub
+from constellation.api.routers.onboarding import (get_base_url, get_event_log, get_graph_service,
+                                                    get_question_service, get_run_tokens, get_session_jobs,
+                                                    get_tool_services)
+from constellation.chat.proposals import ProposalClosed, ProposalNotFound
+from constellation.chat.runner import ChatRunner, TurnInProgress
 from constellation.graph.service import GraphService
-from constellation.harness.base import ToolRegistryRuntime
-from constellation.harness.chat.runner import ChatRunner, TurnInProgress
-from constellation.harness.onboarding.jobs import JobStore
+from constellation.onboarding.jobs import JobStore
 from constellation.questions.service import QuestionService
-from constellation.sessions.broker import SessionBroker
+from constellation.redaction import scrub
+from constellation.tools.run_tokens import RunTokens
+from constellation.tools.server import ToolServices
 
 router = APIRouter(tags=["chat"])
 MAX_TEXT = 8000
@@ -31,19 +33,13 @@ def _fail(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": body, "detail": body}, status_code=status)
 
 
-def get_chat_runtime_factory() -> Any:
-    """Overridden by the app (`api.app.get_chat_runtime_factory`); None keeps the shared runtime (no ask_user)."""
-    return None
-
-
 def get_chat_runner(graph: GraphService = Depends(get_graph_service), jobs: JobStore = Depends(get_session_jobs),
                     agents: AgentStore = Depends(get_agent_store),
-                    runtime: ToolRegistryRuntime = Depends(get_harness_runtime), events: Any = Depends(get_event_log),
-                    broker: SessionBroker = Depends(get_broker),
-                    questions: QuestionService = Depends(get_question_service),
-                    runtime_factory: Any = Depends(get_chat_runtime_factory)) -> ChatRunner:
-    return ChatRunner(graph=graph, agents=agents, jobs=jobs, runtime=runtime, events=events, broker=broker,
-                      questions=questions, runtime_factory=runtime_factory)
+                    runtime: Any = Depends(get_harness_runtime), events: Any = Depends(get_event_log),
+                    services: ToolServices = Depends(get_tool_services),
+                    tokens: RunTokens = Depends(get_run_tokens)) -> ChatRunner:
+    return ChatRunner(graph=graph, jobs=jobs, events=events, runtime=runtime, services=services, tokens=tokens,
+                      base_url=get_base_url(), agents=agents)
 
 
 def _chat(jobs: JobStore, chat_id: str):
@@ -66,6 +62,12 @@ class ChatCreate(BaseModel):
 
 class MessageBody(BaseModel):
     text: str = Field(max_length=MAX_TEXT)
+
+
+class ProposalDecision(BaseModel):
+    action: Literal["accept", "reject", "edit"]
+    value: Any = None
+    by: str = Field(default="local", pattern=r"^[A-Za-z0-9_.@-]+$")
 
 
 @router.post("/api/chat", status_code=201)
@@ -118,6 +120,28 @@ async def send_message(chat_id: str, body: MessageBody, request: Request,
         return _fail(409, "turn_in_progress", "the agent is still working on the previous message")
     sessions._spawn(request.app, chat_id, jobs, lambda jid: runner.run_turn(jid, turn))
     return {"turn": turn.n}
+
+
+@router.post("/api/chat/{chat_id}/proposals/{proposal_id}")
+async def decide_proposal(chat_id: str, proposal_id: str, body: ProposalDecision,
+                          jobs: JobStore = Depends(get_session_jobs), runner: ChatRunner = Depends(get_chat_runner),
+                          services: ToolServices = Depends(get_tool_services)):
+    """Accept, reject or edit a proposal card. Applying happens once; a second decision gets 409."""
+    if _chat(jobs, chat_id) is None:
+        return _fail(404, "chat_not_found", "chat not found")
+    try:
+        proposal = services.proposals.get(proposal_id)
+    except ProposalNotFound:
+        return _fail(404, "proposal_not_found", "proposal not found")
+    if proposal.chat_id != chat_id:
+        return _fail(404, "proposal_not_found", "proposal not found")
+    try:
+        decided = await runner.decide(chat_id, proposal_id, body.action, body.value, by=body.by)
+    except ProposalClosed:
+        return _fail(409, "proposal_closed", "this proposal was already decided")
+    except ProposalNotFound:
+        return _fail(404, "proposal_not_found", "proposal not found")
+    return decided.model_dump(mode="json")
 
 
 # events (SSE, never ends for a chat) and answers are the sessions handlers

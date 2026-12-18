@@ -1,10 +1,12 @@
-"""Onboarding orchestration. The order of the layers is fixed code; what the agent does inside layer 2
-is guided by SKILL.md and not restricted.
+"""Onboarding a repository, in three layers run in a fixed order.
 
 Layer 1  deterministic scanners (every scanner that `supports()` the repo, except code-graph adapters),
          incremental, imported through the importer. The scan cache is committed only when all succeed.
-Layer 2  the onboarding agent through the agent manager (fuzzy facts only, source `model:<id>:<path>`).
-Layer 3  question generation, plus opt-in questions for private sources the agent was denied.
+Layer 2  one harness run with the onboarding skill (SKILL.md): it reads the checkout and the graph and records
+         what the scanners could not tell as model facts (source `model:<id>:<how>`). Questions it creates do
+         not pause it.
+Layer 3  question generation for gaps, plus a permission question for each private vendor (chat) the run
+         had to leave out.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Callable
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -27,12 +29,10 @@ from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
 from constellation.graph.models import Edge, EdgeType, Node, NodeType, user_source
 from constellation.graph.service import GraphService
-from constellation.harness.base import ToolRegistryRuntime, RunTask, SkillRef
-from constellation.redaction import scrub, scrub_obj
-from constellation.harness.model_access import ModelAccess, model_access
-from constellation.harness.onboarding.ask import SessionContext
-from constellation.harness.onboarding.jobs import Job, JobStore, Step
-from constellation.harness.privacy import PrivacyGate
+from constellation.harness.base import HarnessRuntime, RunRequest
+from constellation.harness.privacy import GraphGrantStore
+from constellation.redaction import scrub
+from constellation.onboarding.jobs import Job, JobStore, Step
 from constellation.questions.models import Question
 from constellation.questions.service import QuestionService
 from constellation.scanners.base import RepoContext
@@ -41,26 +41,26 @@ from constellation.scanners.incremental import IncrementalCache, PostgresScanSta
 from constellation.scanners.registry import ScannerRegistry, discover
 from constellation.sessions.models import EventType
 from constellation.sessions.recorder import GraphRecorder
+from constellation.tools.run_tokens import RunContext, RunTokens
+from constellation.tools.server import ToolServices, run_access
+from constellation.vendors.skill_stack import run_assembly
 
 SKILL_PATH = Path(__file__).parent / "SKILL.md"
 AGENT_KEY = "onboarding-flow"
 ADAPTER_PACKAGE = "constellation.scanners.adapters"
-NO_CREDS_HINT = "ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL with ANTHROPIC_AUTH_TOKEN, or Bedrock/Vertex variables"
+MODEL_ID = "claude"  # in the source of facts the agent records: model:claude:<how>
 _URL_RE = re.compile(r"^(https://|ssh://|git@)[A-Za-z0-9_.@:/~+-]+$")
 
 ONBOARDING_FLOW = AgentDef(
     id=f"agent:{AGENT_KEY}",
     name="Onboarding (layer 2)",
-    description="Infers fuzzy facts for a freshly scanned application: purpose, probable owners, connected sources.",
+    description="Finds what the scanners could not: purpose, probable owners, connected tools and where the "
+                "application lives in each.",
     system_prompt=(
-        "You are the layer-2 onboarding agent of Constellation. Deterministic scanner facts are already in the "
-        "graph and are authoritative. Add only fuzzy facts (service purpose, probable owners, connected sources "
-        "and connectors) at lower confidence, never invent, and record in the `path` argument of every graph "
-        "write how you got the fact. Never read a private source (Slack, chat, session history) without a grant. "
-        "Follow the onboarding skill text."
-    ),
-    skills=[str(SKILL_PATH)],
-    max_turns=30,
+        "You are the onboarding agent of Constellation, a graph of an organisation's applications and the tools "
+        "they connect to. Deterministic scanner facts are already in the graph and are authoritative. Follow the "
+        "onboarding skill below.\n\n" + SKILL_PATH.read_text()),
+    max_turns=40,
     max_budget_usd=3.0,
 )
 
@@ -132,23 +132,17 @@ def _line(text: str) -> str:
 
 
 class Onboarding:
-    """`runtime_factory(session) -> ToolRegistryRuntime`, when given, builds the layer-2 runtime per job so its tool
-    registry can include `ask_user`; otherwise `runtime` is used as is and the agent cannot ask."""
-
-    def __init__(self, *, graph: GraphService, agents: AgentStore, runtime: ToolRegistryRuntime, jobs: JobStore,
-                 scanners: ScannerRegistry | None = None, gate: PrivacyGate | None = None,
-                 events: Any = None, broker: Any = None, recorder: Any = None, questions: Any = None,
-                 runtime_factory: Callable[[SessionContext], ToolRegistryRuntime] | None = None,
-                 access: Callable[[], ModelAccess] = model_access, poll_interval: float = 2.0) -> None:
+    def __init__(self, *, graph: GraphService, agents: AgentStore, runtime: HarnessRuntime, jobs: JobStore,
+                 services: ToolServices, tokens: RunTokens, base_url: str, scanners: ScannerRegistry | None = None,
+                 events: Any = None, recorder: Any = None, poll_interval: float = 2.0) -> None:
         self.graph, self.agents, self.runtime, self.jobs = graph, agents, runtime, jobs
+        self.services, self.tokens, self.base_url = services, tokens, base_url
         self.scanners = scanners or discover()
-        self.gate = gate
         self.db_url = graph.store.database_url
         self.events = events if events is not None else getattr(jobs, "events", None)
-        self.broker, self.questions = broker, questions
         self.recorder = recorder if recorder is not None else (
             GraphRecorder(self.db_url, self.events) if self.events is not None else None)
-        self.runtime_factory, self.access, self.poll_interval = runtime_factory, access, poll_interval
+        self.poll_interval = poll_interval
 
     # ------------------------------------------------------------------ events and job bookkeeping
     def _emit(self, job_id: str, type_: EventType, payload: dict[str, Any]) -> None:
@@ -160,7 +154,7 @@ class Onboarding:
             self.recorder.poll(job_id)
 
     def _persist(self, job: Job) -> None:
-        """Save steps and error only: the status belongs to set_status (ask_user and the sweep also change it)."""
+        """Save steps and error only: the status belongs to set_status (the restart sweep also changes it)."""
         with psycopg.connect(self.db_url, autocommit=True) as c:
             c.execute("UPDATE jobs SET steps=%s, error=%s, updated_at=now() WHERE id=%s",
                       (Jsonb([s.model_dump(mode="json") for s in job.steps]), job.error, job.id))
@@ -195,9 +189,8 @@ class Onboarding:
         if self.recorder is not None and hasattr(self.recorder, "mark"):
             self.recorder.mark(job_id)
         p = job.params
-        if self.gate is not None:  # the user ticked these in the request: opt-in grants by that user
-            for src in p.get("private_sources") or []:
-                self.gate.store.grant(src, by=p.get("user") or "local")
+        for vendor_id in p.get("private_sources") or []:  # ticked in the request: that person's grant
+            GraphGrantStore(self.graph).grant(vendor_id, by=p.get("user") or "local")
         await self._execute(job, resumed=False)
 
     async def resume(self, job_id: str) -> None:
@@ -254,9 +247,7 @@ class Onboarding:
     def _summary(job: Job) -> str | None:
         parts = []
         for s in job.steps:
-            if s.status == "skipped" and s.error_code == "no_model_credentials":
-                parts.append(f"{s.name} skipped: no model credentials (set {NO_CREDS_HINT})")
-            elif s.status in ("failed", "skipped"):
+            if s.status in ("failed", "skipped"):
                 parts.append(f"{s.name} {s.status}: {s.error}" if s.error else f"{s.name} {s.status}")
         return "; ".join(parts) or None
 
@@ -269,12 +260,15 @@ class Onboarding:
             self._end(job, s, "failed", error=f"{type(exc).__name__}: {exc}")
             return False
         await asyncio.to_thread(self._record, job.id)
+        if p.get("checkout"):
+            self.jobs.update_params(job.id, checkout=p["checkout"])
         self._end(job, s, "failed" if errors else "succeeded", counts, "; ".join(errors) or None)
         return not errors
 
     def _scan(self, p: dict[str, Any], job_id: str | None = None) -> tuple[dict[str, Any], list[str]]:
         root = Path(p["path"]) if p.get("path") else fetch_checkout(p["repo_url"], p["name"])
         root = root.resolve()
+        p["checkout"] = str(root)
         ctx = RepoContext(root=root, repo_id=p["repo_id"], name=p["name"], remote_url=p.get("repo_url"))
         app_id = p["app_id"]
         aliases = {a: app_id for a in {root.name, *p.get("aliases", [])}}
@@ -321,38 +315,29 @@ class Onboarding:
     # ------------------------------------------------------------------ layer 2
     async def _layer2(self, job: Job, p: dict[str, Any], *, resumed: bool = False) -> bool:
         s = self._begin(job, "layer2_infer")
-        access = self.access()
-        if not access.ok:
-            msg = scrub(access.message)
-            self._emit(job.id, EventType.ERROR, {"code": "no_model_credentials", "message": msg})
+        readiness = self.runtime.readiness()
+        if not readiness.ok:
+            msg = scrub(readiness.message)
+            self._emit(job.id, EventType.ERROR, {"code": "harness_not_ready", "message": msg})
             self._emit(job.id, EventType.MESSAGE, {"role": "agent", "text": msg})
-            self._end(job, s, "skipped", error=msg, error_code="no_model_credentials")
+            self._end(job, s, "skipped", error=msg, error_code="harness_not_ready")
             return False
         started = now()
         poller = asyncio.create_task(self._poll_loop(job.id)) if self.recorder is not None else None
+        checkout = p.get("checkout") or p.get("path")
+        context = RunContext(run_id=uuid.uuid4().hex, job_id=job.id, application_id=p["app_id"],
+                             repo_root=checkout, may_write_model_facts=True, model_id=MODEL_ID)
         try:
             self.agents.insert_def_if_absent(ONBOARDING_FLOW)
-            adapters = [x.name for x in self.scanners.list() if is_adapter(x)]
-            det = [x.name for x in self.scanners.list() if not is_adapter(x)]
-            context: dict[str, Any] = {
-                "application_id": p["app_id"], "repository_id": p["repo_id"],
-                "checkout": p.get("path") or p.get("repo_url"), "deterministic_scanners": det,
-                "optional_adapters": adapters, "layer1": self._step(job, "layer1_scan").counts}
-            instruction = (
-                f"Onboard application {p['name']!r} (graph id {p['app_id']}, repository {p['repo_id']}). "
-                "Layer 1 deterministic scanning is done. Add only fuzzy facts (purpose, probable owners, "
-                "connected sources/connectors with scope on the edge) following the onboarding skill. "
-                "Write the path you took in `path` on every graph write.")
-            if resumed:
-                context.update(self._prior_dialogue(job.id))
-                instruction += (" This is a resumed session: the questions and answers in `prior_questions` and "
-                                "`prior_answers` were already handled. Do not re-ask them; build on the answers.")
-            runtime = self.runtime
-            if self.runtime_factory is not None:
-                runtime = self.runtime_factory(self._session(job.id))
-            run = await run_agent(self.agents, runtime, AGENT_KEY, RunTask(instruction=instruction, context=context),
-                                  trigger="resume" if resumed else "onboard",
-                                  skills=[SkillRef(name="onboarding", path=str(SKILL_PATH))])
+            with run_access(self.tokens, self.base_url, context) as constellation_server:
+                assembly = await run_assembly(self.graph, self.services.vendors, context, constellation_server,
+                                              granted=GraphGrantStore(self.graph).is_granted)
+                request = RunRequest(system_prompt="", prompt=self._instruction(job, p, resumed, assembly),
+                                     mcp_servers=assembly.mcp_servers, plugin_dirs=assembly.plugin_dirs,
+                                     allowed_tools=assembly.allowed_tools,
+                                     disallowed_tools=assembly.disallowed_tools)
+                run, result = await run_agent(self.agents, self.runtime, AGENT_KEY, request,
+                                              trigger="resume" if resumed else "onboard")
         except Exception as exc:
             self._end(job, s, "failed", error=_line(f"{type(exc).__name__}: {exc}"))
             return False
@@ -361,17 +346,36 @@ class Onboarding:
                 poller.cancel()
                 await asyncio.gather(poller, return_exceptions=True)
         await asyncio.to_thread(self._record, job.id)
-        text = (run.outcome.get("output") or "").strip() if isinstance(run.outcome, dict) else ""
-        if text:
-            self._emit(job.id, EventType.MESSAGE, {"role": "agent", "text": scrub(text)[:4000]})
-        denied = _denied_sources(run.outcome.get("data", {}))
-        job.params["denied_sources"] = sorted(denied | set(self.gate.pending if self.gate else ()))
+        if result.output.strip():
+            self._emit(job.id, EventType.MESSAGE, {"role": "agent", "text": scrub(result.output.strip())[:4000]})
+        job.params["needs_grant"] = assembly.needs_grant
+        self.jobs.update_params(job.id, needs_grant=assembly.needs_grant)
         counts = {"agent_run_id": run.id, "agent_status": run.status, "turns": run.steps,
-                  "cost_usd": run.cost_usd, "denied_sources": job.params["denied_sources"],
+                  "cost_usd": run.cost_usd, "needs_grant": assembly.needs_grant,
                   **await asyncio.to_thread(self._model_writes, started)}
         ok = run.status == "succeeded"
         self._end(job, s, "succeeded" if ok else "failed", counts, None if ok else _line(run.reason or run.status))
         return ok
+
+    def _instruction(self, job: Job, p: dict[str, Any], resumed: bool, assembly: Any) -> str:
+        layer1 = self._step(job, "layer1_scan").counts
+        lines = [f"Onboard application {p['name']!r} (graph id {p['app_id']}, repository {p['repo_id']}).",
+                 f"The scanners imported {layer1.get('nodes', 0)} nodes and {layer1.get('edges', 0)} edges.",
+                 "Read the checkout with list_repo_files and read_repo_file.", "", assembly.prompt_skill_index]
+        if resumed:
+            earlier = self._earlier_questions(job.id)
+            if earlier:
+                lines += ["", "This run resumes an earlier one. Questions already asked (do not ask again; build "
+                          "on the answers):", *earlier]
+        return "\n".join(lines)
+
+    def _earlier_questions(self, job_id: str) -> list[str]:
+        with psycopg.connect(self.db_url) as conn:
+            rows = conn.execute(
+                "SELECT q.text, q.status, a.value FROM questions q LEFT JOIN answers a ON a.question_id = q.id"
+                " WHERE q.id LIKE %s ORDER BY q.created_at", (f"ask:{job_id}:%",)).fetchall()
+        return [f"- {text} ({status}{': ' + scrub(str(value)) if value is not None else ''})"
+                for text, status, value in rows]
 
     async def _poll_loop(self, job_id: str) -> None:
         while True:
@@ -380,18 +384,6 @@ class Onboarding:
                 await asyncio.to_thread(self._record, job_id)
             except Exception:  # recording is best effort; the final poll after the agent reports problems
                 pass
-
-    def _session(self, job_id: str) -> SessionContext:
-        questions = self.questions or QuestionService(self.graph)
-        return SessionContext(broker=self.broker, events=self.events, jobs=self.jobs, questions=questions,
-                              job_id=job_id)
-
-    def _prior_dialogue(self, job_id: str) -> dict[str, Any]:
-        if self.events is None:
-            return {"prior_questions": [], "prior_answers": []}
-        evs = self.events.list_after(job_id, 0)
-        return {"prior_questions": [scrub_obj(e.payload) for e in evs if e.type == EventType.QUESTION],
-                "prior_answers": [scrub_obj(e.payload) for e in evs if e.type == EventType.ANSWER]}
 
     def _model_writes(self, since: datetime) -> dict[str, int]:
         ev = [e for e in self.graph.events(since=since, limit=10000) if e.actor.startswith("model:")]
@@ -402,9 +394,9 @@ class Onboarding:
     # ------------------------------------------------------------------ layer 3
     async def _layer3(self, job: Job) -> bool:
         s = self._begin(job, "layer3_questions")
-        denied = job.params.get("denied_sources", [])
+        needs_grant = job.params.get("needs_grant", [])
         try:
-            counts = await asyncio.to_thread(self._questions, denied, job.params["app_id"])
+            counts = await asyncio.to_thread(self._questions, needs_grant, job.params["app_id"])
         except Exception as exc:
             self._end(job, s, "failed", error=f"{type(exc).__name__}: {exc}")
             return False
@@ -412,18 +404,8 @@ class Onboarding:
         return True
 
     def _questions(self, denied: list[str], app_id: str) -> dict[str, Any]:
-        with psycopg.connect(self.db_url, autocommit=True) as conn:  # regenerate() drops open ask_user questions
-            asked = conn.execute("SELECT id, group_key, subject_id, text, proposed, confidence, created_at FROM questions"
-                                 " WHERE status = 'open' AND id LIKE 'ask:%%'").fetchall()
         open_qs = QuestionService(self.graph).regenerate()
-        with psycopg.connect(self.db_url, autocommit=True) as conn:
-            for row in asked:
-                conn.execute("INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence, created_at)"
-                             " VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
-                             (row[0], row[1], row[2], row[3], Jsonb(row[4]), row[5], row[6]))
-        # regenerate() drops open questions it did not derive itself, so add opt-in questions afterwards
-        grants = [self.gate.pending[src] if self.gate and src in self.gate.pending else _grant_question(src)
-                  for src in denied]
+        grants = [_grant_question(vendor_id, self._vendor_name(vendor_id)) for vendor_id in denied]
         with psycopg.connect(self.db_url, autocommit=True) as conn:
             for q in grants:
                 conn.execute("INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
@@ -434,13 +416,17 @@ class Onboarding:
             groups[q.group] = groups.get(q.group, 0) + 1
         return {"questions": len(open_qs) + len(grants), "privacy_questions": len(grants), "groups": groups}
 
+    def _vendor_name(self, vendor_id: str) -> str:
+        if self.services.vendors is None:
+            return vendor_id
+        try:
+            return self.services.vendors.get(vendor_id).name
+        except Exception:
+            return vendor_id
 
-def _grant_question(source: str) -> Question:
-    return Question(id=f"grant:{source}", group="privacy", subject_id=source,
-                    text=f"May I read {source.replace('_', ' ')} to help with this application?",
-                    proposed={"grant": source}, confidence=0.0)
 
-
-def _denied_sources(data: dict[str, Any]) -> set[str]:
-    """Sources a runtime reported as denied by the privacy gate (stub runtimes list tool calls in data)."""
-    return {c["source"] for c in data.get("calls", []) if isinstance(c, dict) and c.get("denied") and c.get("source")}
+def _grant_question(vendor_id: str, name: str | None = None) -> Question:
+    label = name or vendor_id
+    return Question(id=f"grant:{vendor_id}", group="privacy", subject_id=vendor_id,
+                    text=f"May agents read conversations in {label} to learn about applications?",
+                    proposed={"grant": vendor_id}, confidence=0.0)

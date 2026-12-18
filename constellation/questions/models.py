@@ -29,5 +29,5 @@ class Question(BaseModel):
 class Answer(BaseModel):
     question_id: str
     action: Literal["accept", "reject", "edit"]
-    value: dict[str, Any] | None = None  # required for edit
+    value: dict[str, Any] | str | None = None  # required for edit; text for a free-text question
     answered_by: str  # user id

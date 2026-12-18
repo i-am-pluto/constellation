@@ -7,7 +7,7 @@ from constellation.api.app import create_app
 from constellation.api.routers import graph as graph_router
 from constellation.api.routers import pages_apps
 from constellation.graph.models import Edge, Node
-from constellation.harness.onboarding.jobs import Job
+from constellation.onboarding.jobs import Job
 
 
 class FakeService:
@@ -135,9 +135,9 @@ def _job(status, jid="sess-1"):
 
 
 def test_session_fragment_latest_status_and_link():
-    c = client(*FULL, jobs=FakeJobs([_job("waiting_for_user")]))
+    c = client(*FULL, jobs=FakeJobs([_job("interrupted")]))
     h = c.get("/fragments/apps/session", params={"app_id": "application:pay"}).text
-    assert "waiting_for_user" in h and 'href="/jobs/sess-1"' in h and "badge low" in h
+    assert "interrupted" in h and 'href="/jobs/sess-1"' in h and "badge low" in h
 
 
 def test_session_fragment_empty_and_error():

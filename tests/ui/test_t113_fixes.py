@@ -10,7 +10,7 @@ from constellation.api.app import create_app
 from constellation.api.routers import graph as graph_router
 from constellation.api.routers import pages_apps, pages_jobs, pages_questions as pq
 from constellation.api.routers import questions as qrouter
-from constellation.harness.onboarding.jobs import Job, Step
+from constellation.onboarding.jobs import Job, Step
 from constellation.sessions.models import SessionEvent
 
 from tests.ui.test_apps import FakeService, N as AppN

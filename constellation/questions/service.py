@@ -48,8 +48,8 @@ class QuestionService:
     # ------------------------------------------------------------ generation
 
     def regenerate(self) -> list[Question]:
-        """Recompute questions. Inserts new open ones, drops open ones that no longer apply, and never
-        touches answered/dismissed ones. Returns the open questions."""
+        """Recompute the gap and confirm questions. Inserts new open ones, drops open ones that no longer apply,
+        and never touches answered/dismissed ones or questions it does not derive. Returns the open questions."""
         wanted = {q.id: q for q in self._gap_questions() + self._confirm_questions()}
         with psycopg.connect(self.store.database_url, row_factory=dict_row) as conn:
             for q in wanted.values():
@@ -57,8 +57,9 @@ class QuestionService:
                     "INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
                     " VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
                     (q.id, q.group, q.subject_id, q.text, Jsonb(q.proposed), q.confidence))
-            conn.execute("DELETE FROM questions WHERE status = 'open' AND NOT (id = ANY(%s))",
-                         (list(wanted),))
+            # only its own kinds: agents' ask: questions and grant: questions stay open until answered
+            conn.execute("DELETE FROM questions WHERE status = 'open' AND (id LIKE 'gap:%%' OR id LIKE 'confirm:%%')"
+                         " AND NOT (id = ANY(%s))", (list(wanted),))
         return self.list_questions(status=QuestionStatus.OPEN)
 
     def _gap_questions(self) -> list[Question]:
@@ -182,6 +183,8 @@ class QuestionService:
             target, status = self._answer_grant(q, ans)
         elif q.proposed.get("mode") == "missing_edge":
             target, status = self._answer_gap(q, ans)
+        elif q.id.startswith("ask:"):
+            target, status = self._answer_ask(q, ans)
         else:
             target = self.graph.apply_user_answer(q.subject_id, ans.action, ans.value,
                                                   user_id=ans.answered_by)
@@ -202,6 +205,25 @@ class QuestionService:
 
         GraphGrantStore(self.graph).grant(q.subject_id, by=ans.answered_by)
         return self.graph.get_node(GraphGrantStore(self.graph).subject_id), QuestionStatus.ANSWERED
+
+    def _answer_ask(self, q: Question, ans: Answer) -> tuple[Node | Edge | None, QuestionStatus]:
+        """A question an agent asked. Text answers are only recorded (the agent reads them later); when the
+        question proposed a node or edge ({"node": {...}} or {"edge": {...}}), accept writes it as a user fact
+        and an edit with {"node"|"edge": {...}} writes the corrected one."""
+        if ans.action == "reject":
+            return None, QuestionStatus.DISMISSED
+        kind = "edge" if isinstance(q.proposed.get("edge"), dict) else "node" if isinstance(
+            q.proposed.get("node"), dict) else None
+        if kind is None:
+            if ans.action == "edit" and not ans.value:
+                raise ValueError("an answer needs value: the text")
+            return None, QuestionStatus.ANSWERED
+        spec = q.proposed[kind]
+        if ans.action == "edit":
+            if not isinstance(ans.value, dict) or not isinstance(ans.value.get(kind), dict):
+                raise ValueError(f"edit needs value {{'{kind}': {{...}}}}")
+            spec = ans.value[kind]
+        return self.graph.upsert_user_fact(kind, spec, by=ans.answered_by), QuestionStatus.ANSWERED
 
     def _answer_gap(self, q: Question, ans: Answer) -> tuple[Edge | None, QuestionStatus]:
         if ans.action == "reject":  # "no such thing / not applicable": nothing to tombstone, never re-ask

@@ -5,19 +5,16 @@ Two runtimes implement `HarnessRuntime`: `ClaudeCodeRuntime` (the `claude` CLI w
 everything a run may use (MCP servers, vendor plugin directories, which tools are allowed) and both report
 progress as the same `RunEvent`s, so the chat and onboarding code never care which one is running.
 
-`ToolRegistryRuntime` is the older interface (in-process tools, no streaming) still used by onboarding and chat
-until they move to `HarnessRuntime`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
-from constellation.agents.models import AgentDef
 
 # Claude's MCP server config: {"type": "http", "url": ..., "headers": {...}} or
 # {"type": "stdio", "command": ..., "args": [...], "env": {...}}.
@@ -86,33 +83,3 @@ class HarnessRuntime(Protocol):
     async def run(self, request: RunRequest, on_event: EventCallback | None = None) -> RunResult: ...
 
 
-# ------------------------------------------------------------------ older interface (being replaced)
-
-class ToolSpec(BaseModel):
-    name: str
-    description: str
-    input_schema: dict[str, Any] = Field(default_factory=dict)
-
-
-class SkillRef(BaseModel):
-    name: str
-    path: str  # SKILL.md path
-
-
-class RunTask(BaseModel):
-    """What the agent is asked to do: free text plus structured context (node ids and so on)."""
-
-    instruction: str
-    context: dict[str, Any] = Field(default_factory=dict)
-    task_id: str | None = None  # board Task node id, if any
-
-
-class ToolRegistryRuntime(Protocol):
-    async def run(
-        self,
-        agent_def: AgentDef,
-        task: RunTask,
-        *,
-        tools: Sequence[ToolSpec] = (),
-        skills: Sequence[SkillRef] = (),
-    ) -> RunResult: ...

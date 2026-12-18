@@ -20,7 +20,7 @@
 <tbody>
 {% for j in jobs %}
 <tr>
-<td><span class="badge{% if j.status in ("waiting_for_user", "interrupted") %} low{% elif j.tone %} badge-{{ j.tone }}{% endif %}">{{ j.status }}</span></td>
+<td><span class="badge{% if j.status == "interrupted" %} low{% elif j.tone %} badge-{{ j.tone }}{% endif %}">{{ j.status }}</span></td>
 <td>{{ j.application }}</td>
 <td>{{ j.started }}</td>
 <td><a href="/jobs/{{ j.id }}" class="mono">{{ j.id }}</a></td>

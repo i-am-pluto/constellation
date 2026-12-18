@@ -15,6 +15,10 @@ from typing import Any
 from constellation.tools.run_tokens import RunContext
 
 
+CONSTELLATION_SERVER = "constellation"  # the MCP server name of these tools in a run
+CONSTELLATION_SERVER_PREFIX = f"mcp__{CONSTELLATION_SERVER}__"  # how the harness names them: mcp__constellation__x
+
+
 class ToolFailure(Exception):
     """A tool could not do what was asked; the message goes back to the model as the tool's error."""
 

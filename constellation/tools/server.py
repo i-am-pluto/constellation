@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -49,6 +49,16 @@ class ToolServices:
 def constellation_mcp_config(base_url: str, token: str) -> dict[str, Any]:
     """The MCP server entry a harness run needs to reach these tools."""
     return {"type": "http", "url": base_url.rstrip("/") + MCP_PATH, "headers": {"Authorization": f"Bearer {token}"}}
+
+
+@contextlib.contextmanager
+def run_access(tokens: RunTokens, base_url: str, context: RunContext) -> Iterator[dict[str, Any]]:
+    """A token for one run, as the MCP server entry the harness needs; the token is revoked when the run ends."""
+    token = tokens.issue(context)
+    try:
+        yield constellation_mcp_config(base_url, token)
+    finally:
+        tokens.revoke(token)
 
 
 def _run_context(ctx: Any) -> RunContext:
@@ -122,6 +132,7 @@ def mount_tools(app: FastAPI, services: ToolServices, tokens: RunTokens) -> None
 
     @contextlib.asynccontextmanager
     async def lifespan(a: Any):
+        a.state.loop = asyncio.get_running_loop()  # synchronous callbacks (start_scan) schedule work on it
         async with manager.run():
             async with outer(a) as state:
                 yield state

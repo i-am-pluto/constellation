@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
 from constellation.api.routers import pages_jobs
-from constellation.harness.onboarding.jobs import Job, Step
+from constellation.onboarding.jobs import Job, Step
 from constellation.sessions.models import SessionEvent
 
 T0 = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
@@ -65,9 +65,9 @@ def row(seq, role, **content):
 
 
 def test_list_newest_and_link():
-    c = client(FakeJobs([job("j1", "completed"), job("j2", "waiting_for_user")]))
+    c = client(FakeJobs([job("j1", "completed"), job("j2", "interrupted")]))
     h = c.get("/jobs").text
-    assert "/jobs/j1" in h and "/jobs/j2" in h and "waiting_for_user" in h and "application:sample" in h
+    assert "/jobs/j1" in h and "/jobs/j2" in h and "interrupted" in h and "application:sample" in h
 
 
 def test_list_empty_and_error():
@@ -109,9 +109,9 @@ def test_interrupted_has_resume():
     assert ">Resume<" in h and "/api/sessions/j1/resume" in h
 
 
-def test_waiting_shows_answer_link():
-    h = client(FakeJobs([job("j1", "waiting_for_user", ("succeeded", "running", "pending"))])).get("/jobs/j1").text
-    assert "Answer in workspace" in h and "/onboard?session=j1" in h
+def test_interrupted_job_is_flagged_low():
+    h = client(FakeJobs([job("j1", "interrupted", ("succeeded", "running", "pending"))])).get("/jobs/j1").text
+    assert 'class="badge low"' in h and "/onboard?session=j1" in h
 
 
 def test_transcript_loaded_via_fragment_and_escaped():

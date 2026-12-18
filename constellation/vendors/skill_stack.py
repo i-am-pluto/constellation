@@ -9,12 +9,13 @@ An edge from an application to a connector (for example `documented_in` to "noti
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from constellation.tools.catalog import tools_for
+from constellation.tools.catalog import CONSTELLATION_SERVER, CONSTELLATION_SERVER_PREFIX, tools_for
 from constellation.tools.run_tokens import RunContext
 from constellation.vendors import client as vendor_client
 from constellation.vendors.client import LoginExpired
@@ -22,8 +23,8 @@ from constellation.vendors.library import category_skill
 from constellation.vendors.models import Vendor
 from constellation.vendors.store import VendorNotFound, VendorStore
 
-CONSTELLATION_SERVER = "constellation"
 FRONTMATTER = re.compile(r"\A---\s*\n.*?\n---\s*\n", re.S)
+PRIVATE_CATEGORIES = {"comms"}  # people's conversations: a run reads them only after a person grants it
 STATUS_HELP = {"needs_login": "someone has to log in to it again on the vendors page",
                "error": "it failed its last check (see the vendors page)",
                "disabled": "it is switched off", "added": "it has not been checked yet"}
@@ -48,6 +49,7 @@ class RunAssembly(BaseModel):
     allowed_tools: list[str] = Field(default_factory=list)
     disallowed_tools: list[str] = Field(default_factory=list)
     prompt_skill_index: str = ""
+    needs_grant: list[str] = Field(default_factory=list)  # private vendors left out until someone allows them
 
 
 def connections_for(graph: Any, application_id: str) -> list[ConnectorRef]:
@@ -111,13 +113,15 @@ def skill_stack(ref: ConnectorRef, vendor: Vendor | None) -> str:
 
 
 async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
-                       constellation_server: dict[str, Any] | None = None) -> RunAssembly:
+                       constellation_server: dict[str, Any] | None = None,
+                       granted: Callable[[str], bool] = lambda vendor_id: False) -> RunAssembly:
     """Every usable vendor of the run's application (all ready vendors when the run has none), with logins
-    applied to the server configs. Only read tools are allowed; write tools are disallowed outright."""
+    applied to the server configs. Only read tools are allowed; write tools are disallowed outright.
+    A vendor in a private category (chat) is used only when `granted(vendor_id)`."""
     assembly = RunAssembly()
     if constellation_server is not None:
         assembly.mcp_servers[CONSTELLATION_SERVER] = constellation_server
-    assembly.allowed_tools += [f"mcp__{CONSTELLATION_SERVER}__{t.name}" for t in tools_for(context)]
+    assembly.allowed_tools += [CONSTELLATION_SERVER_PREFIX + t.name for t in tools_for(context)]
 
     refs = connections_for(graph, context.application_id) if context.application_id else []
     if context.application_id:
@@ -137,6 +141,11 @@ async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
         if vendor.status != "ready":
             unusable.append(f"- {vendor.name} ({vendor.id}) is {vendor.status}: "
                             f"{STATUS_HELP.get(vendor.status, '')}")
+            continue
+        if PRIVATE_CATEGORIES & set(vendor.categories) and not granted(vendor.id):
+            assembly.needs_grant.append(vendor.id)
+            unusable.append(f"- {vendor.name} ({vendor.id}) holds private conversations; nobody has allowed "
+                            "reading it yet (a person answers the question grant:" + vendor.id + ")")
             continue
         try:
             configs = {server_key(vendor, name): await vendor_client.server_config(vendor.id, name, config,

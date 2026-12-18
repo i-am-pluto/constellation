@@ -1,3 +1,7 @@
+"""End-to-end fixtures: a truly empty database, the app with a deterministic ScriptedRuntime."""
+
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
@@ -6,17 +10,19 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import agents, onboarding
-from constellation.graph.migrate import run_migrations
-from constellation.harness.onboarding.tools import onboarding_registry
-from constellation.harness.privacy import GraphGrantStore, PrivacyGate
-from constellation.harness.stub import StubRuntime, StubStep
+from constellation.api.routers import agents
+from constellation.harness.scripted import ScriptedRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "fixtures" / "sample-app"
 DB_URL = os.environ.get("E2E_TEST_DATABASE_URL",
                         "postgresql://postgres:constellation_test@127.0.0.1:55443/constellation_test")
 APP_ID = "application:sample-app"
+CONN = "connector:logs_search-opensearch"
+EDGE_ID = f"logs_in:{APP_ID}>{CONN}"
+QUESTION_TEXT = "Does sample-app log to OpenSearch?"
+CRED_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK",
+             "CLAUDE_CODE_USE_VERTEX", "AWS_REGION", "AWS_PROFILE")
 
 
 @pytest.fixture(scope="session")
@@ -39,42 +45,48 @@ def empty_db(db_url):
     return db_url
 
 
-def stub_steps(app_id=APP_ID):
-    return [
-        StubStep(tool="graph_upsert_node", args={
-            "id": "party:team-sample", "type": "party", "name": "team-sample", "props": {"kind": "team"},
-            "confidence": 0.6, "path": "read/CODEOWNERS"}),
-        StubStep(tool="graph_upsert_edge", args={
-            "type": "owned_by", "src": app_id, "dst": "party:team-sample", "confidence": 0.6,
-            "path": "read/CODEOWNERS"}),
-        StubStep(tool="graph_upsert_node", args={
-            "id": "connector:logs_search-opensearch", "type": "connector", "name": "opensearch",
-            "props": {"category": "logs_search", "subtype": "opensearch", "endpoint_ref": "OPENSEARCH_URL"},
-            "confidence": 0.5, "path": "infer"}),
-        StubStep(tool="graph_upsert_edge", args={
-            "type": "logs_in", "src": app_id, "dst": "connector:logs_search-opensearch", "confidence": 0.5,
-            "props": {"index_pattern": "sample-*"}, "path": "infer"}),
-        StubStep(tool="graph_upsert_node", args={
-            "id": "connector:communication-slack", "type": "connector", "name": "slack",
-            "props": {"category": "communication", "subtype": "slack", "endpoint_ref": "SLACK_TOKEN_REF"},
-            "confidence": 0.5, "path": "infer"}),
+def onboarding_script(app_id=APP_ID, *, ask=True, question_text=QUESTION_TEXT):
+    """The layer-2 script: record a low-confidence connector node and edge, optionally ask to confirm the edge."""
+    edge = {"type": "logs_in", "src": app_id, "dst": CONN, "props": {"index_pattern": "sample-*"}}
+    steps = [
+        ("tool", "record_model_fact", {
+            "kind": "node", "how": "infer", "confidence": 0.5,
+            "spec": {"id": CONN, "type": "connector", "name": "opensearch",
+                     "props": {"category": "logs_search", "subtype": "opensearch",
+                               "endpoint_ref": "OPENSEARCH_URL"}}}),
+        ("tool", "record_model_fact", {
+            "kind": "node", "how": "infer", "confidence": 0.5,
+            "spec": {"id": "connector:communication-slack", "type": "connector", "name": "slack",
+                     "props": {"category": "communication", "subtype": "slack",
+                               "endpoint_ref": "SLACK_TOKEN_REF"}}}),
+        ("tool", "record_model_fact", {
+            "kind": "edge", "how": "infer", "confidence": 0.5, "spec": edge}),
     ]
+    if ask:
+        steps.append(("tool", "create_question", {
+            "text": question_text, "subject_id": app_id, "proposed": {"edge": edge}}))
+    steps.append(("delta", "inferred logging"))
+    return steps
+
+
+def fresh_app(monkeypatch, db_url, *, ready=True, scripts=()):
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setenv("CONSTELLATION_REPOS_ROOT", str(FIXTURE.parent))
+    monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "http://constellation.test")
+    for var in CRED_VARS:
+        monkeypatch.delenv(var, raising=False)
+    agents._default_store = None
+    app = create_app()
+    runtime = ScriptedRuntime(app.state.run_tokens, app.state.tool_services,
+                              scripts=[list(s) for s in scripts], ready=ready)
+    app.state.harness_runtime = runtime
+    app.state.test_runtime = runtime
+    return app
 
 
 @pytest.fixture
 def app(empty_db, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", empty_db)
-    monkeypatch.setenv("CONSTELLATION_REPOS_ROOT", str(FIXTURE.parent))  # sessions only accept paths under it
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-test-value")  # makes model_access().ok; no call is made
-    app = create_app()  # runs migrations on the empty database
-    graph = app.state.graph_service
-    gate = PrivacyGate(GraphGrantStore(graph))
-    runtime = StubRuntime(onboarding_registry(graph, model_id="stub", gate=gate), stub_steps())
-    app.state.runtime_class = lambda registry: StubRuntime(registry, stub_steps())  # per-job runtime (has ask_user)
-    app.dependency_overrides[agents.get_harness_runtime] = lambda: runtime
-    app.dependency_overrides[onboarding.get_privacy_gate] = lambda: gate
-    app.state.test_runtime = runtime
-    return app
+    return fresh_app(monkeypatch, empty_db)
 
 
 @pytest.fixture

@@ -47,7 +47,6 @@ WAITING_EVENTS = [
                   "text": "Is team-sample the owner of this service?",
                   "proposed": {"edge": {"type": "owned_by", "src": "application:sample-app", "dst": "party:team-sample"}},
                   "target_id": "application:sample-app"}),
-    ("state", {"status": "waiting_for_user"}),
 ]
 
 
@@ -78,8 +77,8 @@ def _insert_events(conn, job_id: str, events: list[tuple[str, dict]], warnings: 
 def seed(database_url: str) -> dict:
     """Populate `database_url` (already migrated by create_app). Returns ids plus any warnings."""
     from constellation.api.app import create_app
-    from constellation.harness.onboarding.jobs import JobStore
-    from constellation.harness.onboarding.orchestrator import Onboarding, seed_graph
+    from constellation.onboarding.jobs import JobStore
+    from constellation.onboarding.orchestrator import Onboarding, seed_graph
     from constellation.questions.models import Answer
     from constellation.questions.service import QuestionService
     from constellation.scanners.registry import discover
@@ -123,7 +122,7 @@ def seed(database_url: str) -> dict:
 
     with psycopg.connect(database_url, autocommit=True) as conn:
         fin = _insert_job(conn, FINISHED_JOB, ("completed", "succeeded"), ["succeeded"] * 3, app_id, repo_id, warnings)
-        wai = _insert_job(conn, WAITING_JOB, ("waiting_for_user", "running"), ["succeeded", "running", "pending"],
+        wai = _insert_job(conn, WAITING_JOB, ("running",), ["succeeded", "running", "pending"],
                           app_id, repo_id, warnings)
         _insert_events(conn, FINISHED_JOB, FINISHED_EVENTS, warnings)
         _insert_events(conn, WAITING_JOB, WAITING_EVENTS, warnings)

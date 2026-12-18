@@ -62,10 +62,9 @@
   function setStatus(s) {
     status = s;
     const chip = $("job-chip");
-    chip.textContent = s === "waiting_for_user" ? "waiting for you" : String(s).replace(/_/g, " ");
-    chip.className = "badge" + (s === "failed" || s === "interrupted" || s === "waiting_for_user" ? " low" : "");
-    $("status-text").textContent = s === "waiting_for_user" ? "Waiting for your answer"
-      : s === "interrupted" ? "Interrupted, can resume"
+    chip.textContent = String(s).replace(/_/g, " ");
+    chip.className = "badge" + (s === "failed" || s === "interrupted" ? " low" : "");
+    $("status-text").textContent = s === "interrupted" ? "Interrupted, can resume"
       : s === "running" ? "Working" : "";
     $("resume-btn").hidden = s !== "interrupted";
     // An interrupted session cannot take answers until it is resumed; a finished one never can.

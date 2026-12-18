@@ -179,3 +179,14 @@ def test_subject_filter_is_exact(svc, qs, client):
     about_app = client.get("/api/questions", params={"subject_id": APP}).json()
     assert about_app and all(q["subject_id"] == APP for q in about_app)
     assert len(about_app) < len(every)
+
+
+def test_regenerate_keeps_questions_it_did_not_derive(svc, qs, db_url):
+    """An agent's ask: question or a grant: question stays open (and answerable) through every regenerate."""
+    import psycopg
+    with psycopg.connect(db_url, autocommit=True) as c:
+        for qid in ("ask:job1:1", "grant:slack"):
+            c.execute("INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
+                      " VALUES (%s, 'g', 's', 'q?', '{}', 0.5)", (qid,))
+    qs.regenerate()
+    assert {"ask:job1:1", "grant:slack"} <= {q.id for q in qs.list_questions(status=QuestionStatus.OPEN)}

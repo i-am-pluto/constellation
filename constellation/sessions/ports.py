@@ -1,11 +1,10 @@
-"""Session ports (T90): signatures only. Implementations: T92 (store, broker), T98 (recorder)."""
+"""Session ports: the event log of a job or chat, and the recorder that turns graph writes into events."""
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any, Protocol
 
-from constellation.sessions.models import AskAnswer, EventType, SessionEvent
+from constellation.sessions.models import EventType, SessionEvent
 
 
 class EventLog(Protocol):
@@ -14,17 +13,6 @@ class EventLog(Protocol):
 
     def list_after(self, job_id: str, after: int = 0, limit: int | None = None) -> list[SessionEvent]:
         """Events with seq > after, ascending."""
-
-
-class SessionBroker(Protocol):
-    def register(self, question_id: str) -> "asyncio.Future[AskAnswer]":
-        """Create the future the ask_user tool awaits."""
-
-    def resolve(self, question_id: str, answer: AskAnswer) -> bool:
-        """Complete the future; False if none is pending (for example after a restart)."""
-
-    def pending(self, job_id: str | None = None) -> list[str]:
-        """Question ids currently awaited."""
 
 
 class Recorder(Protocol):

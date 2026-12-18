@@ -80,8 +80,8 @@
   function setStatus(s) {
     status = s;
     const b = $("chat-status");
-    b.textContent = s === "waiting_for_user" ? "waiting for you" : String(s || "idle").replace(/_/g, " ");
-    b.className = "badge" + (s === "failed" || s === "interrupted" || s === "waiting_for_user" ? " low" : "");
+    b.textContent = String(s || "idle").replace(/_/g, " ");
+    b.className = "badge" + (s === "failed" || s === "interrupted" ? " low" : "");
     $("resume-btn").hidden = s !== "interrupted";
     Object.values(cards).forEach((c) => c.hold(s === "interrupted", PAUSED));
   }

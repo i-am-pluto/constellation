@@ -1,4 +1,4 @@
-"""Postgres persistence for jobs (migration 004)."""
+"""Jobs: onboarding runs (kind "onboard", three layers) and chats (kind "chat", idle between turns)."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ class Step(BaseModel):
 class Job(BaseModel):
     id: str
     kind: str = "onboard"
-    status: str  # queued | running | waiting_for_user | completed | partial | failed | interrupted
+    status: str  # queued | running | completed | partial | failed | interrupted; chats: idle | running
     subject_id: str | None = None
     params: dict[str, Any] = Field(default_factory=dict)
     steps: list[Step] = Field(default_factory=list)
@@ -85,16 +85,23 @@ class JobStore:
             self.events.append(job_id, EventType.STATE, {"status": new.value})
         return _to_job(row)
 
+    def update_params(self, job_id: str, **changes: Any) -> None:
+        with self._conn() as c:
+            c.execute("UPDATE jobs SET params = params || %s, updated_at=now() WHERE id=%s", (Jsonb(changes), job_id))
+
     def sweep_interrupted(self) -> list[str]:
-        """Startup sweep: running / waiting_for_user jobs become interrupted; chat jobs become idle (their
-        unanswered question stays open). Returns the ids of all swept jobs."""
+        """At startup, jobs left running by a dead process become interrupted, and chats go back to idle with
+        an `interrupted` error so the page can say the last reply was lost. Returns the ids of all swept jobs."""
         with self._conn() as c:
             rows = c.execute(
                 "UPDATE jobs SET status = CASE WHEN kind = 'chat' THEN 'idle' ELSE 'interrupted' END,"
-                " updated_at=now() WHERE status IN ('running','waiting_for_user') RETURNING id, status").fetchall()
+                " updated_at=now() WHERE status = 'running' RETURNING id, status").fetchall()
         if self.events is not None:
             for r in rows:
                 self.events.append(r["id"], EventType.STATE, {"status": r["status"]})
+                if r["status"] == "idle":
+                    self.events.append(r["id"], EventType.ERROR, {
+                        "code": "interrupted", "message": "The server restarted during this turn; send it again."})
         return [r["id"] for r in rows]
 
     def list(self, application_id: str | None = None, limit: int = 50, kind: str | None = None) -> list[Job]:
