@@ -1,115 +1,121 @@
 # Constellation: design
 
-Constellation is an SDLC automation platform built around a **knowledge graph** of your software estate.
-This file is the overview; where it and the code disagree, the code wins.
-It is being rewritten for the standalone build: see `docs/plans/2026-12-17-standalone-plan.md`.
+Constellation is a **harness and a graph**. The graph holds your software estate as typed nodes and edges; the
+harness runs a Claude agent that reads the graph, reaches your outside tools through the edges, and proposes
+changes for a person to accept. This file is the overview; where it and the code disagree, the code wins.
 
-## 1. Goals and constraints
+## 1. Principles
 
-- Pure Python backend. One Dockerfile, one container (plus Postgres). No schedulers or cron: everything runs on demand.
-- No vendor hardcoded in core. Vendors (GitLab, Slack, OpenSearch, ...) are plugins.
-- UI: Cytoscape.js for the graph, htmx for interaction, a hand-written stylesheet (`static/css/app.css`, no Tailwind). There is no build step; all assets are vendored under `constellation/ui/static`.
-- A person can find and fix a gap in under a minute.
-- Skills guide the agent and never restrict it. Where variance is possible, we ship a skill plus a helper script, not a hardcoded call.
+- Standalone: nothing about one company or machine is built in. Tools arrive as vendors; types are data.
+- The agent never changes anything by itself. Reads run freely; every graph change and every vendor write is a
+  proposal a person accepts, rejects or edits. Questions never block a run.
+- Every fact says where it came from (`scanner:`, `model:`, `user:`) and how sure it is.
+- One harness interface, two runtimes: `claude-code` (the host's `claude` CLI and its login; the default and what
+  the tests and the acceptance run use) and `claude-sdk` (API credentials, for containers).
+- No schedulers. Everything runs when a person asks. No build step for the UI.
 
-## 2. Graph model (`constellation/graph/`)
+## 2. The graph (`constellation/graph/`)
 
-**Nodes (typed):** Application, Repository, Deployment, Connector, Party (person or team), Task, Document.
-**Edges:** 15 typed relations (`depends_on`, `deployed_as`, `contains`, `logs_in`, `alerts_to`, `owned_by`, `tracked_in`, `costs_in`, `hosted_in`, `documented_in`, `routes_to`, `notifies_via`, `observed_in`, `called_by`, `concerns`). The allowed source and target types live in DB tables (`edge_types`, `edge_type_pairs`) and are readable at `GET /api/edge-types`.
+- **Node types** and **edge types** are rows (`node_types`, `edge_types`, `edge_type_pairs`), readable at
+  `GET /api/types`. Built in: application, repository, deployment, connector, party, task, document; 16 edge
+  types, for example `depends_on`, `owned_by`, `documented_in`, `notifies_via`, `logs_in`, `stores_data_in`.
+- An edge type that leads to an outside tool has a **category** (`documented_in` → docs, `notifies_via` → comms,
+  `logs_in` → logs, `stores_data_in` → database, ...). That category picks the vendor and the skills for the edge.
+- An edge to a connector carries **connection info**: a short markdown note an agent can digest quickly (which
+  Notion workspace and page ids, which Slack channel, which index pattern). Edit it on the graph page.
+- **Merge policy:** user beats scanner beats model; a user fact is locked at confidence 1; a rejected fact is
+  tombstoned so a rescan does not bring it back; every change is appended to `graph_events`.
+- Search uses trigram indexes (`/api/search`); the UI never loads the whole graph, only neighbourhoods.
 
-Every node and edge carries `confidence`, a structured `source` (`scanner:<name>`, `model:<id>:<path>`, `user:<id>`), `last_verified_at`, `locked` and `tombstoned`.
+## 3. Vendors (`constellation/vendors/`)
 
-**Merge policy:**
-1. User answers win: confidence 1.0, locked.
-2. Rank is user, then deterministic scanner, then model. A lower rank never overwrites a higher one.
-3. A rejected fact is tombstoned, so rescans don't bring it back.
-4. Every change is appended to `graph_events`.
-5. Fuzzy facts (such as an app's purpose) go on a Document node, not on a locked Application node.
-6. Code-level facts (symbols, calls) go in a `code_facts` side table. Only cross-service relations become edges.
+A vendor is a Claude **MCP server** or a Claude **plugin** (skills plus `.mcp.json`), onboarded and maintained on
+the Vendors page or at `/api/vendors`:
 
-Application ids are slugs (`application:payments-api`) reconciled through aliases, so rescans are idempotent.
+- **Add** from the catalog (bundled local servers such as markdown-docs, opensearch, gitlab, kubernetes, webhook,
+  and official plugins pinned to a commit: Notion, Slack, Atlassian, Sentry, PagerDuty, Datadog), a plugin
+  directory or git URL, or an MCP server URL. Bundles are validated (no path escapes, no oversized skills).
+- **Inspect** lists each server's tools and classifies them read or write from MCP `readOnlyHint`; a person can
+  override; re-inspection keeps the override and reports drift.
+- **Log in** with OAuth (dynamic client registration, PKCE) or a static token. Tokens are stored only encrypted
+  with `CONSTELLATION_SECRET_KEY` (Fernet) and never appear in logs, events or argv.
+- **Test** calls one read tool.
 
-Storage is Postgres through psycopg 3. A small Python runner applies numbered `migrations/NNN_*.sql` files (001 to 006: graph, scan state, questions, jobs, agents, task edges).
-`GraphService` holds the policy and `GraphRepository` does the raw persistence.
+## 4. The three-layer skill stack per edge
 
-## 3. Connectors (`constellation/connectors/`)
+When a run concerns an application, `run_assembly` walks its edges to connectors and gives the agent, per edge:
 
-Two levels: **category** (an interface plus a `SKILL.md`) and **subtype plugin** (an implementation plus its own `SKILL.md`).
+1. the **category skill** (generic: how to use any docs tool, any comms tool, ...);
+2. the **vendor's skills** from its plugin (for example the Notion or Atlassian skills), loaded as a plugin dir;
+3. the edge's **connection info**.
 
-| Category | Plugins |
-|---|---|
-| source_control | gitlab (via glab) |
-| logs_search | opensearch |
-| communication | slack, webhook |
-| task_tracking | jira |
-| knowledge_docs | markdown |
-| cost_observability | superset |
-| kubernetes_observability | kubectl |
+Only the read tools of those vendors are allowed; write tools can only be proposed (`propose_vendor_action`).
+Vendors in private categories (comms) are left out until a person grants them (a `grant:<vendor>` question).
 
-- `discover()` returns a Registry that finds plugins by directory. **A new subtype needs no core edit.**
-- A Connector node says only *what* it is. Application-specific scope (index pattern, channel, namespace) lives on the **Application to Connector edge**.
-- The skill chain is: app skill (optional), then category skill, then subtype skill, then edge params.
-- Output is scrubbed (`scrub.py`) before it reaches the graph or a model.
+## 5. The harness (`constellation/harness/`, `constellation/tools/`)
 
-## 4. Onboarding in three layers
+- `HarnessRuntime.run(RunRequest, on_event)` streams `RunEvent`s (text deltas, tool use, results) and returns a
+  `RunResult` with the session id for resuming.
+- Constellation's own tools (graph search and reads, `record_model_fact`, `create_question`, `propose_*`,
+  `list_connections`, `load_connection`, `start_scan`, `show_in_graph`) are served over MCP at `/mcp`. Each run
+  gets a short-lived bearer token that maps to its context (which chat or job, which application, whether it
+  may record model facts), so both runtimes see the same tools and a tool call always lands in the right place.
+- In claude-code mode each run is isolated from the person's own Claude Code setup: no user settings, hooks,
+  memory or MCP servers, the built-in file and shell tools are off, and the MCP config is a 0600 temp file.
 
-1. **Deterministic scanners** (`constellation/scanners/`): tree-sitter code facts, manifests, Dockerfile and config, docs, Backstage `catalog-info.yaml`, and an adapter for external code-graph tools. They are incremental (content hashes in `scan_state`). Every result is written with `source=scanner:<name>`.
-2. **Model inference** (`constellation/harness/`): an agent with graph tools fills what the scanners can't see. It uses the `HarnessRuntime` interface (`ClaudeSDKRuntime`, `StubRuntime`) and follows `harness/onboarding/SKILL.md`. Writes are tagged `model:<id>:<path>`.
-3. **User questions** (`constellation/questions/`): remaining gaps become questions, based on `completeness.json` (for example: no logs connector, no owner). Answers are written as locked user facts.
+## 6. Onboarding (`constellation/onboarding/`)
 
-**Privacy:** private sources (Slack, chat, session history) are opt-in per source through `PrivacyGate` grant stores.
+A job in three layers, started from chat (`start_scan`) or `POST /api/sessions`:
 
-A session is an onboarding job plus a persisted, ordered event log (`job_events`). Start it with `POST /api/sessions` (`POST /api/onboard` and `GET /api/jobs/{id}` are aliases); watch it on `GET /api/sessions/{id}/events` (SSE, replay with `Last-Event-ID`). Job states: `queued`, `running`, `waiting_for_user`, `completed`, `partial`, `failed`, `interrupted`. Layers 1 and 3 run without a model. With no model credentials layer 2 is `skipped` (`error_code=no_model_credentials`) and the job ends `partial`; if layer 2 fails, results of the other layers are kept. In layer 2 the agent can call `ask_user` (confirm a fact, free text, or a privacy grant): the question row and event are stored, the job is `waiting_for_user`, and the answer (`POST /api/sessions/{id}/answer`) becomes a locked user fact. A restart marks running or waiting jobs `interrupted`; the open question survives, can still be answered, and `POST /api/sessions/{id}/resume` re-runs layers 2 and 3 with the earlier dialogue in context. Model access: `docs/model-access.md`.
+1. **Scanners** (`constellation/scanners/`): tree-sitter code facts, manifests, Dockerfile and compose (including
+   external networks), CI, dependencies (with connector hints), docs (README, ADRs, runbooks, AGENTS.md and
+   CLAUDE.md), CODEOWNERS, Backstage. Incremental by content hash.
+2. **The agent** reads the checkout through read-only repo tools and records model facts with how it knows them.
+3. **Questions**: gaps (no owner, no logs, ...) and low-confidence facts become questions; the agent's own
+   questions (`create_question`) are kept. Answers become locked user facts.
 
-## 5. Other subsystems
+Progress is an ordered event log streamed over SSE. A restart marks running jobs `interrupted`; they can resume.
 
-- **Questions:** list, answer (accept, reject, edit), and regenerate. Answering an "add this edge" question creates a locked edge.
-- **Board** (`constellation/board/`): tasks with statuses (todo, approved, rejected, and so on), compare-and-swap moves, and a required reason for rejection. Only people approve.
-- **Agent manager** (`constellation/agents/`): `AgentDef` records, a capped runner, run records, and **manual trigger only** (no cron).
-- **Backstage:** a scanner reads `catalog-info.yaml`; a generator drafts and optionally writes one back (`/api/backstage/draft` and `/write`).
-- **Importer:** loads an existing graph export.
+## 7. Chat (`constellation/chat/`)
 
-## 6. API and UI
+A chat is a job of kind `chat`, `idle` between turns. Each turn resumes the same harness session, streams the
+reply (`message_delta`), shows tool calls, and leaves proposals as cards. Deciding a card applies it exactly
+once (compare-and-set on `status='pending'`; a second decision gets 409 `proposal_closed`), and the next turn is
+told what was decided. If the harness is not ready the chat says what to run (for example `claude auth login`).
 
-- **Graph API:** `/api/nodes`, `/api/edges` (CRUD), `/api/graph`, `/api/applications/{id}/neighborhood`, `/api/edge-types`, `/api/connectors/{categories,plugins}`.
-- **Other APIs:** `/api/sessions` (+ `/{id}`, `/events`, `/answer`, `/resume`), `/api/questions`, `/api/tasks`, `/api/agents` (+ `/runs/{id}/transcript`), `/api/onboard`, `/api/jobs/{id}`, `/api/backstage/*`, `/api/health`. `/api/connectors/plugins` carries `verified` and `verified_on` per plugin.
-- **Pages (htmx and Jinja):** `/onboard` (the workspace: start form, live event stream, inline questions, graph pane; `/` redirects here), `/apps` (list and detail), `/graph` (canvas, edit panel, gap-fix flow), `/questions` (secondary view), `/board`, `/jobs` (list, timeline, transcript), `/connectors` (verified and unverified labels).
-- **Styling:** `static/css/app.css` per `docs/style-guide.md`; no inline styles, no build step. Screenshot review: `docs/ui-review/REVIEW.md`.
+## 8. UI and API
 
-## 7. Deployment
+- Pages: Chat (with the graph pane), Graph (one shared `GraphView`: fcose layout, expand on click, type chips,
+  search, connection-info editor), Applications, Vendors, Board, Jobs. htmx and plain JS; styles in
+  `ui/static/css/app.css`.
+- APIs: `/api/chat`, `/api/sessions`, `/api/graph`, `/api/nodes`, `/api/edges`, `/api/types`, `/api/search`,
+  `/api/vendors`, `/api/questions`, `/api/tasks`, `/api/agents`, `/mcp`, `/oauth/callback`, `/api/health`.
 
-- `Dockerfile`: `python:3.12-slim`, non-root user (uid 10001), curl and git, health check on `/api/health`, entry `python -m constellation`.
-- `docker-compose.yml`: `db` (postgres:16, volume `dbdata`, published on `127.0.0.1:55443`) and, behind the `container` profile, `app` on `127.0.0.1:7811` with the repositories mounted read-only at `/repos`.
-- Run on the host in claude-code mode: `dev/serve.sh`. Tests: `dev/run-tests.sh`.
+## 9. Running it
 
-## 8. Layout
+- On a host (claude-code mode): `dev/serve.sh --install` creates `.venv`, an env file outside the repository with
+  a generated secret key, and a systemd user unit on `127.0.0.1:7811` with Postgres from compose on `55443`.
+  Expose it with `tailscale serve`; set `CONSTELLATION_ALLOWED_HOSTS` so only that host name is answered.
+- In a container (claude-sdk mode): `docker compose --profile container up -d --build` with API credentials;
+  see `docs/model-access.md`.
+- Tests: `dev/run-tests.sh` (unit, API, end-to-end with a scripted runtime, and Playwright browser tests).
+
+## 10. Layout
 
 ```
 constellation/
-  graph/        models, ports, store, service, queries, migrate, migrations/
-  connectors/   base, registry, skillchain, scrub, tools, categories/, plugins/
-  scanners/     registry, walker, incremental, importer, treesitter, manifests, configs, docs, backstage, adapters
-  harness/      base, runtime, tools, privacy, stub, onboarding/
-  agents/       store, runner, builtin
-  questions/    service, completeness.json
-  board/        models, service
-  api/          app.py, routers/
-  ui/           templates/, static/
-fixtures/sample-app/   sample monorepo used for tests and live checks
-tests/                 per-module tests plus tests/e2e (done-means checks)
-tasks/                 task prompts T00..T80, INDEX.md, CONTRACTS.md
+  graph/       models (types as data), store, service, queries, migrations/
+  vendors/     bundle, inspect, store, oauth, tokens, secrets, client, skill_stack, library/ (catalog, category skills, local servers)
+  harness/     base (HarnessRuntime), claude_code, claude_sdk, scripted, select, transcripts, privacy (grants)
+  tools/       catalog of Constellation tools, MCP server at /mcp, run tokens
+  chat/        runner, prompt, proposals, decisions
+  onboarding/  orchestrator, jobs, SKILL.md
+  scanners/    code, config, docs, manifests, backstage, adapters
+  questions/   service, completeness spec
+  sessions/    job states, event log
+  board/ agents/ api/ ui/
+fixtures/      sample-app and family-app repositories used by tests
+docs/          model access, done check, CLI, plans
 ```
 
-## 9. Status and known gaps
-
-Evidence is in `docs/done-check.md`.
-
-**Verified:**
-- Full suite via `dev/run-tests.sh` (includes the Playwright UI tests): see `docs/done-check.md` for the last run.
-- Session flow with a scripted runtime (start, SSE, inline question, answer lands as locked fact and as `graph_change`, rescan keeps it, restart then answer then resume) in `tests/e2e/test_session_flow.py`.
-- No credentials: job ends `partial`, layer 2 `skipped`, message names the env variables (test and real container).
-- Real model through the gateway: one layer-2 run of the sample app in the container completed, asked one question, wrote a fact; container restart mid-wait gave `interrupted` with the question open.
-- Image: no Playwright, runs as a non-10001 uid, Claude CLI bundled in the wheel is x86_64 glibc and runs, curl has GSS-API/SPNEGO, `klist` present.
-- Screenshots of every page, empty and seeded, reviewed (`docs/ui-review/REVIEW.md`); connectors page labels unverified plugins.
-
-**Not verified or not done:** see `docs/done-check.md`.
+Evidence of what works is in `docs/done-check.md`.

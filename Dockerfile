@@ -11,7 +11,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     CONSTELLATION_HOST=0.0.0.0 \
-    CONSTELLATION_PORT=8000
+    CONSTELLATION_PORT=8000 \
+    CONSTELLATION_DATA_DIR=/home/constellation/data
 
 # tree-sitter language packages ship prebuilt wheels; no compiler needed. curl serves the HEALTHCHECK, git lets
 # a vendor plugin be installed from a git URL.

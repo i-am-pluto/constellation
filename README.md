@@ -14,14 +14,20 @@ owners, documents, and the outside tools they use) and gives you an agent to tal
 
 ## Run it
 
+On a machine with Claude Code logged in (`claude auth login`), the default claude-code mode:
+
 ```bash
-cp .env.example .env          # set CONSTELLATION_REPOS and CONSTELLATION_SECRET_KEY
-docker compose up -d db       # Postgres on 127.0.0.1:55443
-dev/serve.sh                  # the app on http://127.0.0.1:7811, using your `claude` login
+dev/serve.sh --install        # .venv, an env file in ~/.config/constellation (0600, generated secret key),
+                              # Postgres from compose on 127.0.0.1:55443, and a systemd user unit on 127.0.0.1:7811
+tailscale serve --bg --https=8459 http://127.0.0.1:7811   # optional: reach it from your tailnet
 ```
 
-See `docs/model-access.md` for the two harness modes (claude-code and claude-sdk) and `DESIGN.md` for how
-it fits together.
+Set `CONSTELLATION_PUBLIC_URL` (the https URL) and `CONSTELLATION_REPOS_ROOT` (the folder holding the
+repositories to onboard) before `--install`, or edit the env file afterwards; `CONSTELLATION_ALLOWED_HOSTS` is
+filled from the public URL. Then open the chat and say "scan /path/to/repo".
+
+In a container (claude-sdk mode, API credentials): `docker compose --profile container up -d --build`; see
+`docs/model-access.md`. `DESIGN.md` explains how it fits together.
 
 ## Test it
 

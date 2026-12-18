@@ -9,6 +9,9 @@ the checks below are re-run against the standalone build.
 | 1 | Full test suite passes | done 2026-12-18 | `dev/run-tests.sh -q` (unit, API, e2e and Playwright browser tests) |
 | 2 | Chat in claude-code mode answers, streams and proposes | done 2026-12-18 | live run below: `start_scan`, graph tools, `show_in_graph` through the host's `claude` login |
 | 3 | Family apps onboarded and questions answered | done 2026-12-18 | acceptance run below |
+| 4 | Live journey (claude-code, `fixtures/sample-app`): scan from chat, "who owns sample-app?" names `team-sample` from CODEOWNERS, reply streams | done 2026-12-18 | `CONSTELLATION_LIVE=1 dev/run-tests.sh tests/e2e/test_live_journey.py` → 1 passed in 39s |
+| 5 | Container image builds, runs as uid 10001, health check healthy, bundled `claude` CLI runs | done 2026-12-18 | `docker compose --profile container build app`; `docker run` → healthy, `claude --version` 2.1.352 |
+| 6 | claude-code mode inside the container with a mounted Claude config | not verified | see `docs/model-access.md` |
 
 ## Acceptance run (2026-12-18)
 

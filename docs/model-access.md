@@ -27,3 +27,12 @@ order (values are never logged):
 
 Scans (layer 1) and gap questions (layer 3) run without any model. The model layer is then reported as
 skipped with the message naming what to set.
+
+## In the container
+
+The image carries the `claude` CLI that `claude-agent-sdk` bundles, so both modes can run there:
+
+- **claude-sdk** (what `docker-compose.yml` sets): pass API credentials through the environment as above.
+- **claude-code** inside the container needs a Claude Code login the container can use, which means mounting a
+  Claude config directory into the container user's home. This is not verified; on a machine with Claude Code,
+  run the app on the host instead (`dev/serve.sh`).
