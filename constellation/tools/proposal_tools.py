@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from constellation.connectors.scrub import scrub, scrub_obj
+from constellation.redaction import scrub, scrub_obj
 from constellation.graph.models import Edge, Node
 from constellation.questions.models import QuestionStatus
 from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat

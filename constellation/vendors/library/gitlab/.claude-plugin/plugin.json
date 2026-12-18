@@ -1,0 +1,5 @@
+{
+  "name": "gitlab",
+  "version": "1.0.0",
+  "description": "GitLab through the glab CLI: repository, merge requests, pipelines, deployments. Login: GITLAB_TOKEN; setting: GITLAB_HOST."
+}

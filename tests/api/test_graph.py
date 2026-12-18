@@ -158,17 +158,6 @@ def test_neighborhood(client):
     assert client.get("/api/applications/application:nope/neighborhood").status_code == 404
 
 
-def test_connectors_registry(client):
-    cats = client.get("/api/connectors/categories").json()
-    names = {c["name"] for c in cats}
-    assert {"communication", "logs_search", "alerting"} <= names
-    plugins = client.get("/api/connectors/plugins").json()
-    assert {"category": "logs_search", "subtype": "opensearch"}.items() <= next(
-        p for p in plugins if p["subtype"] == "opensearch").items()
-    only = client.get("/api/connectors/plugins", params={"category": "communication"}).json()
-    assert only and all(p["category"] == "communication" for p in only)
-
-
 def test_types_route(client):
     body = client.get("/api/types").json()
     assert "application" in body["node_types"]

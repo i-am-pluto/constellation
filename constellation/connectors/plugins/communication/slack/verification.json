@@ -1,6 +1,0 @@
-{
-  "verified": false,
-  "checked_on": "2026-12-17",
-  "evidence": "none: Slack content is private, nothing was recorded; tests use invented structure-only fixtures",
-  "notes": "Rewritten on McpRemote: reads allowlisted, send behind confirm=True with its own write-only client. Tool argument names and reply shapes are assumed, not observed. Container needs the Claude credentials file mounted read-only (human decision)."
-}

@@ -13,7 +13,7 @@ from constellation.api.routers import sessions
 from constellation.api.routers.agents import get_agent_store, get_harness_runtime
 from constellation.api.routers.onboarding import (get_broker, get_event_log, get_graph_service, get_question_service,
                                                   get_session_jobs)
-from constellation.connectors.scrub import scrub
+from constellation.redaction import scrub
 from constellation.graph.service import GraphService
 from constellation.harness.base import ToolRegistryRuntime
 from constellation.harness.chat.runner import ChatRunner, TurnInProgress

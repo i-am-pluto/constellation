@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ from constellation.vendors.models import SkillInfo
 
 MAX_SKILL_BYTES = 256 * 1024
 PLUGIN_ROOT_VAR = "${CLAUDE_PLUGIN_ROOT}"
+PYTHON_VAR = "${CONSTELLATION_PYTHON}"
 GIT_SOURCE = re.compile(r"^(https://|ssh://|git@|file://)")
 FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(\n|\Z)", re.S)
 
@@ -56,8 +58,10 @@ def _load_json(path: Path, label: str) -> Any:
 
 
 def _expand_root(value: Any, root: Path) -> Any:
+    """Fill in ${CLAUDE_PLUGIN_ROOT}, and ${CONSTELLATION_PYTHON} (the interpreter running Constellation, which
+    the built-in bundles use to start its local MCP server)."""
     if isinstance(value, str):
-        return value.replace(PLUGIN_ROOT_VAR, str(root))
+        return value.replace(PLUGIN_ROOT_VAR, str(root)).replace(PYTHON_VAR, sys.executable)
     if isinstance(value, list):
         return [_expand_root(v, root) for v in value]
     if isinstance(value, dict):
@@ -110,8 +114,8 @@ def read_plugin(path: Path) -> PluginManifest:
     for folder in [skills_dir] if isinstance(skills_dir, str) else list(skills_dir):
         base = _inside(root, folder)
         if base.is_dir():
-            skills += [_skill(root / Path(folder) / p.parent.name / "SKILL.md", root)
-                       for p in sorted(base.glob("*/SKILL.md"))]
+            # Skills may be nested (skills/notion/<name>/SKILL.md), as Claude Code allows.
+            skills += [_skill(root / Path(folder) / p.relative_to(base), root) for p in sorted(base.rglob("SKILL.md"))]
 
     servers: dict[str, dict[str, Any]] = {}
     inline = manifest.get("mcpServers")

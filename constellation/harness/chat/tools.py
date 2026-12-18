@@ -11,7 +11,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from constellation.connectors.scrub import scrub, scrub_obj
+from constellation.redaction import scrub, scrub_obj
 from constellation.graph.models import EdgeType, NodeType
 from constellation.graph.queries import low_confidence
 from constellation.harness.base import ToolSpec
@@ -149,9 +149,6 @@ class ChatTools:
         job_id = self.scan_starter(real, name or os.path.basename(real.rstrip("/")))
         return {"job_id": job_id, "link": f"/jobs/{job_id}"}
 
-    def query_connector(self, a: dict[str, Any]) -> Any:
-        return self.base.call_connector(a)
-
     def show_in_graph(self, a: dict[str, Any]) -> Any:
         nid = a["node_id"]
         if self.graph.get_node(nid) is None:
@@ -257,9 +254,6 @@ def chat_registry(graph: Any, session: Any = None, **kw: Any) -> ToolRegistry:
     add("start_scan", "Scan a repository under the repositories root, by path or by application id. Returns the job id; "
                       "progress is at /jobs/<id>.", {"app_id": _S, "path": _S, "name": _S}, [], t.start_scan)
     add("list_questions", "Open questions, optionally for one application.", {"app_id": _S}, [], t.list_questions)
-    add("query_connector", "Read from a connector attached to an application. Private sources need the person's opt-in.",
-        {"app_id": _S, "connector_id": _S, "method": _S, "args": _O}, ["app_id", "connector_id", "method"],
-        t.query_connector)
     add("show_in_graph", "Focus a node in the graph pane beside the chat.", {"node_id": _S}, ["node_id"],
         t.show_in_graph)
     r.register_async(ToolSpec(

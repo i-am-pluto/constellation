@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from constellation.connectors.scrub import scrub, scrub_obj
+from constellation.redaction import scrub, scrub_obj
 from constellation.graph.models import SOURCE_RE, Edge, Node, NodeType
 from constellation.graph.queries import low_confidence
 from constellation.questions.models import QuestionStatus

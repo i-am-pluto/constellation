@@ -28,7 +28,7 @@ from constellation.agents.store import AgentStore
 from constellation.graph.models import Edge, EdgeType, Node, NodeType, user_source
 from constellation.graph.service import GraphService
 from constellation.harness.base import ToolRegistryRuntime, RunTask, SkillRef
-from constellation.connectors.scrub import scrub, scrub_obj
+from constellation.redaction import scrub, scrub_obj
 from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.onboarding.ask import SessionContext
 from constellation.harness.onboarding.jobs import Job, JobStore, Step

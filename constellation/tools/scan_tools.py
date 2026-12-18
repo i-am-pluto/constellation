@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from constellation.connectors.scrub import scrub
+from constellation.redaction import scrub
 from constellation.tools.catalog import NUMBER, STRING, ToolCall, ToolDef, ToolFailure, has_repo, in_chat
 
 MAX_FILE_CHARS = 20_000

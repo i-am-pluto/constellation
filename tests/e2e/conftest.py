@@ -1,5 +1,4 @@
 import os
-import shutil
 from pathlib import Path
 
 import psycopg
@@ -59,8 +58,6 @@ def stub_steps(app_id=APP_ID):
             "id": "connector:communication-slack", "type": "connector", "name": "slack",
             "props": {"category": "communication", "subtype": "slack", "endpoint_ref": "SLACK_TOKEN_REF"},
             "confidence": 0.5, "path": "infer"}),
-        StubStep(tool="call_connector", args={
-            "app_id": app_id, "connector_id": "connector:communication-slack", "method": "read", "args": {}}),
     ]
 
 
@@ -84,23 +81,3 @@ def app(empty_db, monkeypatch):
 def client(app):
     with TestClient(app) as c:  # keeps the event loop alive: sessions run as background tasks
         yield c
-
-
-@pytest.fixture
-def plugins_copy(tmp_path):
-    """Copy of the shipped plugins dir plus a dummy plugin dropped in; no core file is edited."""
-    from constellation.connectors.registry import DEFAULT_PLUGINS_DIR
-
-    dst = tmp_path / "plugins"
-    shutil.copytree(DEFAULT_PLUGINS_DIR, dst, ignore=shutil.ignore_patterns("__pycache__"))
-    d = dst / "logs_search" / "dummy"
-    d.mkdir(parents=True)
-    (d / "plugin.py").write_text(
-        "from constellation.connectors.base import SubtypePlugin\n"
-        "from constellation.connectors.categories.logs_search.interface import LogsSearch\n\n\n"
-        "class Dummy(SubtypePlugin, LogsSearch):\n"
-        "    category = 'logs_search'\n    subtype = 'dummy'\n\n"
-        "    def search(self, scope, query, since=None, until=None, limit=100):\n        return []\n\n"
-        "    def raw_query(self, body):\n        return {}\n")
-    (d / "SKILL.md").write_text("Dummy subtype skill.\n")
-    return dst

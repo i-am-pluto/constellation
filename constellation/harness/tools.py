@@ -1,8 +1,7 @@
-"""Generic agent tools (T40): graph read/write, scanners, connectors, skill chain, skill scripts.
+"""Older in-process agent tools (graph read/write, scanners) used by the ToolRegistry runtime.
 
-Nothing here names a plugin or scanner: scanners come from `discover()`, connectors from
-`ConnectorTools`, and the agent picks methods/scripts guided by skills. Graph writes carry source
-`model:<id>`, capped confidence, and scrubbed text. Private sources go through the PrivacyGate.
+Replaced by the MCP tools in constellation/tools/; removed once onboarding and chat use them.
+Graph writes carry source `model:<id>`, capped confidence, and scrubbed text.
 """
 
 from __future__ import annotations
@@ -14,8 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from constellation.connectors.scrub import scrub_obj
-from constellation.connectors.tools import ConnectorTools, ToolError
+from constellation.redaction import scrub_obj
 from constellation.graph.models import Edge, EdgeType, Node, NodeType, model_source
 from constellation.harness.base import ToolSpec
 from constellation.harness.privacy import PrivacyDenied, PrivacyGate, private_source_for
@@ -105,12 +103,11 @@ _S, _O, _N = {"type": "string"}, {"type": "object"}, {"type": "number"}
 
 class HarnessTools:
     def __init__(self, graph: Any, *, model_id: str = "claude", scanners: ScannerRegistry | None = None,
-                 connectors: ConnectorTools | None = None, gate: PrivacyGate | None = None) -> None:
+                 gate: PrivacyGate | None = None) -> None:
         """graph: GraphService (needs get/list/upsert_*, neighbors, subgraph, and `store` for scans)."""
         self.graph = graph
         self.source = model_source(model_id)
         self._scanners = scanners
-        self.connectors = connectors or ConnectorTools(graph)
         self.gate = gate or PrivacyGate()
 
     @property
@@ -167,34 +164,6 @@ class HarnessTools:
                                "errors": stats.errors}
         return out
 
-    # -- connectors / skills ------------------------------------------------------------------
-    def _check_connector(self, connector_id: str) -> None:
-        node = self.graph.get_node(connector_id)
-        if node is not None:
-            self.gate.check_connector(node.props.get("category", ""), node.props.get("subtype", ""))
-
-    def list_connectors(self, a: dict[str, Any]) -> Any:
-        return self.connectors.list_connectors(a["app_id"])
-
-    def resolve_skill_chain(self, a: dict[str, Any]) -> Any:
-        chain = self.connectors.resolve_skill_chain(a["app_id"], a["connector_id"])
-        out = chain.model_dump(mode="json")
-        for key in ("app_skill", "category_skill", "subtype_skill"):
-            val = out.get(key)
-            if val and Path(val).is_file():
-                out[key + "_text"] = Path(val).read_text(encoding="utf-8")
-        return out
-
-    def call_connector(self, a: dict[str, Any]) -> Any:
-        self._check_connector(a["connector_id"])
-        res = self.connectors.call_method(a["app_id"], a["connector_id"], a["method"], **(a.get("args") or {}))
-        return scrub_obj(to_jsonable(res))
-
-    def run_skill_script(self, a: dict[str, Any]) -> Any:
-        self.gate.check_connector(a["category"], a["subtype"])
-        return self.connectors.run_script(a["category"], a["subtype"], a["script"], a.get("args"),
-                                          scope=a.get("scope"), endpoint_ref=a.get("endpoint_ref", ""))
-
     # -- registry -----------------------------------------------------------------------------
     def registry(self) -> ToolRegistry:
         r = ToolRegistry()
@@ -215,17 +184,7 @@ class HarnessTools:
         add("run_scanner", "Run a scanner on a checkout and import its result into the graph.",
             {"name": _S, "root": _S, "repo_id": _S, "repo_name": _S, "changed_files": {"type": "array"},
              "import": {"type": "boolean"}}, ["name", "root", "repo_id"], self.run_scanner)
-        add("list_connectors", "Connectors attached to an application, with edge scope.", {"app_id": _S},
-            ["app_id"], self.list_connectors)
-        add("resolve_skill_chain", "Skill chain (app, category, subtype, edge params) for a connector.",
-            {"app_id": _S, "connector_id": _S}, ["app_id", "connector_id"], self.resolve_skill_chain)
-        add("call_connector", "Call any public connector plugin method by name.",
-            {"app_id": _S, "connector_id": _S, "method": _S, "args": _O}, ["app_id", "connector_id", "method"],
-            self.call_connector)
-        add("run_skill_script", "Run a helper script shipped in a plugin's scripts/ directory.",
-            {"category": _S, "subtype": _S, "script": _S, "args": {"type": "array"}, "scope": _O,
-             "endpoint_ref": _S}, ["category", "subtype", "script"], self.run_skill_script)
         return r
 
 
-__all__ = ["HarnessTools", "ToolRegistry", "ToolError", "to_jsonable", "MODEL_MAX_CONFIDENCE"]
+__all__ = ["HarnessTools", "ToolRegistry", "to_jsonable", "MODEL_MAX_CONFIDENCE"]

@@ -104,3 +104,11 @@ def test_fetch_refuses_unknown_scheme_and_subdir_escape(tmp_path):
     plugin = make_plugin(tmp_path / "src")
     with pytest.raises(BundleError, match="outside"):
         fetch(str(plugin), tmp_path / "v", "x", subdir="../..")
+
+
+def test_reads_nested_skills(tmp_path):
+    plugin = make_plugin(tmp_path / "p", skills={})
+    nested = plugin / "skills" / "notion" / "knowledge-capture"
+    nested.mkdir(parents=True)
+    (nested / "SKILL.md").write_text("---\nname: knowledge-capture\ndescription: Save notes\n---\n")
+    assert [s.name for s in read_plugin(plugin).skills] == ["knowledge-capture"]

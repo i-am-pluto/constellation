@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from constellation.vendors import client as vendor_client
-from constellation.vendors import oauth, service, tokens
+from constellation.vendors import library, oauth, service, tokens
 from constellation.vendors.secrets import SecretKeyMissing
 from constellation.vendors.bundle import BundleError
 from constellation.vendors.models import ToolAccess, Vendor, VendorKind
@@ -49,8 +50,10 @@ def _get(store: VendorStore, vendor_id: str) -> Vendor:
 
 
 class VendorCreate(BaseModel):
-    source: str = Field(min_length=1, description="plugin: a directory or git URL; mcp: the server URL")
-    kind: VendorKind
+    catalog: str | None = None  # an id from GET /api/vendors/catalog; fills in the fields below
+    source: str | None = Field(default=None, min_length=1,
+                               description="plugin: a directory or git URL; mcp: the server URL")
+    kind: VendorKind | None = None
     name: str | None = None
     categories: list[str] = Field(default_factory=list)
     ref: str | None = None
@@ -76,8 +79,14 @@ class ToolTest(BaseModel):
     args: dict[str, Any] = Field(default_factory=dict)
 
 
+ENV_NAME = r"^[A-Z_][A-Z0-9_]*$"
+
+
 class VendorPatch(BaseModel):
     categories: list[str] | None = None
+    # Non-secret settings per server, passed to it as environment variables (e.g. KUBE_CONTEXT, DOCS_ROOT).
+    # Secrets go through POST /{id}/token instead, which encrypts them.
+    settings: dict[str, dict[str, str]] | None = None
     tool_access: dict[str, ToolAccess] | None = None  # "server:tool" -> read | write
     disabled: bool | None = None
 
@@ -87,8 +96,23 @@ def list_vendors(store: VendorStore = Depends(get_vendor_store)) -> list[Vendor]
     return store.list()
 
 
+@router.get("/catalog")
+def vendor_catalog() -> list[dict[str, Any]]:
+    """Vendors that can be added in one step: built-in local bundles and pinned official plugins."""
+    return library.CATALOG
+
+
 @router.post("", status_code=201)
 async def add_vendor(body: VendorCreate, store: VendorStore = Depends(get_vendor_store)) -> Vendor:
+    if body.catalog:
+        try:
+            entry = library.catalog_entry(body.catalog)
+        except KeyError:
+            raise _error(404, "not_in_catalog", f"no catalog entry {body.catalog!r}") from None
+        body = VendorCreate(**{k: entry[k] for k in ("source", "kind", "name", "ref", "subdir", "categories")}
+                            | body.model_dump(exclude_unset=True, exclude={"catalog"}))
+    if not body.source or not body.kind:
+        raise _error(422, "source_required", "give a catalog id, or a source and a kind")
     try:
         vendor = await asyncio.to_thread(service.new_vendor, source=body.source, kind=body.kind, name=body.name,
                                          categories=body.categories, ref=body.ref, subdir=body.subdir)
@@ -134,6 +158,15 @@ async def patch_vendor(vendor_id: str, body: VendorPatch, store: VendorStore = D
             vendor = service.set_tool_access(vendor, body.tool_access)
         except KeyError as exc:
             raise _error(422, "unknown_tool", f"no such tool: {exc.args[0]}") from None
+    if body.settings:
+        servers = {name: dict(config) for name, config in vendor.servers.items()}
+        for server, env in body.settings.items():
+            if server not in servers:
+                raise _error(422, "unknown_server", f"vendor {vendor_id} has no server {server!r}")
+            if not all(re.match(ENV_NAME, key) for key in env):
+                raise _error(422, "bad_setting", "setting names are environment variable names (A-Z, 0-9, _)")
+            servers[server]["env"] = {**(servers[server].get("env") or {}), **env}
+        update["servers"] = servers
     vendor = vendor.model_copy(update=update)
     if body.disabled is True:
         vendor = vendor.model_copy(update={"status": "disabled"})

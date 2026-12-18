@@ -1,0 +1,5 @@
+{
+  "name": "opensearch",
+  "version": "1.0.0",
+  "description": "OpenSearch or Elasticsearch logs over REST, read-only. Settings: OPENSEARCH_URL; login: OPENSEARCH_AUTHORIZATION."
+}

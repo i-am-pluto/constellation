@@ -10,7 +10,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from constellation.connectors.scrub import scrub, scrub_obj
+from constellation.redaction import scrub, scrub_obj
 from constellation.questions.models import Answer
 from constellation.questions.service import QuestionClosed
 from constellation.sessions.models import AskAnswer, AskKind, AskRequest, EventType, JobStatus, can_move

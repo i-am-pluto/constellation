@@ -10,7 +10,6 @@ from constellation.harness.privacy import GraphGrantStore, InMemoryGrantStore, P
 from constellation.harness.runtime import ToolRegistrySDKRuntime
 from constellation.harness.stub import StubRuntime, StubStep
 from constellation.harness.tools import MODEL_MAX_CONFIDENCE, HarnessTools
-from constellation.connectors.tools import ConnectorTools
 from constellation.scanners.base import Scanner, ScanResult
 from constellation.scanners.registry import ScannerRegistry
 
@@ -41,16 +40,6 @@ class FakeGraph:
         return len(facts)
 
 
-class FakePlugin:
-    def search(self, scope, query):
-        return {"hits": [query, "token=abc123secretvalue"], "scope": dict(scope)}
-
-
-class FakeRegistry:
-    def instantiate(self, category, subtype, endpoint_ref):
-        return FakePlugin()
-
-
 class DummyScanner(Scanner):
     name = "dummy"
 
@@ -79,8 +68,7 @@ def env():
         g.upsert_edge(Edge(type=t, src="application:a", dst=c, props={"index": "a-*"}, confidence=1, source="user:u"),
                       actor="user:u")
     gate = PrivacyGate()
-    ht = HarnessTools(g, model_id="m1", scanners=ScannerRegistry([DummyScanner()]),
-                      connectors=ConnectorTools(g, FakeRegistry()), gate=gate)
+    ht = HarnessTools(g, model_id="m1", scanners=ScannerRegistry([DummyScanner()]), gate=gate)
     return g, gate, ht, ht.registry()
 
 
@@ -102,26 +90,6 @@ def test_list_and_run_scanner_generic(env):
     assert reg.call("list_scanners")["result"][0]["name"] == "dummy"
     out = reg.call("run_scanner", {"name": "dummy", "root": "/tmp", "repo_id": "repository:r"})
     assert out["result"]["supported"] is True
-
-
-def test_connector_call_scrubbed_and_scope_injected(env):
-    _, _, _, reg = env
-    out = reg.call("call_connector", {"app_id": "application:a", "connector_id": "connector:logs",
-                                      "method": "search", "args": {"query": "q"}})["result"]
-    assert out["scope"] == {"index": "a-*"} and "abc123secretvalue" not in str(out)
-
-
-def test_private_source_denied_until_grant(env):
-    _, gate, _, reg = env
-    asked = []
-    gate.ask = asked.append
-    call = {"app_id": "application:a", "connector_id": "connector:chat", "method": "search", "args": {"query": "q"}}
-    out = reg.call("call_connector", call)
-    assert out.get("denied") and out["source"] == "slack"
-    assert asked and asked[0].group == "privacy"
-    assert reg.call("run_skill_script", {"category": "communication", "subtype": "slack", "script": "x.py"})["denied"]
-    gate.store.grant("slack", by="u")
-    assert "result" in reg.call("call_connector", call)
 
 
 def test_scanner_named_as_private_source_denied(env):

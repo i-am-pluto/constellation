@@ -42,7 +42,7 @@ def test_tailwind_script_is_gone():
 
 def test_nav_has_all_links():
     html = client().get("/apps").text
-    for href in ("/onboard", "/apps", "/graph", "/questions", "/board", "/connectors"):
+    for href in ("/onboard", "/apps", "/graph", "/questions", "/board"):
         assert f'href="{href}"' in html
 
 

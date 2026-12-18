@@ -7,8 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
-from constellation.api.routers.graph import LOW_CONFIDENCE, get_graph_service, get_registry
-from constellation.connectors.registry import Registry, RegistryError
+from constellation.api.routers.graph import LOW_CONFIDENCE, get_graph_service
 from constellation.config import get_settings
 from constellation.graph.models import Edge, EdgeType, Node, NodeType
 from constellation.graph.service import GraphService
@@ -40,17 +39,7 @@ def get_app_jobs() -> JobStore | None:
     return JobStore(url) if url else None
 
 
-def _verification(node: Node, reg: Registry) -> dict[str, Any] | None:
-    """For a connector node: None when its plugin is verified, else the badge tooltip text."""
-    cat, sub = node.props.get("category"), node.props.get("subtype")
-    try:
-        info = reg.plugin(str(cat), str(sub)).as_data()
-    except RegistryError:
-        return {"notes": f"plugin {cat}/{sub} is not installed, so it cannot be verified"}
-    return None if info["verified"] else {"notes": info["verification_notes"] or "not verified"}
-
-
-def app_view(svc: GraphService, app: Node, reg: Registry | None = None) -> dict[str, Any]:
+def app_view(svc: GraphService, app: Node) -> dict[str, Any]:
     out = _live(svc.list_edges(src=app.id, limit=5000))
     inc = _live(svc.list_edges(dst=app.id, limit=5000))
     cache: dict[str, Node | None] = {}
@@ -66,10 +55,7 @@ def app_view(svc: GraphService, app: Node, reg: Registry | None = None) -> dict[
         for e in edges:
             other = node(getattr(e, end))
             if e.type in types and other is not None:
-                it = _item(e, other)
-                if reg is not None and other.type == NodeType.CONNECTOR:
-                    it["unverified"] = _verification(other, reg)
-                res.append(it)
+                res.append(_item(e, other))
         return res
 
     repositories = items([e for e in inc if e.type == EdgeType.CONTAINS], (EdgeType.CONTAINS,), "src")
@@ -124,14 +110,13 @@ def app_session(request: Request, app_id: str, jobs: JobStore | None = Depends(g
 
 
 @router.get("/apps/{app_id:path}", response_class=HTMLResponse)
-def app_detail(app_id: str, request: Request, svc: GraphService = Depends(get_graph_service),
-               reg: Registry = Depends(get_registry)) -> HTMLResponse:
+def app_detail(app_id: str, request: Request, svc: GraphService = Depends(get_graph_service)) -> HTMLResponse:
     try:
         node = svc.get_node(app_id)
         if node is None or node.type != NodeType.APPLICATION or node.tombstoned:
             node, view = None, {}
         else:
-            view = app_view(svc, node, reg)
+            view = app_view(svc, node)
     except Exception:
         return _render(request, "apps/detail.html", {"error": True, "app_id": app_id}, 503)
     if node is None:

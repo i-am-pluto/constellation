@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from constellation.connectors.scrub import scrub
+from constellation.redaction import scrub
 from constellation.harness.base import RunEvent, RunResult
 
 MAX_TOOL_RESULT_CHARS = 4000

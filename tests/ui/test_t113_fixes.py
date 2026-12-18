@@ -172,7 +172,7 @@ def test_d71_wide_pages_use_main_class_not_has_selector():
     c = TestClient(app)
     for path in ("/board", "/graph", "/onboard"):
         assert '<main class="wide">' in c.get(path).text, path
-    assert '<main class="">' in c.get("/connectors").text
+    assert '<main class="">' in c.get("/jobs").text
     css = "".join((UI / "static" / p).read_text() for p in ("css/app.css", "workspace/workspace.css", "graph/graph.css"))
     assert ":has(" not in css and "main.wide" in css
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from constellation.connectors.scrub import scrub_obj
+from constellation.redaction import scrub_obj
 from constellation.graph.models import SOURCE_RE, Edge, EdgeType, Node, NodeType
 from constellation.harness.base import ToolSpec
 from constellation.harness.tools import HarnessTools, ToolRegistry

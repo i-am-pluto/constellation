@@ -76,3 +76,23 @@ def test_update_refetches_and_reports_drift(client, tmp_path):
     body = updated.json()
     assert {s["name"] for s in body["skills"]} == {"notes-docs", "notes-comms"}
     assert set(body["drift"]) == {"removed: echo", "removed: shout"}
+
+
+def test_catalog_add_local_bundle_and_settings(client, tmp_path):
+    catalog = client.get("/api/vendors/catalog").json()
+    assert {"markdown-docs", "notion", "slack"} <= {e["id"] for e in catalog}
+    created = client.post("/api/vendors", json={"catalog": "markdown-docs"})
+    assert created.status_code == 201, created.text
+    vendor = created.json()
+    assert vendor["categories"] == ["docs"] and vendor["status"] == "ready"
+    assert "markdown_read" in {t["name"] for t in vendor["tools"]}
+    docs = tmp_path / "docs-root"
+    docs.mkdir()
+    (docs / "README.md").write_text("# Hello\n")
+    patched = client.patch("/api/vendors/markdown-docs", json={"settings": {"markdown-docs": {"DOCS_ROOT": str(docs)}}})
+    assert patched.json()["servers"]["markdown-docs"]["env"] == {"DOCS_ROOT": str(docs)}
+    tested = client.post("/api/vendors/markdown-docs/test", json={"tool": "markdown_list"})
+    assert tested.json()["ok"] is True and "Hello" in tested.json()["content"]
+    bad = client.patch("/api/vendors/markdown-docs", json={"settings": {"markdown-docs": {"bad name": "x"}}})
+    assert bad.status_code == 422
+    assert client.post("/api/vendors", json={"catalog": "nope"}).status_code == 404

@@ -1,6 +1,0 @@
-{
-  "verified": true,
-  "checked_on": "2026-12-17",
-  "evidence": "local tests",
-  "notes": "Local filesystem plugin; behaviour is covered by local tests, no external service involved."
-}

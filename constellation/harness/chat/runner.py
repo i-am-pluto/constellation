@@ -16,7 +16,7 @@ from typing import Any
 from constellation.agents.models import AgentDef
 from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
-from constellation.connectors.scrub import scrub, scrub_obj
+from constellation.redaction import scrub, scrub_obj
 from constellation.harness.base import ToolRegistryRuntime, RunTask
 from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.onboarding.ask import SessionContext

@@ -29,7 +29,7 @@
 {% for i in items %}
 <tr{% if i.low %} class="low"{% endif %}>
 <td><a href="/graph?root={{ i.id|urlencode }}">{{ i.name }}</a>
-{% if i.unverified %}<span class="badge badge-info" title="{{ i.unverified.notes }}">unverified</span>{% endif %}</td>
+</td>
 <td>{{ i.relation }}</td>
 <td>{% for k, v in i.scope.items() %}{% if v is mapping %}{% for kk, vv in v.items() %}{{ k }}.{{ kk }}={{ vv }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ k }}={{ v }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
 <td>{{ "%.2f"|format(i.confidence) }}</td><td class="nowrap">{{ i.last_verified or "-" }}</td>

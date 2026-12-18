@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from constellation.board.models import BOARD_COLUMNS, TRANSITIONS, TaskProps, TaskStatus
-from constellation.connectors.scrub import scrub
+from constellation.redaction import scrub
 from constellation.graph.models import Edge, EdgeType, Node, NodeType
 from constellation.graph.service import GraphService, GraphValidationError
 

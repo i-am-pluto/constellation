@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
 from constellation.config import get_settings
-from constellation.connectors.scrub import scrub_obj
+from constellation.redaction import scrub_obj
 from constellation.harness.onboarding.jobs import Job, JobStore
 from constellation.harness.transcripts import list_transcript
 

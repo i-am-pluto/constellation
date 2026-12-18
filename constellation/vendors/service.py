@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from constellation.config import data_dir
-from constellation.connectors.scrub import scrub
+from constellation.redaction import scrub
 from constellation.vendors import bundle
 from constellation.vendors.client import LoginExpired
 from constellation.vendors.inspect import NeedsLogin, list_tools, merge_inspection

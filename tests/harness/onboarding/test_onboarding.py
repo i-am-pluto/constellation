@@ -61,8 +61,6 @@ def steps_for(app_id):
             "id": "connector:communication-slack", "type": "connector", "name": "slack",
             "props": {"category": "communication", "subtype": "slack", "endpoint_ref": "SLACK_TOKEN_REF"},
             "confidence": 0.5, "path": "infer"}),
-        StubStep(tool="call_connector", args={
-            "app_id": app_id, "connector_id": "connector:communication-slack", "method": "read", "args": {}}),
     ]
 
 
@@ -125,14 +123,10 @@ def test_end_to_end_onboarding_on_empty_database(env, svc, repo):
     assert logs.source == "model:stub:scan/tree-sitter" and logs.props == {"index_pattern": "checkout-*"}
     assert svc.get_edge("alerts_to:application:checkout>connector:logs_search-opensearch") is None
     assert "path" in runtime.calls[4]["error"]
-    assert runtime.calls[-1]["denied"] is True
 
-    # layer 3: questions generated, the denied private source surfaces as an opt-in question
+    # layer 3: questions generated
     l3 = steps["layer3_questions"]["counts"]
-    assert l3["privacy_questions"] == 1 and l3["questions"] >= 1
-    with psycopg.connect(svc.store.database_url) as c:
-        row = c.execute("SELECT status, group_key FROM questions WHERE id = 'grant:slack'").fetchone()
-    assert row == ("open", "application:checkout/privacy")
+    assert l3["questions"] >= 1
 
 
 def test_reonboarding_is_incremental(env, svc, repo):

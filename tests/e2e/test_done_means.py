@@ -8,8 +8,6 @@ from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
 from constellation.api.routers import graph as graph_router
-from constellation.connectors.registry import Registry
-from constellation.connectors.skillchain import resolve
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "fixtures" / "sample-app"
@@ -37,7 +35,7 @@ def test_startup_serves_health_pages_and_wiring(client, app):
     assert client.get("/api/health").json() == {"status": "ok"}
     r = client.get("/", follow_redirects=False)
     assert r.status_code in (302, 307) and r.headers["location"] == "/chat"
-    for page in ("/onboard", "/apps", "/graph", "/questions", "/board", "/jobs", "/connectors"):
+    for page in ("/onboard", "/apps", "/graph", "/questions", "/board", "/jobs"):
         assert client.get(page).status_code == 200, page
     assert 'class="main"' in client.get("/graph").text  # graph page extends base.html
     types = client.get("/api/edge-types").json()
@@ -96,43 +94,7 @@ def test_onboarding_end_to_end_on_empty_database(client, app):
 
     qs = client.get("/api/questions").json()
     assert qs and {"id", "group", "subject_id", "text", "proposed", "confidence", "status"} <= set(qs[0])
-    assert any(q["id"] == "grant:slack" and q["group"] == f"{APP_ID}/privacy" for q in qs)
     assert any(q["group"].startswith(APP_ID) for q in qs)
-
-
-# ------------------------------------------------------------------ privacy grant through the API
-def test_privacy_grant_answer_records_grant(client, app):
-    onboard(client)
-    graph = app.state.graph_service
-    from constellation.harness.privacy import GraphGrantStore
-
-    assert not GraphGrantStore(graph).is_granted("slack")
-    r = client.post("/api/questions/grant:slack/answer", json={"action": "accept"})
-    assert r.status_code == 200 and r.json()["question"]["status"] == "answered"
-    assert GraphGrantStore(graph).is_granted("slack")
-    party = graph.get_node("party:user")
-    assert party.locked and party.source == "user:local"
-
-
-# ------------------------------------------------------------------ Done 3: dummy plugin drop-in
-def test_dummy_plugin_listed_and_resolves_skill_chain(client, app, plugins_copy):
-    from constellation.graph.models import Edge, EdgeType, Node, NodeType
-
-    reg = Registry(plugins_dir=plugins_copy, use_entry_points=False).discover()
-    app.dependency_overrides[graph_router.get_registry] = lambda: reg
-    plugins = client.get("/api/connectors/plugins", params={"category": "logs_search"}).json()
-    assert "dummy" in {p["subtype"] for p in plugins}
-    assert not reg.errors, reg.errors
-    # the shipped default registry does not know it: nothing in core changed
-    assert "dummy" not in {p.subtype for p in Registry(use_entry_points=False).discover().plugins()}
-
-    application = Node(id=APP_ID, type=NodeType.APPLICATION, name="sample-app", confidence=1, source="user:t")
-    conn = Node(id="connector:dummy", type=NodeType.CONNECTOR, name="dummy", confidence=1, source="user:t",
-                props={"category": "logs_search", "subtype": "dummy", "endpoint_ref": "DUMMY_URL"})
-    edge = Edge(type=EdgeType.LOGS_IN, src=APP_ID, dst=conn.id, props={"index": "x-*"}, confidence=1, source="user:t")
-    chain = resolve(application, conn, edge, reg)
-    assert [k for k, _ in chain.ordered()] == ["category", "subtype", "edge_params"]
-    assert chain.subtype_skill.endswith("dummy/SKILL.md") and chain.edge_params == {"index": "x-*"}
 
 
 # ------------------------------------------------------------------ Done 4: gap found and fixed, user answer locked
@@ -191,8 +153,8 @@ def test_board_task_gets_concerns_edges(client, app):
 # ------------------------------------------------------------------ hygiene
 CORE = ["constellation/graph", "constellation/harness", "constellation/api/app.py",
         "constellation/scanners/base.py", "constellation/scanners/registry.py", "constellation/scanners/importer.py",
-        "constellation/connectors/base.py", "constellation/connectors/registry.py",
-        "constellation/connectors/skillchain.py", "constellation/connectors/tools.py"]
+        "constellation/vendors/models.py", "constellation/vendors/service.py", "constellation/vendors/bundle.py",
+        "constellation/vendors/inspect.py", "constellation/tools"]
 CORE_ROUTERS = ["graph.py", "tasks.py", "questions.py", "onboarding.py", "agents.py", "backstage.py"]
 VENDORS = re.compile(r"\b(jira|gitlab|slack|opensearch|kubectl|datadog|github|pagerduty|confluence)\b", re.I)
 ALLOWED_VENDOR_FILES = {"constellation/harness/privacy.py", "constellation/harness/onboarding/orchestrator.py",

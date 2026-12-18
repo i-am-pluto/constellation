@@ -8,7 +8,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from constellation.connectors.scrub import scrub_obj
+from constellation.redaction import scrub_obj
 
 MAX_TOOL_RESULT_CHARS = 4000
 TRUNCATION_MARKER = "...[truncated]"

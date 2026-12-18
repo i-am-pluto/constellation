@@ -16,7 +16,7 @@ import httpx2
 from mcp.shared.auth import OAuthToken
 from pydantic import BaseModel
 
-from constellation.connectors.scrub import scrub
+from constellation.redaction import scrub
 from constellation.vendors import tokens
 from constellation.vendors.inspect import NeedsLogin, open_session
 from constellation.vendors.store import VendorStore

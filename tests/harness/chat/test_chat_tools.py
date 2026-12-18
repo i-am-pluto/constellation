@@ -80,7 +80,7 @@ async def _call_and_answer(env, name, args, action, value=None):
 def test_registry_shape(env):
     names = env.reg.names()
     for n in ("list_applications", "get_application", "list_gaps", "explain", "search_graph", "start_scan",
-              "list_questions", "propose_answer", "propose_change", "query_connector", "show_in_graph",
+              "list_questions", "propose_answer", "propose_change", "show_in_graph",
               "ask_user", "graph_get_node"):
         assert n in names
     assert not [n for n in names if "delete" in n.lower() or "remove" in n.lower()]
@@ -157,14 +157,6 @@ def test_show_in_graph(env):
     assert ev and ev[-1].payload["focus"] == APP
     assert "no node" in err(env, "show_in_graph", node_id="party:ghost")["error"]
     assert chat_registry(env.svc).call("show_in_graph", {"node_id": APP})["result"]["shown"] is False
-
-
-def test_query_connector_private_denied_and_error(env):
-    _node(env.svc, "connector:chat1", "chat1", category="communication", subtype="slack")
-    out = env.reg.call("query_connector", {"app_id": APP, "connector_id": "connector:chat1", "method": "x"})
-    assert out.get("denied") is True and out["source"]
-    assert "error" in env.reg.call("query_connector", {"app_id": APP, "connector_id": "connector:none",
-                                                       "method": "x"})
 
 
 def test_propose_change_writes_only_after_accept(env):

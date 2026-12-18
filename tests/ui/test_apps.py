@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 from constellation.api.app import create_app
 from constellation.api.routers import graph as graph_router
 from constellation.api.routers import pages_apps
-from constellation.connectors.registry import Registry
 from constellation.graph.models import Edge, Node
 from constellation.harness.onboarding.jobs import Job
 
@@ -37,28 +36,6 @@ def E(t, s, d, conf=0.9, **props):
                 last_verified_at=datetime(2026, 12, 2, tzinfo=timezone.utc))
 
 
-PLUGIN_SRC = """
-from constellation.connectors.plugins.communication.webhook.plugin import WebhookPlugin as _Base
-
-
-class P(_Base):
-    category = "communication"
-    subtype = "{sub}"
-"""
-
-
-@pytest.fixture(scope="module")
-def temp_registry(tmp_path_factory):
-    """Temp plugin dir: communication/guessed (unverified, notes set) and communication/solid (verified)."""
-    root = tmp_path_factory.mktemp("plugins")
-    for sub, verified, notes in (("guessed", False, "tool names are assumed"), ("solid", True, "covered by tests")):
-        d = root / "communication" / sub
-        d.mkdir(parents=True)
-        (d / "plugin.py").write_text(PLUGIN_SRC.format(sub=sub))
-        (d / "verification.json").write_text(f'{{"verified": {str(verified).lower()}, "notes": "{notes}"}}')
-    return Registry(plugins_dir=root, use_entry_points=False).discover()
-
-
 class FakeJobs:
     def __init__(self, jobs=(), fail=False):
         self.jobs, self.fail = list(jobs), fail
@@ -77,11 +54,9 @@ class BrokenService(FakeService):
         raise RuntimeError("graph down")
 
 
-def client(nodes, edges, registry=None, jobs=None, service=None):
+def client(nodes, edges, jobs=None, service=None):
     app = create_app()
     app.dependency_overrides[graph_router.get_graph_service] = lambda: (service or FakeService(nodes, edges))
-    if registry is not None:
-        app.dependency_overrides[graph_router.get_registry] = lambda: registry
     app.dependency_overrides[pages_apps.get_app_jobs] = lambda: jobs
     return TestClient(app)
 
@@ -153,33 +128,6 @@ def test_detail_gaps_and_404():
     assert "No repository linked" in h and "state-empty" in h
     assert c.get("/apps/application:nope").status_code == 404
     assert c.get("/apps/repository:mono").status_code == 404
-
-
-def _conn_graph(sub):
-    nodes = [N("application:pay"), N("connector:c1", props={"category": "communication", "subtype": sub})]
-    return nodes, [E("notifies_via", "application:pay", "connector:c1")]
-
-
-def test_unverified_badge_for_guessed_plugin_only(temp_registry):
-    h = client(*_conn_graph("guessed"), registry=temp_registry).get("/apps/application:pay").text
-    assert ">unverified<" in h and 'title="tool names are assumed"' in h
-    h = client(*_conn_graph("solid"), registry=temp_registry).get("/apps/application:pay").text
-    assert "c1" in h and "unverified" not in h
-
-
-def test_unverified_badge_for_real_guessed_plugin():
-    nodes = [N("application:pay"), N("connector:s", props={"category": "communication", "subtype": "slack"}),
-             N("connector:w", props={"category": "communication", "subtype": "webhook"})]
-    edges = [E("notifies_via", "application:pay", "connector:s"), E("notifies_via", "application:pay", "connector:w")]
-    h = client(nodes, edges).get("/apps/application:pay").text
-    assert h.count(">unverified<") == 1  # slack guessed, webhook verified
-
-
-def test_unknown_plugin_is_unverified(temp_registry):
-    nodes = [N("application:pay"), N("connector:x", props={"category": "nope", "subtype": "none"})]
-    h = client(nodes, [E("notifies_via", "application:pay", "connector:x")], registry=temp_registry).get(
-        "/apps/application:pay").text
-    assert ">unverified<" in h and "not installed" in h
 
 
 def _job(status, jid="sess-1"):

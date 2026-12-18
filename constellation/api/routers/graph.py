@@ -1,4 +1,4 @@
-"""Graph API: nodes, edges, graph view, application neighborhood, connector registry (read-only).
+"""Graph API: nodes, edges, graph view, application neighborhood.
 
 All graph access goes through `GraphService` obtained from the `get_graph_service` dependency
 (override it in tests with `app.dependency_overrides`). API writes are user writes (confidence 1.0,
@@ -15,7 +15,6 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 
-from constellation.connectors.registry import Registry, default_registry
 from constellation.graph.models import Edge, Node, NodeType
 from constellation.graph.service import GraphService, GraphValidationError
 
@@ -40,9 +39,6 @@ def get_graph_service(request: Request) -> GraphService:
         svc = request.app.state.graph_service = GraphService(PostgresGraphStore(url))
     return svc
 
-
-def get_registry() -> Registry:
-    return default_registry()
 
 
 class Writer(BaseModel):
@@ -300,15 +296,3 @@ def edge_types(svc: GraphService = Depends(get_graph_service)) -> list[dict[str,
     return [{"name": t["name"], "description": t["description"],
              "allowed": [{"src": p["src_type"], "dst": p["dst_type"]} for p in pairs if p["edge_type"] == t["name"]]}
             for t in types]
-
-
-# ------------------------------------------------------------------ connector registry (read-only)
-
-@router.get("/api/connectors/categories")
-def connector_categories(reg: Registry = Depends(get_registry)) -> list[dict[str, Any]]:
-    return [c.as_data() for c in reg.categories()]
-
-
-@router.get("/api/connectors/plugins")
-def connector_plugins(category: str | None = None, reg: Registry = Depends(get_registry)) -> list[dict[str, Any]]:
-    return [p.as_data() for p in reg.plugins(category)]

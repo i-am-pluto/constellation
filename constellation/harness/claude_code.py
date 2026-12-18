@@ -25,7 +25,7 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from constellation.connectors.scrub import scrub
+from constellation.redaction import scrub
 from constellation.harness.base import EventCallback, Readiness, RunRequest, RunResult
 from constellation.harness.stream import StreamMapper
 

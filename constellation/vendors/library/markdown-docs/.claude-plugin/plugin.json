@@ -1,0 +1,5 @@
+{
+  "name": "markdown-docs",
+  "version": "1.0.0",
+  "description": "Docs as Markdown files in a local folder or git checkout. Setting: DOCS_ROOT."
+}
