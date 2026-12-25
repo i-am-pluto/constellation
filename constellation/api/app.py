@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib
 import pkgutil
 from pathlib import Path
@@ -68,6 +69,31 @@ def _start_scan_callback(app: FastAPI, graph: Any, jobs: Any, agents: Any, servi
     return start_scan
 
 
+def _schedule_loops(app: FastAPI, services: Any, agents: Any, events: Any) -> None:
+    """Run the loop scheduler for as long as the app is up."""
+    from constellation.api.routers.onboarding import get_base_url
+    from constellation.loops.runner import LoopRunner
+    from constellation.loops.scheduler import Scheduler
+
+    outer = app.router.lifespan_context
+
+    @contextlib.asynccontextmanager
+    async def lifespan(a: Any):
+        runner = LoopRunner(graph=services.graph, loops=services.loops, runtime=a.state.harness_runtime,
+                            services=services, tokens=a.state.run_tokens, base_url=get_base_url(), agents=agents,
+                            events=events)
+        a.state.scheduler = scheduler = Scheduler(services.loops, runner)
+        async with outer(a) as state:
+            scheduler.recover()
+            task = asyncio.create_task(scheduler.forever())
+            try:
+                yield state
+            finally:
+                task.cancel()
+
+    app.router.lifespan_context = lifespan
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Constellation")
     app.state.settings = get_settings()
@@ -91,6 +117,7 @@ def create_app() -> FastAPI:
         from constellation.graph.migrate import run_migrations
         from constellation.graph.service import GraphService
         from constellation.graph.store import PostgresGraphStore
+        from constellation.loops.store import LoopStore
         from constellation.onboarding.jobs import JobStore
         from constellation.questions.service import QuestionService
         from constellation.sessions.store import PostgresEventLog
@@ -108,6 +135,7 @@ def create_app() -> FastAPI:
         proposals = ProposalService(url)
         vendors = VendorStore(url)
         services = ToolServices(graph=graph, questions=questions, proposals=proposals, vendors=vendors)
+        services.loops = LoopStore(url)
         services.start_scan = _start_scan_callback(app, graph, jobs, agents, services, app.state.run_tokens, events)
 
         app.state.graph_service = graph
@@ -119,6 +147,7 @@ def create_app() -> FastAPI:
         app.state.vendors = vendors
         app.state.tool_services = services
         mount_tools(app, services, app.state.run_tokens)
+        _schedule_loops(app, services, agents, events)
 
     @app.get("/", include_in_schema=False)
     def index() -> RedirectResponse:

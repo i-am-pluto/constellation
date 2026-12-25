@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from constellation.redaction import scrub, scrub_obj
 from constellation.graph.models import Edge, Node
 from constellation.questions.models import QuestionStatus
-from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat
+from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat, talking
 
 PENDING_NOTE = "A person will accept or reject this in the chat. Do not wait for it; finish your reply."
 
@@ -89,5 +89,5 @@ TOOLS = [
             {"question_id": STRING, "action": {"type": "string", "enum": ["accept", "reject", "edit"]},
              "value": OBJECT, "reason": STRING}, ["question_id", "action", "reason"], False, propose_answer, in_chat),
     ToolDef("show_in_graph", "Highlight nodes in the graph next to the chat.",
-            {"node_ids": {"type": "array", "items": STRING}}, ["node_ids"], True, show_in_graph, in_chat),
+            {"node_ids": {"type": "array", "items": STRING}}, ["node_ids"], True, show_in_graph, talking),
 ]

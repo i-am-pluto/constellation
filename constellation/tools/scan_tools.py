@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from constellation.redaction import scrub
-from constellation.tools.catalog import NUMBER, STRING, ToolCall, ToolDef, ToolFailure, has_repo, in_chat
+from constellation.tools.catalog import NUMBER, STRING, ToolCall, ToolDef, ToolFailure, has_repo, talking
 
 MAX_FILE_CHARS = 20_000
 MAX_LISTED_FILES = 300
@@ -69,5 +69,5 @@ TOOLS = [
             has_repo),
     ToolDef("start_scan", "Onboard a repository: scan the checkout at `path` (under the repositories root) into "
             "the graph. Returns at once with a job id.", {"path": STRING, "name": STRING}, ["path"], False,
-            start_scan, in_chat),
+            start_scan, talking),
 ]

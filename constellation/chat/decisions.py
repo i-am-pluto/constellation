@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from constellation.chat.proposals import Proposal
+from constellation.loops.planning import apply_plan
 from constellation.questions.models import Answer
 from constellation.redaction import scrub
 from constellation.vendors import client
@@ -32,6 +33,8 @@ async def _apply(services: Any, proposal: Proposal, by: str) -> tuple[bool, dict
         question, _ = services.questions.answer(Answer(question_id=p["question_id"], action=p["action"],
                                                        value=p.get("value"), answered_by=by))
         return True, {"question_id": question.id, "status": question.status.value}
+    if proposal.kind == "loop":
+        return True, apply_plan(services.graph, services.loops, p["spec"], proposal.chat_id)
     result = await client.call_tool(p["vendor_id"], p["server"], p["tool"], p.get("args") or {},
                                     services.vendors.database_url)
     return result.ok, result.model_dump()

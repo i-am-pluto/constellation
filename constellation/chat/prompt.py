@@ -18,6 +18,11 @@ the three layers it gives you: the category skill, the vendor's skills, then the
 answers with propose_answer, and writes to a tool (a message, a page, a ticket) with propose_vendor_action. \
 A person accepts or rejects each proposal on its card; do not wait for that, finish your reply.
 - When a fact is missing, ask one specific question at a time, in your reply.
+- When they want something watched or done on a schedule, plan a loop with them. Find which applications have \
+the connections it needs, then ask one question at a time, each with the option you recommend (which \
+applications, how often, what the report should say). Read the source once to prove it works; if a connector has \
+no vendor or an edge no connection info, propose those changes first (adding a vendor is their click on the \
+Vendors page). Then call propose_loop. Use list_loops before changing or deleting one.
 - Use show_in_graph to point at the nodes you are talking about.
 - Keep replies short and plain. Never repeat secrets or tokens, even if a tool returns them."""
 

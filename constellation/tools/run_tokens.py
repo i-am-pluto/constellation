@@ -18,6 +18,7 @@ class RunContext(BaseModel):
     run_id: str
     chat_id: str | None = None  # set for chat turns: proposals go to this chat
     job_id: str | None = None  # set for onboarding runs
+    loop_id: str | None = None  # set for scheduled runs: nobody is there, so nothing gets started
     application_id: str | None = None  # the application the run is about, if any
     repo_root: str | None = None  # onboarding: the checkout the agent may read files from
     may_write_model_facts: bool = False  # onboarding may record facts (as model facts); chat only proposes

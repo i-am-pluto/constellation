@@ -44,6 +44,7 @@ class ToolServices:
     proposals: Any
     start_scan: Callable[[str, str | None], str] | None = None
     vendors: Any = None  # VendorStore, for the connection tools
+    loops: Any = None  # LoopStore, for the loop tools
 
 
 def constellation_mcp_config(base_url: str, token: str) -> dict[str, Any]:
