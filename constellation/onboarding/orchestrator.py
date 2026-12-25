@@ -84,6 +84,15 @@ def ids_for(name: str) -> tuple[str, str]:
     return f"application:{slug}", f"repository:{slug}"
 
 
+def check_scan_target(graph: GraphService, *, name: str, path: str) -> None:
+    """Refuse a scan that would re-point an onboarded application at a different checkout (the chat agent picks
+    the name, and seeding writes it as the person's locked fact)."""
+    repo = graph.get_node(ids_for(name)[1])
+    known = (repo.props or {}).get("path") if repo else None
+    if known and os.path.realpath(known) != os.path.realpath(path):
+        raise ValueError(f"{name!r} is already onboarded from {known}; pick another name for {path}")
+
+
 def seed_graph(graph: GraphService, *, name: str, user: str, path: str | None, repo_url: str | None,
                aliases: list[str]) -> tuple[str, str]:
     """User-named Application (source user:<id>, confidence 1.0, locked), Repository and `contains` edge."""

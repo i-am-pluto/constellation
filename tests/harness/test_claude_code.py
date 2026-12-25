@@ -128,3 +128,11 @@ def test_nonzero_exit_reports_stderr_tail_without_env(fake, monkeypatch):
     assert not result.ok and result.error_code == "harness_failed"
     assert "exited with code 2" in result.error and "boom" in result.error
     assert "abcdefghijklmnop" not in result.error  # scrubbed
+
+
+def test_cli_does_not_inherit_server_secrets(fake, monkeypatch):
+    """The CLI starts vendor servers and plugin hooks: they must not get the encryption key or the database URL."""
+    monkeypatch.setenv("CONSTELLATION_SECRET_KEY", "fernet-key")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@h/db")
+    run(fake, request())
+    assert fake.recorded()["env_keys"] == []

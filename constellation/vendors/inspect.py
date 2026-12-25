@@ -15,6 +15,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from constellation.config import child_env
 from constellation.vendors.models import VendorTool
 
 CONNECT_TIMEOUT_S = 30
@@ -29,7 +30,7 @@ async def open_session(server: dict[str, Any], headers: dict[str, str], auth: ht
     """An initialized MCP ClientSession to one server config (stdio or http). Raises NeedsLogin on a 401."""
     if server.get("type", "stdio") == "stdio":
         params = StdioServerParameters(command=server["command"], args=list(server.get("args") or []),
-                                       env={**os.environ, **(server.get("env") or {})}, cwd=server.get("cwd"))
+                                       env=child_env(server.get("env") or {}), cwd=server.get("cwd"))
         with open(os.devnull, "w") as quiet:  # the server's own log lines are not ours to show
             async with stdio_client(params, errlog=quiet) as (read, write):
                 async with ClientSession(read, write) as session:

@@ -64,3 +64,20 @@ def needs_login_server():
 def test_http_401_means_needs_login(needs_login_server):
     with pytest.raises(NeedsLogin):
         asyncio.run(list_tools("remote", {"type": "http", "url": needs_login_server}, {}))
+
+
+def test_stdio_vendor_does_not_inherit_server_secrets(monkeypatch):
+    """Vendor code (possibly fetched from git) must not get the encryption key or the database URL."""
+    monkeypatch.setenv("CONSTELLATION_SECRET_KEY", "fernet-key")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@h/db")
+    seen = {}
+
+    def fake_stdio_client(params, errlog=None):
+        seen["env"] = params.env
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr("constellation.vendors.inspect.stdio_client", fake_stdio_client)
+    with pytest.raises(RuntimeError):
+        asyncio.run(list_tools("echo", {**echo_stdio(), "env": {"TOKEN": "t"}}, {}))
+    assert "CONSTELLATION_SECRET_KEY" not in seen["env"] and "DATABASE_URL" not in seen["env"]
+    assert seen["env"]["TOKEN"] == "t" and "PATH" in seen["env"]

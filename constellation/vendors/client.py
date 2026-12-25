@@ -22,7 +22,7 @@ from constellation.vendors.inspect import NeedsLogin, open_session
 from constellation.vendors.store import VendorStore
 
 log = logging.getLogger(__name__)
-REFRESH_MARGIN = timedelta(seconds=60)
+REFRESH_MARGIN = timedelta(minutes=15)  # the CLI cannot refresh a token mid-run: leave room for a long run
 LOGIN_EXPIRED = "login expired: reconnect the vendor"
 MAX_TOOL_OUTPUT_CHARS = 20_000
 
@@ -100,10 +100,10 @@ async def server_config(vendor_id: str, server: str, config: dict[str, Any],
     return config
 
 
-def mark_needs_login(vendor_id: str, database_url: str | None = None) -> None:
+def mark_needs_login(vendor_id: str, database_url: str | None = None, error: str = LOGIN_EXPIRED) -> None:
     store = VendorStore(_database_url(database_url))
     vendor = store.get(vendor_id)
-    store.save(vendor.model_copy(update={"status": "needs_login", "error": LOGIN_EXPIRED}))
+    store.save(vendor.model_copy(update={"status": "needs_login", "error": error}))
 
 
 async def call_tool(vendor_id: str, server: str, tool: str, args: dict[str, Any],

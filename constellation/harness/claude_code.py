@@ -26,7 +26,8 @@ import uuid
 from pathlib import Path
 
 from constellation.redaction import scrub
-from constellation.harness.base import EventCallback, Readiness, RunRequest, RunResult
+from constellation.config import child_env
+from constellation.harness.base import EventCallback, Readiness, RunRequest, RunResult, write_mcp_config
 from constellation.harness.stream import StreamMapper
 
 MODE = "claude-code"
@@ -85,7 +86,7 @@ class ClaudeCodeRuntime:
 
     @staticmethod
     def _env() -> dict[str, str]:
-        return {k: v for k, v in os.environ.items() if k != NESTED_SESSION_VAR}
+        return {k: v for k, v in child_env().items() if k != NESTED_SESSION_VAR}
 
     # ------------------------------------------------------------------ run
 
@@ -97,11 +98,8 @@ class ClaudeCodeRuntime:
             raise ValueError("resume needs a session_id")
         session_id = request.session_id or str(uuid.uuid4())
         workdir = tempfile.mkdtemp(prefix="constellation-run-")
-        config_path = os.path.join(workdir, ".mcp-config.json")
         try:
-            fd = os.open(config_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w") as f:
-                json.dump({"mcpServers": request.mcp_servers}, f)
+            config_path = write_mcp_config(workdir, request.mcp_servers)
             # The config file sits in the working directory but the CLI ignores project files there:
             # only --mcp-config is read (--strict-mcp-config), and a dot-file is no CLAUDE.md.
             return await self._spawn(request, config_path, session_id, workdir, on_event)

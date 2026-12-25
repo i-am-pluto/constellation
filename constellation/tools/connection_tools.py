@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from constellation.redaction import scrub, scrub_obj
+from constellation.redaction import scrub
 from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat
 from constellation.tools.proposal_tools import PENDING_NOTE
 from constellation.vendors.skill_stack import connections_for, skill_stack
@@ -67,7 +67,7 @@ def propose_vendor_action(call: ToolCall) -> Any:
     proposal = call.services.proposals.create(
         chat_id=call.context.chat_id, kind="vendor_write",
         payload={"vendor_id": vendor_id, "vendor": vendor.name, "server": server, "tool": tool_name,
-                 "args": scrub_obj(args)},
+                 "args": args},  # unredacted: the person accepts, and the vendor receives, exactly these
         reason=scrub(str(call.args.get("reason") or "")))
     return {"proposal_id": proposal.id, "status": "pending", "note": PENDING_NOTE}
 

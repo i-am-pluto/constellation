@@ -19,6 +19,7 @@ from constellation.tools.catalog import CONSTELLATION_SERVER, CONSTELLATION_SERV
 from constellation.tools.run_tokens import RunContext
 from constellation.vendors import client as vendor_client
 from constellation.vendors.client import LoginExpired
+from constellation.vendors.secrets import SecretKeyMissing
 from constellation.vendors.library import category_skill
 from constellation.vendors.models import Vendor
 from constellation.vendors.store import VendorNotFound, VendorStore
@@ -151,8 +152,12 @@ async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
             configs = {server_key(vendor, name): await vendor_client.server_config(vendor.id, name, config,
                                                                                     vendors.database_url)
                        for name, config in vendor.servers.items()}
-        except LoginExpired:
-            unusable.append(f"- {vendor.name} ({vendor.id}): its login expired; someone has to log in again")
+        except (LoginExpired, SecretKeyMissing, ValueError) as exc:  # ValidationError is a ValueError
+            # expired, or the stored login cannot be read (secret key changed or unset, bad refresh reply):
+            # either way a person has to log in again, so say so on the vendors page too
+            why = "its login expired" if isinstance(exc, LoginExpired) else "its stored login cannot be used"
+            vendor_client.mark_needs_login(vendor.id, vendors.database_url, error=why)
+            unusable.append(f"- {vendor.name} ({vendor.id}): {why}; someone has to log in again")
             continue
         assembly.mcp_servers.update(configs)
         if vendor.plugin_dir is not None:

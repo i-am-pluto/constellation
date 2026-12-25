@@ -121,3 +121,34 @@ def test_private_vendor_needs_grant(graph, clean_vendors):
     assert denied.mcp_servers == {} and denied.needs_grant == ["slack"] and "grant:slack" in denied.prompt_skill_index
     allowed = asyncio.run(run_assembly(graph, store, ctx, granted=lambda v: v == "slack"))
     assert set(allowed.mcp_servers) == {"slack"} and allowed.needs_grant == []
+
+
+@pytest.mark.parametrize("failure", ["expired", "key_changed", "key_missing", "bad_refresh"])
+def test_unusable_login_skips_vendor_and_marks_needs_login(graph, clean_vendors, monkeypatch, failure):
+    import pydantic
+
+    from constellation.vendors import client
+    from constellation.vendors.secrets import SecretKeyMissing
+
+    class Refresh(pydantic.BaseModel):
+        access_token: str
+
+    def bad_refresh():
+        try:
+            Refresh.model_validate({})
+        except pydantic.ValidationError as exc:
+            return exc
+
+    error = {"expired": client.LoginExpired(), "key_changed": ValueError("cannot decrypt"),
+             "key_missing": SecretKeyMissing(), "bad_refresh": bad_refresh()}[failure]
+
+    async def fail(*_args, **_kw):
+        raise error
+
+    monkeypatch.setattr(client, "server_config", fail)
+    seed(graph)
+    store = VendorStore(clean_vendors)
+    store.add(vendor())
+    assembly = asyncio.run(run_assembly(graph, store, RunContext(run_id="r", chat_id="c", application_id=APP)))
+    assert assembly.mcp_servers == {} and "notion" in assembly.prompt_skill_index
+    assert store.get("notion").status == "needs_login"

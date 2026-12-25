@@ -56,7 +56,7 @@ services:
     volumes:
       # repositories to onboard, read-only; onboard with a path under /repos
       - ${CONSTELLATION_REPOS:?set CONSTELLATION_REPOS to the folder holding your repositories}:/repos:ro
-      - appdata:/app/data
+      - appdata:/home/constellation/data   # CONSTELLATION_DATA_DIR: vendor plugin copies
 
 secrets:
   cabundle:

@@ -59,6 +59,21 @@ def test_rejects_skill_symlink_outside_root(tmp_path):
         read_plugin(plugin)
 
 
+@pytest.mark.parametrize("kind", ["skill_dir", "other_file"])
+def test_rejects_any_symlink_leaving_the_bundle(tmp_path, kind):
+    outside = tmp_path / "out" / "s"
+    outside.mkdir(parents=True)
+    (outside / "SKILL.md").write_text("---\nname: x\ndescription: y\n---\n")
+    plugin = make_plugin(tmp_path / "p", skills={})
+    if kind == "skill_dir":
+        (plugin / "skills").mkdir(exist_ok=True)
+        (plugin / "skills" / "link").symlink_to(outside, target_is_directory=True)
+    else:
+        (plugin / "helper.sh").symlink_to(outside / "SKILL.md")
+    with pytest.raises(BundleError, match="outside"):
+        read_plugin(plugin)
+
+
 def test_rejects_oversized_skill(tmp_path):
     plugin = make_plugin(tmp_path / "p")
     (plugin / "skills" / "notes-docs" / "SKILL.md").write_text("---\nname: a\ndescription: b\n---\n" + "x" * 300_000)

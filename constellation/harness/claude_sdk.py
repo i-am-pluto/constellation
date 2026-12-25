@@ -8,6 +8,7 @@ back into the stream-json dict shape so StreamMapper produces identical RunEvent
 from __future__ import annotations
 
 import dataclasses
+import os
 import tempfile
 import uuid
 from collections.abc import Callable
@@ -16,7 +17,8 @@ from typing import Any
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ResultMessage, StreamEvent, SystemMessage,
                               TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
-from constellation.harness.base import EventCallback, Readiness, RunRequest, RunResult
+from constellation.config import is_server_secret
+from constellation.harness.base import EventCallback, Readiness, RunRequest, RunResult, write_mcp_config
 from constellation.harness.model_access import ModelAccess, model_access
 from constellation.harness.stream import StreamMapper
 
@@ -66,7 +68,7 @@ class ClaudeSDKRuntime:
             model=request.model,
             max_turns=request.max_turns,
             max_budget_usd=request.max_budget_usd,
-            mcp_servers=request.mcp_servers,
+            mcp_servers=write_mcp_config(workdir, request.mcp_servers),  # a path: the SDK puts a dict on argv
             strict_mcp_config=True,
             tools=["Skill"],
             allowed_tools=[*request.allowed_tools, "Skill"],
@@ -76,9 +78,13 @@ class ClaudeSDKRuntime:
             include_partial_messages=True,
             resume=session_id if request.resume else None,
             session_id=None if request.resume else session_id,
-            env=self.access().sdk_env(),
+            env=self._env(),
             cwd=workdir,
         )
+
+    def _env(self) -> dict[str, str]:
+        # The SDK always starts from os.environ; blanking the server's secrets is the only way to keep them out.
+        return {**{k: "" for k in os.environ if is_server_secret(k)}, **self.access().sdk_env()}
 
     async def run(self, request: RunRequest, on_event: EventCallback | None = None) -> RunResult:
         ready = self.readiness()

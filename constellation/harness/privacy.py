@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from constellation.graph.models import Node, NodeType, user_source
+from constellation.graph.models import Node, NodeType, source_kind, user_source
 
 GRANT_PROP = "private_source_grants"
 
@@ -23,7 +23,9 @@ class GraphGrantStore:
 
     def _granted(self) -> list[str]:
         node = self.graph.get_node(self.subject_id)
-        return list(node.props.get(GRANT_PROP, [])) if node else []
+        if node is None or source_kind(node.source) != "user":  # a model-written flag grants nothing
+            return []
+        return list(node.props.get(GRANT_PROP, []))
 
     def _write(self, sources: list[str], by: str) -> None:
         node = self.graph.get_node(self.subject_id)

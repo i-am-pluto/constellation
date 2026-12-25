@@ -83,10 +83,8 @@ def test_merge_requests_pipelines_deployments(glab):
     assert "environment=prod" in glab[2][0][-1]
 
 
-def test_api_get_and_host(glab, monkeypatch):
+def test_api_get(glab, monkeypatch):
     assert gitlab.api("projects/demo%2Fapp/pipelines")[0]["id"] == 55
-    assert gitlab.api("projects/demo%2Fapp/deployments", host="gl.example.test")[0]["id"] == 9
-    assert glab[1][1]["env"]["GITLAB_HOST"] == "gl.example.test"
     monkeypatch.setattr(gitlab.subprocess, "run", lambda c, **k: subprocess.CompletedProcess(c, 0, "plain text", ""))
     assert gitlab.api("x") == "plain text"
 
@@ -108,3 +106,10 @@ def test_missing_project_and_missing_glab(monkeypatch):
     monkeypatch.setattr(gitlab.subprocess, "run", missing)
     with pytest.raises(GitLabError, match="not found"):
         gitlab.repo(PROJECT)
+
+
+def test_agent_cannot_choose_the_host():
+    """GITLAB_TOKEN would go to whatever host the agent named; the host comes from the vendor settings only."""
+    import inspect
+    for name in ("repo", "merge_requests", "changes", "read_file", "search", "pipelines", "deployments", "api"):
+        assert "host" not in inspect.signature(getattr(gitlab, name)).parameters, name

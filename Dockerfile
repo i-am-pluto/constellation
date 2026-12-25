@@ -12,14 +12,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     CONSTELLATION_HOST=0.0.0.0 \
     CONSTELLATION_PORT=8000 \
-    CONSTELLATION_DATA_DIR=/home/constellation/data
+    CONSTELLATION_DATA_DIR=/home/constellation/data \
+    CONSTELLATION_INTERNAL_URL=http://127.0.0.1:8000
 
 # tree-sitter language packages ship prebuilt wheels; no compiler needed. curl serves the HEALTHCHECK, git lets
 # a vendor plugin be installed from a git URL.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl git \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --uid 10001 constellation
+    && useradd --create-home --uid 10001 constellation \
+    && install -d -o constellation -g constellation /home/constellation/data
 
 WORKDIR /app
 COPY pyproject.toml ./

@@ -70,9 +70,32 @@ def test_write(root):
     assert (root / "new.md").read_text() == "x"
 
 
-def test_grep_and_git(root):
+def test_grep_and_history(root):
     assert markdown.grep(r"^#\s", "**/*.md")[0]["text"].startswith("#")
     git(root, "init", "-q")
-    assert markdown.git(["status", "--short"])["returncode"] == 0
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "add readme")
+    entries = markdown.history("README.md")
+    assert len(entries) == 1 and entries[0].endswith("add readme")
     with pytest.raises(ValueError):
-        markdown.git(["commit", "-m", "x"])
+        markdown.history("../elsewhere.md")
+
+
+def test_no_free_form_git_tool():
+    """Free-form git arguments can run commands (--open-files-in-pager) and write files (--output)."""
+    from constellation.vendors.local_server.server import FAMILIES
+    assert not hasattr(markdown, "git")
+    assert "markdown_git" not in {name for name, _, _ in FAMILIES["markdown"]}
+
+
+def test_globs_and_symlinks_cannot_leave_the_root(root, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside")
+    (outside / "secret.md").write_text("# Secret\nDoc token\n")
+    relative = f"../{outside.name}/*"
+    root_link = root / "linked.md"
+    root_link.symlink_to(outside / "secret.md")
+    (root.parent / outside.name).exists() or pytest.skip("tmp dirs not siblings")
+    assert markdown.grep("Doc", relative) == [] and markdown.grep("Secret", "**/*") == []
+    assert markdown.list_docs(globs=[relative]) == []
+    assert "linked.md" not in {d["ref"] for d in markdown.list_docs()}
+    assert markdown.search("token") == []

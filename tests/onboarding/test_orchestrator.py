@@ -346,6 +346,16 @@ def test_unusable_private_vendor_creates_grant_question(stack, repo):
     assert GraphGrantStore(stack.svc).is_granted("slack")
 
 
+def test_a_model_fact_cannot_grant_a_private_vendor(stack, repo):
+    """Only a person grants access to private sources: a model writing the grant flag must not count."""
+    from constellation.harness.privacy import GraphGrantStore
+
+    model = "model:claude:README.md"
+    stack.svc.upsert_node(Node(id="party:user", type="party", name="user", confidence=0.9, source=model,
+                               props={"kind": "person", "private_source_grants": ["slack"]}), actor=model)
+    assert not GraphGrantStore(stack.svc).is_granted("slack")
+
+
 def test_skill_describes_purpose_document_route_and_locked_app_is_untouched(stack, repo):
     skill = Path(SKILL_PATH).read_text()
     assert "record_model_fact" in skill and "documented_in" in skill and "document:<app-slug>-purpose" in skill
@@ -382,3 +392,15 @@ def test_recorder_cursor_reports_only_new_graph_events(stack):
     assert all(c["action"] == "upsert" and c["source"] == "user:alice" and c["confidence"] == 1.0
                for c in changes)
     assert not any("before" in c["target_id"] for c in changes)
+
+
+def test_scan_from_chat_cannot_repoint_an_existing_application(svc, tmp_path):
+    """The chat agent picks start_scan's name: it must not re-point an onboarded app at another checkout."""
+    from constellation.onboarding.orchestrator import check_scan_target
+
+    (tmp_path / "pulse").mkdir(); (tmp_path / "hub").mkdir()
+    seed_graph(svc, name="hub", user="local", path=str(tmp_path / "hub"), repo_url=None, aliases=[])
+    check_scan_target(svc, name="hub", path=str(tmp_path / "hub"))   # a rescan of the same checkout is fine
+    check_scan_target(svc, name="pulse", path=str(tmp_path / "pulse"))  # so is a new name
+    with pytest.raises(ValueError, match="already"):
+        check_scan_target(svc, name="hub", path=str(tmp_path / "pulse"))

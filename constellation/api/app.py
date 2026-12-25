@@ -37,11 +37,13 @@ def _start_scan_callback(app: FastAPI, graph: Any, jobs: Any, agents: Any, servi
     """A synchronous callback for the `start_scan` chat tool: start an onboarding job in the background."""
     from constellation.api.routers import sessions
     from constellation.api.routers.onboarding import OnboardingRunner, get_base_url
+    from constellation.onboarding.orchestrator import check_scan_target
 
     def start_scan(path: str, name: str | None = None) -> str:
         scan_name = (name or Path(path).name).strip()
         if not scan_name:
             raise ValueError("name is required")
+        check_scan_target(graph, name=scan_name, path=path)
         loop = getattr(app.state, "loop", None)
         if loop is None:
             raise ValueError("the server is not running yet")

@@ -99,12 +99,22 @@ def _skill(path: Path, root: Path) -> SkillInfo:
                      path=path)
 
 
+def _no_links_out(root: Path) -> None:
+    """Every symlink in the bundle, file or directory, must point inside it (the bundle is copied as is)."""
+    for dirpath, dirnames, filenames in os.walk(root):  # does not follow directory links: they are checked here
+        for name in dirnames + filenames:
+            entry = Path(dirpath) / name
+            if entry.is_symlink():
+                _inside(root, entry.relative_to(root))
+
+
 def read_plugin(path: Path) -> PluginManifest:
     root = Path(path)
     manifest_path = root / ".claude-plugin" / "plugin.json"
     if not manifest_path.is_file():
         raise BundleError(f"{root} has no .claude-plugin/plugin.json")
     _inside(root, manifest_path.relative_to(root))
+    _no_links_out(root)
     manifest = _load_json(manifest_path, "plugin.json")
     if not isinstance(manifest, dict) or not manifest.get("name"):
         raise BundleError("plugin.json needs a name")

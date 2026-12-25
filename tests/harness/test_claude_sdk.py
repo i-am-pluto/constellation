@@ -73,7 +73,7 @@ def test_sdk_options(captured):
     assert opts.disallowed_tools == ["mcp__echo__shout"] and opts.strict_mcp_config is True
     assert opts.setting_sources == ["project", "local"]
     assert opts.plugins == [{"type": "local", "path": "/plugins/notion"}]
-    assert opts.env == {"ANTHROPIC_API_KEY": "sk-test"}
+    assert opts.env["ANTHROPIC_API_KEY"] == "sk-test"
     assert captured["prompt"] == "say done"
 
 
@@ -82,3 +82,32 @@ def test_sdk_not_ready_without_credentials(captured):
     assert not runtime.readiness().ok
     result = asyncio.run(runtime.run(request()))
     assert not result.ok and result.error_code == "harness_not_ready" and "prompt" not in captured
+
+
+def test_sdk_mcp_config_goes_in_a_private_file_not_argv(monkeypatch):
+    """The SDK puts a dict of MCP servers on the CLI's argv; a path is passed through, so headers stay in a file."""
+    import os
+    import stat
+    seen = {}
+
+    async def fake_query(*, prompt, options):
+        path = options.mcp_servers
+        seen["path"], seen["mode"] = path, stat.S_IMODE(os.stat(path).st_mode)
+        seen["text"] = Path(path).read_text()
+        for m in scripted_messages():
+            yield m
+
+    monkeypatch.setattr("constellation.harness.claude_sdk.query", fake_query)
+    runtime = ClaudeSDKRuntime(access=lambda: model_access({"ANTHROPIC_API_KEY": "sk-test"}))
+    asyncio.run(runtime.run(request()))
+    assert isinstance(seen["path"], str) and seen["mode"] == 0o600 and "Bearer t" in seen["text"]
+    assert not os.path.exists(seen["path"])
+
+
+def test_sdk_hides_server_secrets_from_the_cli(captured, monkeypatch):
+    monkeypatch.setenv("CONSTELLATION_SECRET_KEY", "fernet-key")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@h/db")
+    runtime = ClaudeSDKRuntime(access=lambda: model_access({"ANTHROPIC_API_KEY": "sk-test"}))
+    asyncio.run(runtime.run(request()))
+    env = captured["options"].env
+    assert env["CONSTELLATION_SECRET_KEY"] == "" and env["DATABASE_URL"] == "" and env["ANTHROPIC_API_KEY"] == "sk-test"

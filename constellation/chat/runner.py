@@ -38,6 +38,9 @@ CHAT_AGENT = AgentDef(id="agent:chat", name="Chat", description="Answers questio
                       max_turns=30, max_budget_usd=3.0)
 
 
+# What the claude CLI reports when --resume names a session it no longer has.
+SESSION_NOT_FOUND = "No conversation found"
+
 class TurnInProgress(Exception):
     pass
 
@@ -105,12 +108,13 @@ class ChatRunner:
                 mcp_servers=assembly.mcp_servers, plugin_dirs=assembly.plugin_dirs,
                 allowed_tools=assembly.allowed_tools, disallowed_tools=assembly.disallowed_tools)
             result = await self._run_agent(request, stream)
-            if not result.ok and request.resume and not stream.produced_anything:
+            if (not result.ok and request.resume and not stream.produced_anything
+                    and SESSION_NOT_FOUND in (result.error or "")):
                 # the session is gone (for example the harness's own files were cleared): start a new one
                 request = request.model_copy(update={"session_id": None, "resume": False})
                 result = await self._run_agent(request, stream)
         stream.emit_new_proposals()
-        if result.session_id:
+        if result.session_id and (result.ok or not session_id):  # a failed run never replaces a live session
             self.jobs.update_params(chat_id, harness_session_id=result.session_id)
         reply = scrub((result.output or "").strip())[:MAX_REPLY_CHARS]
         if reply:

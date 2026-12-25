@@ -12,7 +12,9 @@ from constellation.redaction import scrub
 READ_ONLY_VERBS = frozenset({"get", "describe", "logs", "top", "events"})
 # Flags that would change credentials or the target cluster; those come from the vendor's settings only.
 BLOCKED_FLAGS = ("--token", "--kubeconfig", "--context", "--cluster", "--user", "--username",
-                 "--password", "--as", "--as-group", "--client-key", "--client-certificate")
+                 "--password", "--as", "--as-group", "--client-key", "--client-certificate",
+                 "--server", "-s", "--insecure-skip-tls-verify", "--certificate-authority", "--tls-server-name",
+                 "--raw")  # --raw reads any API path, secrets included
 BLOCKED_KINDS = frozenset({"secret", "secrets"})  # never surface credentials
 
 
@@ -34,11 +36,11 @@ def check_read_only(args: list[str]) -> None:
         raise ReadOnlyViolation(f"only read-only verbs are allowed {sorted(READ_ONLY_VERBS)}; got {args[:1]}")
     for arg in args[1:]:
         flag = arg.split("=", 1)[0]
-        if flag in BLOCKED_FLAGS:
+        if flag in BLOCKED_FLAGS or (arg.startswith("-s") and not arg.startswith("--")):
             raise ReadOnlyViolation(f"flag {flag} is not allowed; the cluster comes from the vendor settings")
         if args[0] in ("get", "describe"):
-            for kind in arg.lower().split(","):
-                if kind.split("/", 1)[0] in BLOCKED_KINDS:
+            for kind in arg.lower().split(","):  # "secret", "secrets/x", "secret.v1", "Secrets.v1/x"
+                if kind.split("/", 1)[0].split(".", 1)[0] in BLOCKED_KINDS:
                     raise ReadOnlyViolation("secrets are not readable through this tool")
 
 

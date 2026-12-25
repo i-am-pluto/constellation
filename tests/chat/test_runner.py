@@ -55,6 +55,25 @@ def test_failed_resume_starts_a_fresh_session(chat_env):
     assert events(chat_env, chat.id, "message")[-1][1]["text"] == "b"
 
 
+def test_other_resume_failures_keep_the_conversation(chat_env):
+    """An outage is not a lost session: retrying in a new, empty session would silently forget the chat."""
+    chat = new_chat(chat_env)
+    turn(chat_env, chat.id, "one", [("delta", "a")])
+    chat_env["runtime"].scripts.append([("fail", "API overloaded")])
+    turn(chat_env, chat.id, "two", [])
+    assert [r.resume for r in chat_env["runtime"].requests] == [False, True]
+    assert chat_env["jobs"].get(chat.id).params["harness_session_id"] == "session-1"
+    assert "overloaded" in events(chat_env, chat.id, "error")[-1][1]["message"]
+
+
+def test_failed_fresh_session_keeps_the_old_id(chat_env):
+    chat = new_chat(chat_env)
+    turn(chat_env, chat.id, "one", [("delta", "a")])
+    chat_env["runtime"].scripts += [[("fail", "No conversation found with session ID")], [("fail", "API down")]]
+    turn(chat_env, chat.id, "two", [])
+    assert chat_env["jobs"].get(chat.id).params["harness_session_id"] == "session-1"
+
+
 def test_proposal_does_not_block_turn(chat_env):
     g = chat_env["graph"]
     g.upsert_node(Node(id="application:pay", type="application", name="pay", confidence=1, source=USER), actor=USER)

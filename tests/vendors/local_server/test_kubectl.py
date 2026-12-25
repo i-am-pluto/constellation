@@ -75,6 +75,10 @@ def test_run_read_only_ok(cli):
     ["delete", "pod", "x"], ["apply", "-f", "x.yaml"], ["exec", "p", "--", "sh"],
     ["scale", "deploy/x", "--replicas=0"], ["patch", "deploy", "x"], [], ["--context", "other", "get", "pods"],
     ["get", "pods", "--token=abc"], ["get", "secrets", "-n", "demo"], ["describe", "secret/x"],
+    ["get", "pods", "--server=http://elsewhere"], ["get", "pods", "-s", "http://elsewhere"],
+    ["get", "pods", "--insecure-skip-tls-verify"], ["get", "pods", "--certificate-authority=/x"],
+    ["get", "--raw", "/api/v1/namespaces/x/secrets"], ["get", "secret.v1", "x"], ["get", "Secrets.v1/x"],
+    ["describe", "secret.v1.", "x"],
 ])
 def test_run_rejects_mutating_and_unsafe(cli, args):
     with pytest.raises(ReadOnlyViolation):

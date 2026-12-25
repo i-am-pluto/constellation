@@ -15,8 +15,16 @@ def test_unknown_host_is_refused(monkeypatch):
     assert TestClient(create_app(), base_url="http://127.0.0.1:7811").get("/api/health").status_code == 200
 
 
-def test_no_allowlist_means_any_host(monkeypatch):
+def test_no_allowlist_means_loopback_only(monkeypatch):
+    """Unset must still stop DNS rebinding: a page on evil.example resolving to 127.0.0.1 sends Host: evil.example."""
     monkeypatch.delenv("CONSTELLATION_ALLOWED_HOSTS", raising=False)
+    assert TestClient(create_app(), base_url="http://evil.example").get("/api/health").status_code == 400
+    for host in ("127.0.0.1:7811", "localhost:7811"):
+        assert TestClient(create_app(), base_url=f"http://{host}").get("/api/health").status_code == 200
+
+
+def test_star_means_any_host(monkeypatch):
+    monkeypatch.setenv("CONSTELLATION_ALLOWED_HOSTS", "*")
     assert TestClient(create_app(), base_url="http://anything.test").get("/api/health").status_code == 200
 
 

@@ -61,3 +61,12 @@ def test_propose_vendor_action_only_for_write_tools(setup):
     with pytest.raises(ToolFailure, match="no tool"):
         call(setup, propose_vendor_action, {"vendor_id": "slack", "server": "slack", "tool": "nope", "args": {},
                                             "reason": "x"})
+
+
+def test_vendor_write_sends_what_the_model_wrote(setup):
+    """The card shows, and an accepted write sends, the exact arguments: redacting an email or a commit hash
+    would post "[REDACTED:email]" to the vendor."""
+    args = {"channel": "#pay-oncall", "text": "alice@example.com: deploy 9f20fa7c21fbfe1234567890abcdef1234567890"}
+    out = call(setup, propose_vendor_action, {"vendor_id": "slack", "server": "slack", "tool": "send_message",
+                                              "args": args, "reason": "asked"})
+    assert setup["services"].proposals.get(out["proposal_id"]).payload["args"] == args

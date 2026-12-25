@@ -32,7 +32,7 @@ FAMILIES: dict[str, list[tuple[str, Callable[..., Any], ToolAnnotations]]] = {
     "markdown": [("markdown_check", markdown.check, READ), ("markdown_list", markdown.list_docs, READ),
                  ("markdown_read", markdown.read, READ), ("markdown_search", markdown.search, READ),
                  ("markdown_grep", markdown.grep, READ), ("markdown_last_updated", markdown.last_updated, READ),
-                 ("markdown_draft_update", markdown.draft_update, READ), ("markdown_git", markdown.git, READ),
+                 ("markdown_draft_update", markdown.draft_update, READ), ("markdown_history", markdown.history, READ),
                  ("markdown_write", markdown.write, WRITE)],
 }
 

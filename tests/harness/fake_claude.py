@@ -16,7 +16,8 @@ if args[:2] == ["auth", "status"]:
     print(json.dumps({"loggedIn": logged_in, "authMethod": "claude.ai" if logged_in else None}))
     sys.exit(0)
 
-record = {"argv": args, "stdin": sys.stdin.read(), "cwd": os.getcwd()}
+record = {"argv": args, "stdin": sys.stdin.read(), "cwd": os.getcwd(),
+          "env_keys": sorted(k for k in os.environ if k.startswith("CONSTELLATION_") or k == "DATABASE_URL")}
 if "--mcp-config" in args:
     path = args[args.index("--mcp-config") + 1]
     record["mcp_config"] = json.load(open(path))

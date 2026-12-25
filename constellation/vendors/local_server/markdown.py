@@ -12,7 +12,6 @@ from typing import Any
 BEGIN = "<!-- constellation:begin -->"
 END = "<!-- constellation:end -->"
 DEFAULT_GLOBS = ["**/*.md", "**/*.markdown"]
-READ_ONLY_GIT = {"log", "show", "blame", "diff", "ls-files", "status", "rev-parse", "grep", "shortlog"}
 
 
 def _root() -> Path:
@@ -33,11 +32,23 @@ def _inside(relative: str) -> Path:
     return path
 
 
+def _matches(base: Path, pattern: str) -> list[Path]:
+    """Files under `base` matching a glob, kept only when their real path is inside the root: a pattern such as
+    "../x/*" or a symlink must not reach files elsewhere."""
+    root = _root()
+    out = []
+    for f in base.glob(pattern):
+        real = f.resolve()
+        if f.is_file() and root in real.parents and ".git" not in real.relative_to(root).parts:
+            out.append(real)
+    return out
+
+
 def _files(path: str = "", prefix: str = "", globs: list[str] | None = None) -> list[Path]:
     root, base = _root(), _inside(path.strip("/"))
     found: set[Path] = set()
     for pattern in globs or DEFAULT_GLOBS:
-        found.update(f for f in base.glob(pattern) if f.is_file() and ".git" not in f.relative_to(root).parts)
+        found.update(_matches(base, pattern))
     return sorted(f for f in found if f.relative_to(root).as_posix().startswith(prefix.lstrip("/")))
 
 
@@ -82,9 +93,7 @@ def search(query: str, path: str = "") -> list[dict[str, Any]]:
 
 def grep(pattern: str, glob: str = "**/*") -> list[dict[str, Any]]:
     root, rx, hits = _root(), re.compile(pattern), []
-    for f in root.glob(glob):
-        if not f.is_file() or ".git" in f.relative_to(root).parts:
-            continue
+    for f in sorted(set(_matches(root, glob))):
         for number, line in enumerate(_text(f).splitlines(), 1):
             if rx.search(line):
                 hits.append({"ref": f.relative_to(root).as_posix(), "line": number, "text": line.strip()})
@@ -127,9 +136,10 @@ def write(ref: str, text: str) -> dict[str, Any]:
     return {"written": path.relative_to(_root()).as_posix()}
 
 
-def git(args: list[str]) -> dict[str, Any]:
-    args = [str(a) for a in args]
-    if not args or args[0] not in READ_ONLY_GIT:
-        raise ValueError(f"only read-only git subcommands are allowed: {sorted(READ_ONLY_GIT)}")
-    done = _git(args)
-    return {"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr}
+def history(ref: str, limit: int = 10) -> list[str]:
+    """The last commits that touched one document: "<hash> <date> <author> <subject>", newest first.
+    Fixed git arguments only: free-form ones can run commands (--open-files-in-pager) or write files (--output)."""
+    path = _inside(ref)
+    out = _git(["log", f"-n{max(1, min(int(limit), 100))}", "--format=%h %cI %an %s", "--",
+                path.relative_to(_root()).as_posix()])
+    return out.stdout.splitlines()
