@@ -14,10 +14,12 @@ LIBRARY_DIR = Path(__file__).parent
 CATEGORY_SKILLS_DIR = Path(__file__).resolve().parents[2] / "skills" / "categories"
 
 LOCAL_BUNDLES: dict[str, Path] = {name: LIBRARY_DIR / name
-                                  for name in ("kubernetes", "gitlab", "opensearch", "webhook", "markdown-docs")}
+                                  for name in ("kubernetes", "gitlab", "opensearch", "webhook", "markdown-docs",
+                               "docker-logs")}
 
 LOCAL_CATEGORIES = {"kubernetes": ["runtime"], "gitlab": ["source"], "opensearch": ["logs"], "webhook": ["comms"],
-                    "markdown-docs": ["docs"]}
+                    "markdown-docs": ["docs"],
+                    "docker-logs": ["logs"]}
 
 CATALOG: list[dict[str, Any]] = [
     *({"id": name, "name": name, "kind": "plugin", "source": str(path), "ref": None, "subdir": None,

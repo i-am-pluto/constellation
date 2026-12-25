@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "docker-logs": {
+      "type": "stdio",
+      "command": "${CONSTELLATION_PYTHON}",
+      "args": ["-m", "constellation.vendors.local_server", "docker-logs"]
+    }
+  }
+}

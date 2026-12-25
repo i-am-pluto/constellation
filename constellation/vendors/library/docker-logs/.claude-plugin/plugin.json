@@ -1,0 +1,5 @@
+{
+  "name": "docker-logs",
+  "version": "1.0.0",
+  "description": "Read-only Docker container logs on this machine."
+}
