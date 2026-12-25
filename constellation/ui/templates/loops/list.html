@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_components.html" import state_empty %}
+{% block title %}Loops{% endblock %}
+{% block content %}
+<h1>Loops</h1>
+<p class="muted">Agents that run on a schedule. Plan one by telling <a href="/chat">the chat</a> what to watch and how often.</p>
+{% if not rows %}
+{{ state_empty("No loops yet", "Try: watch my apps' logs for errors and report every morning.") }}
+{% else %}
+<div class="panel md-table"><table class="tbl">
+  <thead><tr><th>Name</th><th>Schedule</th><th>Last result</th><th>Last run</th><th>Next run</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td><a href="/loops/{{ r.loop.id }}">{{ r.loop.name }}</a></td><td>{{ r.when }}</td>
+      <td><span class="badge{{ '' if r.state in ('ok', 'running', 'not run yet') else ' low' }}">{{ r.state.replace('_', ' ') }}</span></td>
+      <td>{{ r.last }}</td><td>{{ r.next }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

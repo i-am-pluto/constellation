@@ -12,7 +12,7 @@ changes for a person to accept. This file is the overview; where it and the code
 - Every fact says where it came from (`scanner:`, `model:`, `user:`) and how sure it is.
 - One harness interface, two runtimes: `claude-code` (the host's `claude` CLI and its login; the default and what
   the tests and the acceptance run use) and `claude-sdk` (API credentials, for containers).
-- No schedulers. Everything runs when a person asks. No build step for the UI.
+- The only things that run unasked are loops a person accepted, and they read and report. No build step for the UI.
 
 ## 2. The graph (`constellation/graph/`)
 
@@ -33,7 +33,7 @@ A vendor is a Claude **MCP server** or a Claude **plugin** (skills plus `.mcp.js
 the Vendors page or at `/api/vendors`:
 
 - **Add** from the catalog (bundled local servers such as markdown-docs, opensearch, gitlab, kubernetes, webhook,
-  and official plugins pinned to a commit: Notion, Slack, Atlassian, Sentry, PagerDuty, Datadog), a plugin
+  and (and docker-logs); official plugins pinned to a commit: Notion, Slack, Atlassian, Sentry, PagerDuty, Datadog), a plugin
   directory or git URL, or an MCP server URL. Bundles are validated (no path escapes, no oversized skills).
 - **Inspect** lists each server's tools and classifies them read or write from MCP `readOnlyHint`; a person can
   override; re-inspection keeps the override and reports drift.
@@ -83,13 +83,20 @@ reply (`message_delta`), shows tool calls, and leaves proposals as cards. Decidi
 once (compare-and-set on `status='pending'`; a second decision gets 409 `proposal_closed`), and the next turn is
 told what was decided. If the harness is not ready the chat says what to run (for example `claude auth login`).
 
+### Loops (`constellation/loops/`)
+
+A loop is a scheduled agent planned in chat (`propose_loop`; accepting the card creates it). A ticker in the
+service runs due loops one at a time, one agent run per application, through the same path, caps and grants as a
+chat turn. Runs have no write tool: they store a markdown report and may leave proposal cards in the planning
+chat. A report's status comes from the tool calls made, so a run that read nothing says so. Missed runs happen once.
+
 ## 8. UI and API
 
-- Pages: Chat (with the graph pane), Graph (one shared `GraphView`: fcose layout, expand on click, type chips,
+- Pages: Chat (with the graph pane), Loops, Graph (one shared `GraphView`: fcose layout, expand on click, type chips,
   search, connection-info editor), Applications, Vendors, Board, Jobs. htmx and plain JS; styles in
   `ui/static/css/app.css`.
 - APIs: `/api/chat`, `/api/sessions`, `/api/graph`, `/api/nodes`, `/api/edges`, `/api/types`, `/api/search`,
-  `/api/vendors`, `/api/questions`, `/api/tasks`, `/api/agents`, `/mcp`, `/oauth/callback`, `/api/health`.
+  `/api/vendors`, `/api/loops`, `/api/questions`, `/api/tasks`, `/api/agents`, `/mcp`, `/oauth/callback`, `/api/health`.
 
 ## 9. Running it
 
@@ -113,6 +120,7 @@ constellation/
   scanners/    code, config, docs, manifests, backstage, adapters
   questions/   service, completeness spec
   sessions/    job states, event log
+  loops/       schedule, store, runner, scheduler
   board/ agents/ api/ ui/
 fixtures/      sample-app and family-app repositories used by tests
 docs/          model access, done check, CLI, plans

@@ -116,7 +116,14 @@
     if (p.kind === "graph_change") return summary(payload, p.reason) || el("pre", "mono", JSON.stringify(payload, null, 2));
     const dl = el("dl", "ch-prop");
     const row = (k, v) => { if (v !== undefined && v !== null && v !== "") dl.append(el("dt", "", k), el("dd", "", String(v))); };
-    if (p.kind === "vendor_write") {
+    if (p.kind === "loop") {
+      const s = payload.spec || {};
+      row("Change", s.delete ? "Delete a loop" : s.loop_id ? "Change a loop" : "New loop");
+      row("Name", s.name || payload.name); row("Does", s.instruction);
+      row("Applications", (s.application_ids || []).join(", "));
+      row("Runs", payload.when);
+      if (s.max_budget_usd) row("Spend limit", "$" + s.max_budget_usd + " per application and run");
+    } else if (p.kind === "vendor_write") {
       row("Change", "Run " + payload.tool + " on " + payload.vendor_id + (payload.server ? " (" + payload.server + ")" : ""));
       row("Arguments", JSON.stringify(payload.args || {}));
     } else {
@@ -126,7 +133,7 @@
     row("Why", p.reason);
     return dl;
   }
-  const EDITABLE = {graph_change: "spec", answer: "value", vendor_write: "args"};
+  const EDITABLE = {graph_change: "spec", answer: "value", vendor_write: "args", loop: "spec"};
 
   function proposalCard(p) {
     const card = el("div", "card ch-proposal");
@@ -154,7 +161,7 @@
     const buttons = [btn("Accept", "btn-primary btn-sm", () => decide("accept")), btn("Reject", "btn-sm", () => decide("reject")),
                      btn("Edit", "btn-sm", () => { edit.hidden = !edit.hidden; })];
     const actions = el("div", "row gap-2"); actions.append(...buttons);
-    card.append(el("div", "ch-kind muted", p.kind === "vendor_write" ? "Proposed action" : p.kind === "answer" ? "Proposed answer" : "Proposed change"),
+    card.append(el("div", "ch-kind muted", p.kind === "vendor_write" ? "Proposed action" : p.kind === "answer" ? "Proposed answer" : p.kind === "loop" ? "Proposed plan" : "Proposed change"),
                 proposalBody(p), actions, edit, result, err);
     const spec = (p.payload || {}).spec || {};
     const target = spec.id || (spec.src && spec.dst ? spec.src : null);

@@ -130,3 +130,4 @@ textarea.field { height: auto; min-height: 72px; padding: var(--s1) var(--s2); }
   .topnav .brand span { display: none; }
   .field, textarea.field { font-size: 16px; } /* below 16px iOS zooms in on focus */
 }
+pre.report { white-space: pre-wrap; }

@@ -170,7 +170,7 @@ def _py_files(rel):
 
 
 def test_no_scheduler_imports():
-    pat = re.compile(r"apscheduler|schedule\.|crontab", re.I)
+    pat = re.compile(r"apscheduler|crontab|^import schedule\b", re.I | re.M)  # loops use their own small ticker
     hits = [str(f) for f in (ROOT / "constellation").rglob("*.py") if pat.search(f.read_text())]
     assert hits == []
     toml = (ROOT / "pyproject.toml").read_text().lower()

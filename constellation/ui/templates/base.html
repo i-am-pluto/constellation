@@ -12,7 +12,7 @@
   <div class="inner">
     <a href="/apps" class="brand" aria-label="Constellation"><i></i><span>Constellation</span></a>
     <nav class="main">
-    {% for href, label in [("/chat", "Chat"), ("/graph", "Graph"), ("/apps", "Applications"), ("/vendors", "Vendors"), ("/board", "Board"), ("/jobs", "Jobs")] %}
+    {% for href, label in [("/chat", "Chat"), ("/graph", "Graph"), ("/apps", "Applications"), ("/vendors", "Vendors"), ("/loops", "Loops"), ("/board", "Board"), ("/jobs", "Jobs")] %}
       <a href="{{ href }}"{% if active == href %} class="active"{% endif %}>{{ label }}</a>
     {% endfor %}
     </nav>
