@@ -135,6 +135,11 @@
               rows: [["Over", spec.name + " (" + spec.kind + ")"], ["How", spec.how],
                      ["Seen at", [...(spec.evidence_from || []), ...(spec.evidence_to || [])].join(", ")]]};
     }
+    if (p.kind === "directory") {
+      return {title: (spec.location ? "Add the directory " : "Update the directory ") + spec.name,
+              rows: [["From", spec.location], ["For", (spec.app_ids || []).map(label).join(", ") || (spec.location ? "every app" : "")],
+                     ["How to read it", spec.guide]]};
+    }
     if (p.kind === "vendor") {
       return {title: "Add " + payload.name, rows: [["Gives agents", (payload.categories || []).join(", ")]]};
     }
@@ -151,7 +156,7 @@
     return {title: "Add " + (spec.type || "node") + " " + (spec.name || label(spec.id)), rows};
   }
   const HEADINGS = {vendor_write: "Suggested action", answer: "Suggested answer", loop: "Suggested plan",
-                    vendor: "Suggested connection", link: "Suggested link between apps", graph_change: "Suggested change"};
+                    vendor: "Suggested connection", link: "Suggested link between apps", directory: "Suggested directory", graph_change: "Suggested change"};
   const EDITABLE = {graph_change: "spec", answer: "value", vendor_write: "args", loop: "spec"};  // a connection has nothing to edit
 
   function proposalCard(p) {
@@ -199,7 +204,7 @@
       const why = outcome && outcome.error ? ": " + outcome.error : "";
       result.textContent = (DECIDED[status] || status) + why; result.hidden = false;
       result.className = "ch-result" + (status === "failed" ? " ch-err" : "");
-      if (status === "applied" && p.kind === "vendor") {
+      if (status === "applied" && (p.kind === "vendor" || p.kind === "directory")) {
         const a = el("a", "", outcome && outcome.status === "needs_login" ? "Log in to finish" : "Open");
         a.href = "/vendors/" + encodeURIComponent((outcome || {}).vendor_id || "");
         result.append(document.createTextNode(" · "), a);

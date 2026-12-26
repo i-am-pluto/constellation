@@ -63,7 +63,7 @@
     }
     try {
       const catalog = await api("GET", "/api/vendors/catalog");
-      for (const entry of catalog) {
+      for (const entry of catalog.filter((c) => c.id !== "context-repo")) {  // a directory has its own form
         const card = el("div", "vd-entry");
         card.append(el("strong", "", entry.name), el("span", "muted", (entry.categories || []).join(", ")),
                     el("span", "muted", entry.description || (entry.ref ? "pinned at " + String(entry.ref).slice(0, 12) : "")));
@@ -82,6 +82,21 @@
         $("catalog").append(card);
       }
     } catch (e) { $("catalog").append(el("p", "muted", "The catalog could not be loaded.")); }
+
+    $("directory-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const submit = event.submitter;
+      if (submit) submit.disabled = true;
+      $("directory-status").textContent = "Adding the directory";
+      try {
+        const made = await api("POST", "/api/directories",
+                               {name: $("directory-name").value.trim(), location: $("directory-location").value.trim()});
+        location.href = "/vendors/" + enc(made.vendor_id);
+      } catch (e) {
+        $("directory-status").textContent = e.message;
+        if (submit) submit.disabled = false;
+      }
+    });
 
     $("add-form").addEventListener("submit", async (event) => {
       event.preventDefault();

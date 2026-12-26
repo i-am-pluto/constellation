@@ -12,7 +12,8 @@ def test_every_local_bundle_reads_and_runs_this_python():
     assert {"kubernetes", "gitlab", "opensearch", "webhook", "markdown-docs"} <= set(LOCAL_BUNDLES)
     for name, path in LOCAL_BUNDLES.items():
         manifest = read_plugin(path)
-        assert manifest.skills, name
+        # context-repo has none: the directory category skill covers it, and several directories share the bundle
+        assert manifest.skills or name == "context-repo", name
         server = next(iter(manifest.servers.values()))
         assert server["command"] == sys.executable and server["args"][:2] == ["-m", "constellation.vendors.local_server"]
 

@@ -49,6 +49,7 @@ class EdgeType(StrEnum):
     STORES_DATA_IN = "stores_data_in"
     SENDS_TO = "sends_to"
     RECEIVES_FROM = "receives_from"
+    LISTED_IN = "listed_in"
 
 
 class EdgeTypeSpec(BaseModel):
@@ -106,6 +107,8 @@ EDGE_TYPE_REGISTRY: dict[EdgeType, EdgeTypeSpec] = {
                      description="src calls, publishes to or writes to an interface"),
         EdgeTypeSpec(name=EdgeType.RECEIVES_FROM, allowed=((_APP, _N.INTERFACE),),
                      description="src serves, consumes or reads an interface"),
+        EdgeTypeSpec(name=EdgeType.LISTED_IN, allowed=((_APP, _CON),),
+                     description="src is described in a context directory"),
     )
 }
 

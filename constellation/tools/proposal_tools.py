@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from constellation.redaction import scrub, scrub_obj
-from constellation import links
+from constellation import directories, links
 from constellation.graph.models import Edge, Node
 from constellation.vendors import library
 from constellation.vendors.service import slug
@@ -88,6 +88,8 @@ def propose_connection(call: ToolCall) -> Any:
     except KeyError:
         ids = ", ".join(e["id"] for e in library.CATALOG)
         raise ToolFailure(f"{catalog_id!r} is not in the catalog; choose one of: {ids}") from None
+    if catalog_id == directories.CATALOG_ID:
+        raise ToolFailure("a directory needs a name and a location: use propose_directory")
     if any(v.id == slug(entry["name"]) for v in call.services.vendors.list()):
         raise ToolFailure(f"{entry['name']} is already added")
     proposal = call.services.proposals.create(
@@ -118,7 +120,32 @@ def propose_link(call: ToolCall) -> Any:
     return {"proposal_id": proposal.id, "status": "pending", "note": PENDING_NOTE}
 
 
+def propose_directory(call: ToolCall) -> Any:
+    spec = scrub_obj({k: call.args[k] for k in ("name", "app_ids", "guide") if call.args.get(k) is not None})
+    name = spec.get("name") or ""
+    if not name:
+        raise ToolFailure("name is required")
+    try:
+        if directories.existing(call.services.vendors, name) is None:
+            spec["location"], _ = directories.check_location(str(call.args.get("location") or ""))
+    except ValueError as exc:
+        raise ToolFailure(str(exc)) from None
+    for app_id in spec.get("app_ids") or []:
+        if call.services.graph.get_node(app_id) is None:
+            raise ToolFailure(f"no application {app_id!r}; use list_applications")
+    proposal = call.services.proposals.create(chat_id=call.context.chat_id, kind="directory",
+                                              payload={"spec": spec},
+                                              reason=scrub(str(call.args.get("reason") or "")))
+    return {"proposal_id": proposal.id, "status": "pending", "note": PENDING_NOTE}
+
+
 TOOLS = [
+    ToolDef("propose_directory",
+            "Suggest adding a context directory: a repository describing many applications (owners, clusters, how "
+            "things are deployed). location is a folder path or a git URL. Leave app_ids out for every application. "
+            "Call again with the same name to change its apps or save a guide on how to read it.",
+            {"name": STRING, "location": STRING, "app_ids": {"type": "array", "items": STRING}, "guide": STRING,
+             "reason": STRING}, ["name", "reason"], False, propose_directory, talking),
     ToolDef("propose_link",
             "Suggest that one application talks to another (the arrow goes from the sender or caller to the "
             "receiver). A person accepts it in the chat. Give evidence as path:line in each app's repository.",

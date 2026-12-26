@@ -9,7 +9,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from constellation.redaction import scrub_obj
-from constellation.vendors.local_server import docker_logs, gitlab, kubectl, markdown, opensearch, webhook
+from constellation.vendors.local_server import context_repo, docker_logs, gitlab, kubectl, markdown, opensearch, webhook
 
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False)
@@ -19,6 +19,9 @@ FAMILIES: dict[str, list[tuple[str, Callable[..., Any], ToolAnnotations]]] = {
     "kubectl": [("kubectl_check", kubectl.check, READ), ("kubectl_get", kubectl.get, READ),
                 ("kubectl_describe", kubectl.describe, READ), ("kubectl_logs", kubectl.logs, READ),
                 ("kubectl_events", kubectl.events, READ), ("kubectl_run", kubectl.run, READ)],
+    "context": [("context_check", context_repo.check, READ), ("context_guide", context_repo.guide, READ),
+                ("context_list", context_repo.list_files, READ), ("context_read", context_repo.read, READ),
+                ("context_search", context_repo.search, READ)],
     "docker-logs": [("docker_check", docker_logs.check, READ),
                     ("list_containers", docker_logs.list_containers, READ),
                     ("container_logs", docker_logs.container_logs, READ)],

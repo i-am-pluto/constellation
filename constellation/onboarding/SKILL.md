@@ -5,6 +5,8 @@ authoritative: do not contradict them and do not repeat their work. Start by rea
 `get_application` and `get_neighbourhood` on the application id you were given.
 
 ## What you add
+Read the directories listed in your instructions first: they often name the owner, clusters and tools.
+
 Only facts you can support with something you read, recorded with `record_model_fact` (confidence 0.4-0.85):
 - What the application is for: a `document:<app-slug>-purpose` node with props
   `{kind: "summary", purpose: "<one sentence>"}` and a `documented_in` edge from the application to it.

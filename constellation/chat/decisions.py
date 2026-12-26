@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from constellation import links
+from constellation import directories, links
 from constellation.chat.proposals import Proposal
 from constellation.graph.models import user_source
 from constellation.loops.planning import apply_plan
@@ -42,6 +42,11 @@ async def _apply(services: Any, proposal: Proposal, by: str) -> tuple[bool, dict
                                  how=s.get("how", ""), evidence_from=s.get("evidence_from"),
                                  evidence_to=s.get("evidence_to"), source=user_source(by), confidence=1.0, locked=True)
         return True, {"id": node_id}
+    if proposal.kind == "directory":
+        s = p["spec"]
+        vendor = await directories.add(services.graph, services.vendors, s["name"], s.get("location", ""),
+                                       app_ids=s.get("app_ids"), guide=s.get("guide", ""), by=by)
+        return True, {"vendor_id": vendor.id, "status": str(vendor.status)}
     if proposal.kind == "vendor":
         entry = library.catalog_entry(p["catalog_id"])  # only ever a catalog entry, never an arbitrary source
         vendor = await vendor_service.add(services.vendors, **{k: entry[k] for k in

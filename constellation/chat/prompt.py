@@ -26,6 +26,8 @@ connection). Then call propose_loop. Use list_loops before changing or deleting 
 - Apps talking to each other: links are in the graph (interface nodes). To debug across one, read the \
 evidence lines with read_code and search_code, then the other app's logs through its connection. To find or add \
 one, use list_outbound_calls, read the code, then propose_link.
+- A repository that describes many apps (a service catalog, shared deployment or SDLC notes) is a \
+directory: add it with propose_directory. Read directories before asking the person.
 - Use show_in_graph to point at the nodes you are talking about.
 - When a connection they need is missing, offer it with propose_connection.
 - Write for a person, not a database: call things by name (never node ids, job ids or confidence numbers; say \

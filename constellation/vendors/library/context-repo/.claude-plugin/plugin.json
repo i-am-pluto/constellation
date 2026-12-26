@@ -1,0 +1,5 @@
+{
+  "name": "context-repo",
+  "version": "1.0.0",
+  "description": "A repository that describes many applications, read only. Setting: CONTEXT_ROOT."
+}

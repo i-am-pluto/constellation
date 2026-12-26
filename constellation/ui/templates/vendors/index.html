@@ -21,6 +21,15 @@
     <div id="catalog" class="vd-catalog"></div>
   </section>
   <section class="panel">
+    <h2 class="section-title">Add a directory</h2>
+    <p class="muted">A repository that describes your apps: owners, clusters, how things are deployed. Every app reads it. Put a DIRECTORY.md in it to say what is where.</p>
+    <form id="directory-form" class="vd-form" autocomplete="off">
+      <label><span class="lbl">Name</span><input id="directory-name" class="field" required placeholder="Veritas"></label>
+      <label><span class="lbl">Folder or git URL</span><input id="directory-location" class="field" required placeholder="/path/to/repo or git@host:org/repo.git"></label>
+      <div class="row gap-2"><button type="submit" class="btn btn-primary">Add directory</button><span id="directory-status" class="muted" role="status"></span></div>
+    </form>
+  </section>
+  <section class="panel">
     <h2 class="section-title">Add from a source</h2>
     <form id="add-form" class="vd-form" autocomplete="off">
       <label><span class="lbl">Source</span><input id="vendor-source" class="field" required placeholder="/path/to/plugin, https://github.com/org/repo.git or https://host/mcp"></label>

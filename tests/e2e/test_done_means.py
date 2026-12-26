@@ -40,7 +40,7 @@ def test_startup_serves_health_pages_and_wiring(client, app):
         assert client.get(page).status_code == 200, page
     assert 'class="main"' in client.get("/graph").text  # graph page extends base.html
     types = client.get("/api/edge-types").json()
-    assert len(types) == 18 and {"concerns", "stores_data_in"} <= {t["name"] for t in types}
+    assert len(types) == 19 and {"concerns", "stores_data_in"} <= {t["name"] for t in types}
     assert {"src": "task", "dst": "application"} in next(t for t in types if t["name"] == "concerns")["allowed"]
     assert app.state.backstage_repo_root is None
     r = client.post("/api/backstage/write", json={"application_id": APP_ID, "confirm": True})

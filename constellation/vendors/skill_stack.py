@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from constellation import links
+from constellation import directories, links
 from constellation.tools.catalog import CONSTELLATION_SERVER, CONSTELLATION_SERVER_PREFIX, tools_for
 from constellation.tools.run_tokens import RunContext
 from constellation.vendors import client as vendor_client
@@ -143,7 +143,7 @@ async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
     refs = connections_for(graph, context.application_id) if context.application_id else []
     peer_refs: dict[str, list[ConnectorRef]] = {}  # one hop: the connections of the applications it talks to
     for peer in links.neighbour_apps(graph, context.application_id) if context.application_id else []:
-        peer_refs[peer] = [r for r in connections_for(graph, peer) if r.category != "interface"]
+        peer_refs[peer] = [r for r in connections_for(graph, peer) if r.category not in ("interface", "directory")]
     if context.application_id:
         wanted: dict[str, Vendor | None] = {}
         for ref in [*refs, *(r for found in peer_refs.values() for r in found)]:
@@ -155,6 +155,8 @@ async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
         candidates = [v for v in wanted.values() if v is not None]
     else:
         candidates = vendors.list()
+    shared = directories.visible_to(graph, vendors, context.application_id)
+    candidates = [v for v in candidates if directories.CATEGORY not in v.categories] + shared
 
     unusable: list[str] = []
     for vendor in candidates:
@@ -179,14 +181,30 @@ async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
             unusable.append(f"- {vendor.name} ({vendor.id}): {why}; someone has to log in again")
             continue
         assembly.mcp_servers.update(configs)
-        if vendor.plugin_dir is not None:
+        if vendor.plugin_dir is not None and vendor.skills:  # only skills are loaded from it
             assembly.plugin_dirs.append(Path(vendor.plugin_dir))
         for tool in vendor.tools:
             name = f"mcp__{server_key(vendor, tool.server)}__{tool.name}"
             (assembly.allowed_tools if tool.access == "read" else assembly.disallowed_tools).append(name)
 
     assembly.prompt_skill_index = _index(context, refs, peer_refs, candidates, unusable)
+    if readable := [v for v in shared if v.status == "ready"]:
+        assembly.prompt_skill_index += "\n\n" + _directory_index(graph, context.application_id, readable)
     return assembly
+
+
+def _directory_index(graph: Any, app_id: str | None, shared: list[Vendor]) -> str:
+    """The directories a run can read, with how to read each: no link per application is needed."""
+    skill = category_skill(directories.CATEGORY).read_text()
+    lines = ["Directories (the organisation's record; read only):", FRONTMATTER.sub("", skill).strip()]
+    for vendor in shared:
+        node = graph.get_node(directories.node_id(vendor.id))
+        guide = (node.props.get("guide") if node else "") or "call context_guide"
+        edge = graph.get_edge(f"listed_in:{app_id}>{directories.node_id(vendor.id)}") if app_id else None
+        listed = f" This application: {edge.connection_info}." if edge and edge.connection_info else ""
+        prefix = ", ".join(f"mcp__{server_key(vendor, name)}__context_*" for name in vendor.servers)
+        lines.append(f"## {vendor.name} (id {vendor.id}; tools {prefix}){listed}\nGuide: {str(guide)[:2000]}")
+    return "\n".join(lines)
 
 
 def _index(context: RunContext, refs: list[ConnectorRef], peer_refs: dict[str, list[ConnectorRef]],

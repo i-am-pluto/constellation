@@ -15,11 +15,11 @@ CATEGORY_SKILLS_DIR = Path(__file__).resolve().parents[2] / "skills" / "categori
 
 LOCAL_BUNDLES: dict[str, Path] = {name: LIBRARY_DIR / name
                                   for name in ("kubernetes", "gitlab", "opensearch", "webhook", "markdown-docs",
-                               "docker-logs")}
+                               "docker-logs", "context-repo")}
 
 LOCAL_CATEGORIES = {"kubernetes": ["runtime"], "gitlab": ["source"], "opensearch": ["logs"], "webhook": ["comms"],
                     "markdown-docs": ["docs"],
-                    "docker-logs": ["logs"]}
+                    "docker-logs": ["logs"], "context-repo": ["directory"]}
 
 CATALOG: list[dict[str, Any]] = [
     *({"id": name, "name": name, "kind": "plugin", "source": str(path), "ref": None, "subdir": None,

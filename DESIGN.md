@@ -17,7 +17,7 @@ changes for a person to accept. This file is the overview; where it and the code
 ## 2. The graph (`constellation/graph/`)
 
 - **Node types** and **edge types** are rows (`node_types`, `edge_types`, `edge_type_pairs`), readable at
-  `GET /api/types`. Built in: application, repository, deployment, connector, party, task, document, interface; 18 edge
+  `GET /api/types`. Built in: application, repository, deployment, connector, party, task, document, interface; 19 edge
   types, for example `depends_on`, `owned_by`, `documented_in`, `notifies_via`, `logs_in`, `stores_data_in`.
 - An edge type that leads to an outside tool has a **category** (`documented_in` → docs, `notifies_via` → comms,
   `logs_in` → logs, `stores_data_in` → database, ...). That category picks the vendor and the skills for the edge.
@@ -31,6 +31,10 @@ changes for a person to accept. This file is the overview; where it and the code
   (HTTP, queue, topic, event, table, library), with `path:line` evidence. Scans link calls whose URL names another
   app; the agent finds the rest and proposes them. A run about an app may read the code of the apps one hop away
   (never secret files) and use their read tools.
+
+- **Directories** (`constellation/directories.py`): a repository describing many applications, added as a vendor of
+  category `directory` through the read-only context-repo connector. Every run can read it (or only apps with a
+  `listed_in` edge); its `DIRECTORY.md`, or a guide saved on its node, says what is where.
 
 ## 3. Vendors (`constellation/vendors/`)
 

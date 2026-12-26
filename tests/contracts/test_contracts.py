@@ -12,7 +12,7 @@ ROOT = Path(constellation.__file__).parent
 
 
 def test_edge_registry_complete():
-    assert len(EdgeType) == 18
+    assert len(EdgeType) == 19
     assert set(EDGE_TYPE_REGISTRY) == set(EdgeType)
     assert all(s.allowed for s in EDGE_TYPE_REGISTRY.values())
     assert EDGE_TYPE_REGISTRY[EdgeType.ROUTES_TO].allows(NodeType.CONNECTOR, NodeType.CONNECTOR)

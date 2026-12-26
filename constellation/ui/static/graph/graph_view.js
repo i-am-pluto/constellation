@@ -212,7 +212,7 @@
       return row;
     }
     const sure = (c) => c >= 0.9 ? "Sure" : c >= 0.7 ? "Fairly sure" : "Not confirmed";
-    const who = (s) => ({user: "A person said so", scanner: "Found in the code", model: "The agent worked it out"}[String(s).split(":")[0]] || s);
+    const who = (s) => String(s).includes(":directory/") ? "From the " + String(s).split("/")[1] + " directory" : ({user: "A person said so", scanner: "Found in the code", model: "The agent worked it out"}[String(s).split(":")[0]] || s);
     const short = (id) => String(id).slice(String(id).lastIndexOf(":") + 1);
     function showDetails(element) {
       const d = element.data();

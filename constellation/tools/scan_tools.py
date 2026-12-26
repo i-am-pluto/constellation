@@ -3,57 +3,24 @@
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 from typing import Any
 
-from constellation import links
+from constellation import links, safe_files
 from constellation.redaction import scrub, scrub_obj
 from constellation.tools.catalog import NUMBER, STRING, ToolCall, ToolDef, ToolFailure, has_repo, in_chat, talking
 
 MAX_FILE_CHARS = 20_000
 MAX_LISTED_FILES = 300
-SKIPPED_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", "target"}
 MAX_HITS = 50
 MAX_SEARCHED_BYTES = 500_000
-# files that hold secrets: never listed, read or searched, whatever redaction would do with them
-SECRET_DIRS = {".git", ".ssh", ".aws", ".gnupg"}
-SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".sqlite", ".db"}
-SECRET_NAMES = {".npmrc", ".netrc", ".pypirc", ".htpasswd", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
-SECRET_FILE = re.compile(r"(secret|credential)s?(\.(json|ya?ml|toml|env|txt|ini|cfg|properties))?$")
-
-
-def _is_secret(relative: Path) -> bool:
-    name = relative.name.lower()
-    if name.startswith(".env"):
-        return name not in (".env.example", ".env.sample")
-    return (bool(SECRET_DIRS & set(relative.parts)) or relative.suffix.lower() in SECRET_SUFFIXES
-            or name in SECRET_NAMES or name.endswith(".env") or bool(SECRET_FILE.search(name)))
 
 
 def _inside(root: str, relative: str) -> Path:
-    """The real path of `relative` inside a checkout; refuses anything outside it, symlinks included."""
-    base = Path(os.path.realpath(root))
-    path = Path(os.path.realpath(base / (relative or ".")))
-    if not path.is_relative_to(base):
-        raise ToolFailure("that path is outside the repository")
-    if _is_secret(path.relative_to(base)):
-        raise ToolFailure("that file may hold secrets and is never read")
-    return path
-
-
-def _files(root: str, start: Path):
-    """(relative path, real path) of every readable file under `start`, in order."""
-    base = Path(os.path.realpath(root))
-    for dirpath, dirnames, filenames in os.walk(start):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIPPED_DIRS | SECRET_DIRS)
-        for name in sorted(filenames):
-            relative = (Path(dirpath) / name).relative_to(base)
-            try:
-                real = _inside(root, str(relative))  # a symlink may point outside, or at a secret
-            except ToolFailure:
-                continue
-            yield str(relative), real
+    try:
+        return safe_files.inside(root, relative)
+    except ValueError as exc:
+        raise ToolFailure(str(exc)) from None
 
 
 def _list(root: str, relative: str) -> dict[str, Any]:
@@ -61,7 +28,7 @@ def _list(root: str, relative: str) -> dict[str, Any]:
     if not start.is_dir():
         raise ToolFailure("not a directory")
     found: list[str] = []
-    for path, _real in _files(root, start):
+    for path, _real in safe_files.files(root, start):
         found.append(path)
         if len(found) >= MAX_LISTED_FILES:
             return {"files": found, "truncated": True}
@@ -116,7 +83,7 @@ def search_code(call: ToolCall) -> Any:
     if len(query) < 2:
         raise ToolFailure("query is required (at least 2 characters)")
     hits: list[dict[str, Any]] = []
-    for path, real in _files(root, _inside(root, ".")):
+    for path, real in safe_files.files(root, _inside(root, ".")):
         if real.stat().st_size > MAX_SEARCHED_BYTES:
             continue
         for n, line in enumerate(real.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
