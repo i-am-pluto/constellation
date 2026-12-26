@@ -28,9 +28,9 @@ def test_renders_shell():
     html = r.text
     assert 'data-chat=""' in html
     for needle in ('id="new-chat"', 'id="list"', 'id="feed"', 'id="msg"', 'id="send"', 'id="pane"', 'id="banner"',
-                   'data-fill="Scan /repos/"', ">Show gaps<", ">What changed?<", ">Scan a repo<"):
+                   'id="starters"', 'id="stop"', 'id="toggle-graph"'):
         assert needle in html, needle
-    assert "state state-empty" in html and "state state-loading" in html and "state state-error" in html
+    assert "ch-welcome" in html and "state state-loading" in html and "state state-error" in html
 
 
 def test_chat_param_and_escaping():
@@ -56,7 +56,7 @@ def test_script_contract():
     js = (UI / "static/chat/chat.js").read_text()
     for needle in ("EventSource", "/api/sessions/", "/proposals/", "/api/chat", "/messages", "GraphView.mount",
                    "pane.focus", "pane.refresh", "user_message", "message_delta", "proposal_decided",
-                   "turn_in_progress", "shiftKey"):
+                   "turn_in_progress", "shiftKey", "/stop", "/api/chat/suggestions"):
         assert needle in js, needle
     assert "innerHTML" not in js
 

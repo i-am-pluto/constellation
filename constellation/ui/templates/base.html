@@ -2,20 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>{% block title %}Constellation{% endblock %} · Constellation</title>
 <link rel="stylesheet" href="/static/css/app.css">
 <script src="/static/js/htmx.min.js"></script>
 </head>
 <body>
+{% macro link(href, label) %}<a href="{{ href }}"{% if active == href %} class="active"{% endif %}>{{ label }}</a>{% endmacro %}
 <header class="topnav">
   <div class="inner">
-    <a href="/apps" class="brand" aria-label="Constellation"><i></i><span>Constellation</span></a>
+    <a href="/chat" class="brand" aria-label="Constellation"><i></i><span>Constellation</span></a>
     <nav class="main">
-    {% for href, label in [("/chat", "Chat"), ("/graph", "Graph"), ("/apps", "Applications"), ("/vendors", "Vendors"), ("/loops", "Loops"), ("/board", "Board"), ("/jobs", "Jobs")] %}
-      <a href="{{ href }}"{% if active == href %} class="active"{% endif %}>{{ label }}</a>
+    {% for href, label in [("/chat", "Chat"), ("/apps", "Apps"), ("/graph", "Graph"), ("/vendors", "Connections"), ("/loops", "Loops")] %}
+      {{ link(href, label) }}
     {% endfor %}
     </nav>
+    <details class="more{% if active in ("/board", "/jobs") %} on{% endif %}">
+      <summary>More</summary>
+      <div class="more-menu">{{ link("/board", "Board") }}{{ link("/jobs", "Jobs") }}</div>
+    </details>
   </div>
 </header>
 <main class="{% block main_class %}{% endblock %}">{% block content %}{% endblock %}</main>

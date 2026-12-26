@@ -7,9 +7,9 @@ from constellation.api.app import create_app
 
 def test_vendors_list_page_has_catalog_and_add_form():
     html = TestClient(create_app()).get("/vendors").text
-    assert '<a href="/vendors" class="active">Vendors</a>' in html
+    assert '<a href="/vendors" class="active">Connections</a>' in html
     for needle in ('id="catalog"', 'id="vendor-source"', 'id="vendor-kind"', 'id="vendor-categories"',
-                   "Add vendor", "/static/vendors/vendors.js", "state-loading", "state-empty", "state-error"):
+                   "Add connection", "/static/vendors/vendors.js", "state-loading", "state-empty", "state-error"):
         assert needle in html, needle
 
 

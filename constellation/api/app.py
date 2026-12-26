@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from constellation.ui import words
 from constellation.config import allowed_hosts, get_settings
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
@@ -101,6 +102,7 @@ def create_app() -> FastAPI:
     if hosts:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.state.templates = Jinja2Templates(directory=str(UI_DIR / "templates"))
+    app.state.templates.env.filters.update(ago=words.ago, sure=words.sure)
     app.state.backstage_repo_root = app.state.settings.backstage_repo_root  # None = writes refused
 
     from constellation.harness.select import runtime_from_env

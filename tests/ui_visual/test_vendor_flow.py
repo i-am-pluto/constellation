@@ -13,11 +13,11 @@ def test_vendor_add_inspect_test_flow(live, ui_page, tmp_path):
     plugin = make_plugin(tmp_path / "notes-plugin", mcp={"echo": echo_stdio()})
     page = ui_page
     page.goto(f"{live.url}/vendors")
-    page.get_by_text("No vendors yet").wait_for()
+    page.get_by_text("Nothing connected yet").wait_for()
     page.locator("#vendor-source").fill(str(plugin))
     page.locator("#vendor-kind").select_option("plugin")
     page.locator("#vendor-categories").fill("docs")
-    page.get_by_role("button", name="Add vendor").click()
+    page.get_by_role("button", name="Add connection").click()
 
     page.wait_for_url(f"{live.url}/vendors/notes")
     tools = page.locator(".vd-tools")

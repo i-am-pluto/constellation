@@ -74,7 +74,7 @@ FULL = (
 def test_nav_and_htmx_static():
     c = client(*FULL)
     html = c.get("/apps").text
-    for label in ("Applications", "Graph", "Vendors", "Board"):
+    for label in ("Apps", "Graph", "Connections", "Board"):
         assert label in html
     r = c.get("/static/js/htmx.min.js")
     assert r.status_code == 200 and len(r.content) > 1000
@@ -83,8 +83,8 @@ def test_nav_and_htmx_static():
 def test_list_summary_and_gaps():
     html = client(*FULL).get("/apps").text
     assert "/apps/application:pay" in html and "/apps/application:bare" in html
-    assert "(repository, owner, deployment, logs connector, alerting connector)" in html  # bare: 5 gaps
-    assert 'href="/chat"' in html and "Onboard an application from chat" in html and "btn-primary" in html
+    assert "Missing: repository, owner, deployment, logs connector, alerting connector" in html  # bare: 5 gaps
+    assert 'href="/chat"' in html and "Add an app from chat" in html and "btn-primary" in html
     assert '<span class="badge low">' in html  # pay has low-confidence items
 
 

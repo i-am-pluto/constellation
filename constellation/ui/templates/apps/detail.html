@@ -2,7 +2,7 @@
 {% from "_components.html" import state_empty, state_loading, state_error %}
 {% block title %}{{ app.name if app else "Application" }}{% endblock %}
 {% block content %}
-<p><a href="/apps">&larr; Applications</a></p>
+<p><a href="/apps">&larr; Apps</a></p>
 {% if error %}
 {{ state_error("Could not load this application", "The graph service failed. Reload the page to retry, or check the API and database are running.") }}
 {% elif missing %}
@@ -10,9 +10,10 @@
 {% else %}
 <div class="row gap-3 page-head">
   <h1 class="grow">{{ app.name }}</h1>
-  <a href="/graph?root={{ app.id | urlencode }}" class="btn btn-primary">Open in the graph</a>
+  <a href="/chat?app={{ app.id | urlencode }}" class="btn btn-primary">Ask about this</a>
+  <a href="/graph?root={{ app.id | urlencode }}" class="btn">Open in the graph</a>
 </div>
-<p class="muted">Confidence {{ "%.2f"|format(app.confidence) }} &middot; last verified {{ app.last_verified or "-" }}
+<p class="muted">{{ app.confidence|sure|capitalize }} this app exists &middot; checked <span title="{{ app.last_verified }}">{{ app.last_verified|ago }}</span>
 {% if app.low %}<span class="badge low">low confidence</span>{% endif %}</p>
 <div class="page-head" hx-get="/fragments/apps/session?app_id={{ app.id|urlencode }}" hx-trigger="load" hx-swap="innerHTML">
 {{ state_loading("Loading latest session") }}
@@ -24,15 +25,15 @@
 {% if not items %}{{ state_empty(empty[0], empty[1]) }}{% else %}
 <div class="panel">
 <table class="tbl">
-<thead><tr><th>Name</th><th>Relation</th><th>Scope</th><th>Confidence</th><th>Last verified</th></tr></thead>
+<thead><tr><th>Name</th><th>How it relates</th><th>Details</th><th>How sure</th><th>Checked</th></tr></thead>
 <tbody>
 {% for i in items %}
 <tr{% if i.low %} class="low"{% endif %}>
 <td><a href="/graph?root={{ i.id|urlencode }}">{{ i.name }}</a>
 </td>
-<td>{{ i.relation }}</td>
+<td>{{ i.relation|replace("_", " ") }}</td>
 <td>{% for k, v in i.scope.items() %}{% if v is mapping %}{% for kk, vv in v.items() %}{{ k }}.{{ kk }}={{ vv }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ k }}={{ v }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
-<td>{{ "%.2f"|format(i.confidence) }}</td><td class="nowrap">{{ i.last_verified or "-" }}</td>
+<td class="nowrap">{{ i.confidence|sure }}</td><td class="nowrap" title="{{ i.last_verified }}">{{ i.last_verified|ago }}</td>
 </tr>
 {% endfor %}
 </tbody>

@@ -20,6 +20,11 @@ ProposalKind = Literal["graph_change", "answer", "vendor_write", "loop", "vendor
 ProposalStatus = Literal["pending", "accepted", "rejected", "applied", "failed"]
 
 
+def new_id(prefix: str) -> str:
+    """A short id. The letter keeps a run of digits from reading as a phone number to the event log's redaction."""
+    return f"{prefix}x{uuid.uuid4().hex[:12]}"
+
+
 class Proposal(BaseModel):
     id: str
     chat_id: str | None
@@ -60,7 +65,7 @@ class ProposalService:
         with self._connect() as conn:
             row = conn.execute(
                 "INSERT INTO proposals (id, chat_id, kind, payload, reason) VALUES (%s, %s, %s, %s, %s) RETURNING *",
-                (f"proposal:{uuid.uuid4().hex[:12]}", chat_id, kind, Jsonb(payload), reason)).fetchone()
+                (new_id("proposal:"), chat_id, kind, Jsonb(payload), reason)).fetchone()
         return Proposal(**row)
 
     def get(self, proposal_id: str) -> Proposal:

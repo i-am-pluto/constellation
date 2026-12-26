@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import uuid
 from datetime import datetime, timezone
 
 import psycopg
@@ -10,6 +9,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
+from constellation.chat.proposals import new_id
 from constellation.loops.schedule import Schedule, next_run
 
 MAX_BUDGET_USD = 3.0  # per application and run: the same cap a chat turn has
@@ -65,7 +65,7 @@ class LoopStore:
         row = self._query(
             "INSERT INTO loops (id, name, instruction, application_ids, schedule, max_budget_usd, chat_id,"
             " next_run_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
-            (f"loop-{uuid.uuid4().hex[:12]}", spec.name, spec.instruction, Jsonb(spec.application_ids),
+            (new_id("loop-"), spec.name, spec.instruction, Jsonb(spec.application_ids),
              Jsonb(spec.schedule.model_dump()), spec.max_budget_usd, chat_id, next_run(spec.schedule, _now())))[0]
         return Loop(**row)
 
@@ -123,7 +123,7 @@ class LoopStore:
         # selects nothing when the loop was deleted while it ran
         self._query("INSERT INTO loop_reports (id, loop_id, application_id, run_id, status, markdown)"
                     " SELECT %s, id, %s, %s, %s, %s FROM loops WHERE id = %s",
-                    (f"report-{uuid.uuid4().hex[:12]}", application_id, run_id, status, markdown, loop_id))
+                    (new_id("report-"), application_id, run_id, status, markdown, loop_id))
 
     def reports(self, loop_id: str, limit: int = 50) -> list[Report]:
         return [Report(**r) for r in self._query(

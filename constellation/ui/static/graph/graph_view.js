@@ -48,9 +48,11 @@
       {selector: "node[type = 'connector']", style: {"background-color": token("--chip-scanner"), shape: "diamond"}},
       {selector: "node[type = 'party']", style: {"background-color": token("--danger"), shape: "ellipse"}},
       {selector: "edge", style: {width: 1.5, "line-color": token("--border"), "target-arrow-color": token("--border"),
-        "target-arrow-shape": "triangle", "curve-style": "bezier", label: "data(type)", "font-size": 10, color: muted,
+        "target-arrow-shape": "triangle", "curve-style": "bezier", "font-size": 10, color: muted,
         "text-rotation": "autorotate", "text-background-color": token("--page"), "text-background-opacity": 1}},
       {selector: "edge[connection_info != '']", style: {width: 2.5}},
+      // relationship names only where someone is looking: on every edge at once they bury the graph
+      {selector: "edge.gv-named, edge:selected", style: {label: (e) => e.data("type").replace(/_/g, " ")}},
       {selector: "[?low_confidence]", style: {"border-width": 3, "border-style": "dashed", "border-color": warn,
         "line-style": "dashed", "line-color": warn, "target-arrow-color": warn}},
       {selector: "[?locked]", style: {"border-width": 2, "border-color": text}},
@@ -208,24 +210,25 @@
       row.append(el("span", "lbl", label), el("span", "mono", value === undefined || value === null ? "" : String(value)));
       return row;
     }
+    const sure = (c) => c >= 0.9 ? "Sure" : c >= 0.7 ? "Fairly sure" : "Not confirmed";
+    const who = (s) => ({user: "A person said so", scanner: "Found in the code", model: "The agent worked it out"}[String(s).split(":")[0]] || s);
+    const short = (id) => String(id).slice(String(id).lastIndexOf(":") + 1);
     function showDetails(element) {
       const d = element.data();
       side.textContent = "";
       side.hidden = false;
       const head = el("div", "gv-head");
-      head.append(el("strong", "mono", d.id), button("Close", "", () => { side.hidden = true; cy.elements().unselect(); }));
-      side.append(head);
-      side.append(field("Type", d.type), field("Confidence", Number(d.confidence).toFixed(2)),
-                  field("Source", d.provenance), field("Verified", d.last_verified_at || "never"));
+      const title = element.isEdge() ? short(d.source) + " " + d.type.replace(/_/g, " ") + " " + short(d.target) : d.label;
+      head.append(el("strong", "", title), button("Close", "", () => { side.hidden = true; cy.elements().unselect(); }));
+      side.append(head, el("span", "muted mono", d.id));
+      side.append(field("How sure", sure(Number(d.confidence))), field("How we know", who(d.provenance)),
+                  field("Checked", d.last_verified_at ? String(d.last_verified_at).slice(0, 10) : "never"));
       if (d.locked) side.append(el("span", "badge", "locked by a person"));
       if (element.isEdge()) {
-        side.append(field("From", d.source), field("To", d.target));
         side.append(connectionEditor(element));
       } else {
-        const props = Object.entries(d.props || {});
-        if (props.length) {
-          const pre = el("pre", "mono gv-props", JSON.stringify(d.props, null, 1));
-          side.append(el("span", "lbl", "Properties"), pre);
+        for (const [k, v] of Object.entries(d.props || {})) {
+          side.append(field(k.replace(/_/g, " "), typeof v === "object" ? (Array.isArray(v) ? v.join(", ") : JSON.stringify(v)) : v));
         }
         if (opts.editable) side.append(nodeEditor(element));
       }
@@ -304,6 +307,11 @@
       if (target.isNode()) expand(target.id());
     });
     cy.on("tap", (evt) => { if (evt.target === cy) side.hidden = true; });
+    cy.on("mouseover select", "node, edge", (evt) => (evt.target.isNode() ? evt.target.connectedEdges() : evt.target).addClass("gv-named"));
+    cy.on("mouseout unselect", "node, edge", (evt) => {
+      const edges = evt.target.isNode() ? evt.target.connectedEdges() : evt.target;
+      edges.filter((e) => !e.source().selected() && !e.target().selected()).removeClass("gv-named");
+    });
 
     async function focus(id) {
       let node = cy.getElementById(id);
