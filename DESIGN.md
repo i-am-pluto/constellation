@@ -30,7 +30,7 @@ changes for a person to accept. This file is the overview; where it and the code
 ## 3. Vendors (`constellation/vendors/`)
 
 A vendor is a Claude **MCP server** or a Claude **plugin** (skills plus `.mcp.json`), onboarded and maintained on
-the Vendors page or at `/api/vendors`:
+the Connections page, from chat (catalog entries only), or at `/api/vendors`:
 
 - **Add** from the catalog (bundled local servers such as markdown-docs, opensearch, gitlab, kubernetes, webhook,
   and (and docker-logs); official plugins pinned to a commit: Notion, Slack, Atlassian, Sentry, PagerDuty, Datadog), a plugin
@@ -92,8 +92,10 @@ chat. A report's status comes from the tool calls made, so a run that read nothi
 
 ## 8. UI and API
 
-- Pages: Chat (with the graph pane), Loops, Graph (one shared `GraphView`: fcose layout, expand on click, type chips,
-  search, connection-info editor), Applications, Vendors, Board, Jobs. htmx and plain JS; styles in
+- Chat first: a reading column, chats named by their first message, a graph pane only when there is something to show,
+  Stop, and starter questions from the graph. People see names and words; ids and numbers stay in the APIs.
+- Pages: Chat, Apps, Graph, Connections (`/vendors`) and Loops; Board and Jobs under More. Graph (one shared `GraphView`: fcose layout, expand on click, type chips,
+  search, connection-info editor), htmx and plain JS; styles in
   `ui/static/css/app.css`.
 - APIs: `/api/chat`, `/api/sessions`, `/api/graph`, `/api/nodes`, `/api/edges`, `/api/types`, `/api/search`,
   `/api/vendors`, `/api/loops`, `/api/questions`, `/api/tasks`, `/api/agents`, `/mcp`, `/oauth/callback`, `/api/health`.

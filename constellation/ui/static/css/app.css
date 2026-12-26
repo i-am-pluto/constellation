@@ -129,7 +129,11 @@ textarea.field { height: auto; min-height: 72px; padding: var(--s1) var(--s2); }
 /* Phones: one column, nothing wider than the screen. */
 @media (max-width: 720px) {
   .topnav .inner { gap: var(--s2); padding: 0 var(--s3); }
-  nav.main a { padding: 0 var(--s2); }
+  nav.main { gap: 0; }
+  nav.main a { padding: 0 6px; font-size: var(--fs-13); }
+  .more { font-size: var(--fs-13); }
+  .more summary { padding-inline: var(--s1); }
+  .topnav .brand { display: none; }
   .more { flex: none; }
   nav.main { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   nav.main a { flex: none; }

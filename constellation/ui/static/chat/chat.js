@@ -356,6 +356,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") setList(false); });
 
   async function open(id) {
+    $("head").classList.remove("no-chat");
     chatId = id; lastSeq = 0; status = null; turning = false; sending = false; streaming = null; steps = null;
     setList(false);
     if (es) { es.close(); es = null; }
@@ -391,7 +392,9 @@
     $("ls-error").hidden = true;
     try {
       const d = await api("GET", "/api/chat");
-      const items = Array.isArray(d) ? d : (d.chats || d.items || []);
+      const all = Array.isArray(d) ? d : (d.chats || d.items || []);
+      // a chat nobody wrote in is not worth a row
+      const items = all.filter((c) => c.id === chatId || c.last_message || c.title !== "New chat");
       listLoaded = true;
       $("ls-loading").hidden = true;
       $("ls-empty").hidden = items.length > 0;

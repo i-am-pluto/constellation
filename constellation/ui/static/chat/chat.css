@@ -16,6 +16,7 @@
 
 .ch-main { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .ch-head { display: flex; align-items: center; gap: var(--s2); min-height: 48px; padding: var(--s2) var(--s4); border-bottom: 1px solid var(--border); }
+.ch-head .btn { white-space: nowrap; }
 .ch-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the conversation is a readable column in the middle, however wide the window is */
 .ch-feed, .ch-foot { padding-inline: max(var(--s4), calc((100% - 760px) / 2)); }
@@ -78,6 +79,11 @@
 
 .ch-graph { flex: 0 0 42%; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s2); }
 #pane { height: 100%; }
+/* beside the chat the pane is narrow: no type filters, and details go under the drawing */
+.ch-graph .gv-chips { display: none; }
+.ch-graph .gv-bar .gv-search { flex: 1 1 0; max-width: none; }
+.ch-graph .gv-body { flex-direction: column; }
+.ch-graph .gv-side { flex: none; max-height: 40%; border-left: 0; border-top: 1px solid var(--border); }
 
 /* Narrow windows: the chat fills the screen; the chat list slides in and the graph covers it on demand. */
 @media (max-width: 900px) {
@@ -89,4 +95,5 @@
   .ch-graph { position: fixed; z-index: 15; inset: calc(var(--nav-h) + 56px) var(--s2) var(--s2) var(--s2); overflow: auto; box-shadow: var(--shadow); }
   .ch-feed { padding-block: var(--s4); }
 }
+@media (min-width: 901px) { .ch-head.no-chat { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ch-list { transition: none; } }
