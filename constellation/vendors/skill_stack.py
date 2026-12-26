@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from constellation import links
 from constellation.tools.catalog import CONSTELLATION_SERVER, CONSTELLATION_SERVER_PREFIX, tools_for
 from constellation.tools.run_tokens import RunContext
 from constellation.vendors import client as vendor_client
@@ -58,7 +59,7 @@ def connections_for(graph: Any, application_id: str) -> list[ConnectorRef]:
     categories = {t.name: t.category for t in graph.type_registry().edge_types if t.category}
     refs = []
     for edge, other in graph.neighbors(application_id, direction="out"):
-        if edge.type in categories and other.type == "connector" and not edge.tombstoned:
+        if edge.type in categories and other.type in ("connector", "interface") and not edge.tombstoned:
             refs.append(ConnectorRef(edge_id=edge.id, edge_type=edge.type, category=categories[edge.type],
                                      connector_id=other.id, connector_name=other.name,
                                      vendor_id=other.props.get("vendor_id"), account=other.props.get("account"),
@@ -83,10 +84,13 @@ def _plugin_name(vendor: Vendor) -> str:
         return vendor.id
 
 
-def skill_stack(ref: ConnectorRef, vendor: Vendor | None) -> str:
+def skill_stack(ref: ConnectorRef, vendor: Vendor | None, graph: Any = None) -> str:
     path = category_skill(ref.category)
     category_text = FRONTMATTER.sub("", path.read_text()) if path.is_file() else f"# {ref.category}\n"
     parts = [f"## 1. Category: {ref.category}\n\n{category_text.strip()}"]
+    if ref.category == "interface":
+        parts.append(_other_side(ref, graph))
+        return "\n\n".join(parts) + "\n"
     if vendor is None:
         parts.append("## 2. Vendor\n\nNo vendor is linked to this connector (props.vendor_id). Ask the person "
                      "which vendor it is, or propose setting it.")
@@ -113,6 +117,18 @@ def skill_stack(ref: ConnectorRef, vendor: Vendor | None) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def _other_side(ref: ConnectorRef, graph: Any) -> str:
+    """For a link between applications the second and third layers are the other end and the evidence."""
+    app_id = ref.edge_id.split(":", 1)[1].split(">", 1)[0]
+    lines = [f"## 2. The link: {app_id} {ref.edge_type} {ref.connector_name}"]
+    for p in links.peers(graph, app_id) if graph is not None else []:
+        if p["edge_id"] == ref.edge_id:
+            lines.append(f"Other side: {p['app_id']}. Its evidence: {', '.join(p['their_evidence']) or 'none yet'}. "
+                         f"Our evidence: {', '.join(p['evidence']) or 'none yet'}.")
+    lines.append("## 3. What is known about it\n\n" + (ref.connection_info.strip() or "Nothing written yet."))
+    return "\n\n".join(lines)
+
+
 async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
                        constellation_server: dict[str, Any] | None = None,
                        granted: Callable[[str], bool] = lambda vendor_id: False) -> RunAssembly:
@@ -125,9 +141,12 @@ async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
     assembly.allowed_tools += [CONSTELLATION_SERVER_PREFIX + t.name for t in tools_for(context)]
 
     refs = connections_for(graph, context.application_id) if context.application_id else []
+    peer_refs: dict[str, list[ConnectorRef]] = {}  # one hop: the connections of the applications it talks to
+    for peer in links.neighbour_apps(graph, context.application_id) if context.application_id else []:
+        peer_refs[peer] = [r for r in connections_for(graph, peer) if r.category != "interface"]
     if context.application_id:
         wanted: dict[str, Vendor | None] = {}
-        for ref in refs:
+        for ref in [*refs, *(r for found in peer_refs.values() for r in found)]:
             if ref.vendor_id and ref.vendor_id not in wanted:
                 try:
                     wanted[ref.vendor_id] = vendors.get(ref.vendor_id)
@@ -166,11 +185,12 @@ async def run_assembly(graph: Any, vendors: VendorStore, context: RunContext,
             name = f"mcp__{server_key(vendor, tool.server)}__{tool.name}"
             (assembly.allowed_tools if tool.access == "read" else assembly.disallowed_tools).append(name)
 
-    assembly.prompt_skill_index = _index(context, refs, candidates, unusable)
+    assembly.prompt_skill_index = _index(context, refs, peer_refs, candidates, unusable)
     return assembly
 
 
-def _index(context: RunContext, refs: list[ConnectorRef], vendors: list[Vendor], unusable: list[str]) -> str:
+def _index(context: RunContext, refs: list[ConnectorRef], peer_refs: dict[str, list[ConnectorRef]],
+           vendors: list[Vendor], unusable: list[str]) -> str:
     lines: list[str] = []
     if context.application_id:
         lines.append(f"Connections of {context.application_id}:" if refs else
@@ -182,6 +202,10 @@ def _index(context: RunContext, refs: list[ConnectorRef], vendors: list[Vendor],
         if refs:
             lines.append("Before using a connection, call load_connection(edge_id): it gives the category skill, "
                          "the vendor's skills and this edge's connection info, in that order.")
+        for peer, found in peer_refs.items():
+            lines.append(f"It talks to {peer}. Its code: read_code/search_code. Its connections (read only):"
+                         if found else f"It talks to {peer}. Its code: read_code/search_code.")
+            lines += [f"- {r.edge_type} -> {r.connector_name} edge {r.edge_id}" for r in found]
     else:
         ready = [v.name for v in vendors if v.status == "ready"]
         lines.append("Vendors available: " + (", ".join(ready) if ready else "none yet") + ".")

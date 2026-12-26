@@ -42,6 +42,25 @@
 {% endif %}
 {% endmacro %}
 
+<h2 class="section-title">Talks to</h2>
+{% if not links %}{{ state_empty("No links to other apps yet", "Ask in chat: what does " ~ app.name ~ " talk to?") }}{% else %}
+<div class="panel">
+<table class="tbl">
+<thead><tr><th>App</th><th>This app</th><th>Over</th><th>Where in the code</th><th>How sure</th></tr></thead>
+<tbody>
+{% for l in links %}
+<tr>
+<td><a href="/apps/{{ l.app_id }}">{{ l.app }}</a></td>
+<td class="nowrap">{{ l.direction|replace("_", " ") }}</td>
+<td><a href="/graph?root={{ l.interface_id|urlencode }}">{{ l.interface }}</a> <span class="muted">{{ l.kind }}</span></td>
+<td class="mono">{{ (l.evidence or l.their_evidence)[:3]|join(", ") }}</td>
+<td class="nowrap">{{ l.confidence|sure }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
 {% for title, items, empty in [("Repository", repositories, ("No repository linked", "Re-scan to find it, or answer the questions.")), ("Owner", owners, ("No owner", "Re-scan or answer the owner question.")), ("Deployments", deployments, ("No deployments", "Re-scan to look for deployment files.")), ("Connectors", connectors, ("No connectors", "Re-scan to infer logs and alerting connectors."))] %}
 <h2 class="section-title">{{ title }}</h2>{{ rows(items, empty) }}
 {% endfor %}

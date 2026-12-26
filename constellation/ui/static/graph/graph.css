@@ -10,6 +10,7 @@
 .gv-t-repository::before { background: var(--info); }
 .gv-t-deployment::before { background: var(--ok); }
 .gv-t-connector::before { background: var(--chip-scanner); }
+.gv-t-interface::before { background: var(--warn); }
 .gv-t-party::before { background: var(--danger); }
 .gv-results { list-style: none; margin: 0; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); max-height: 240px; overflow: auto; }
 .gv-results li { display: flex; align-items: center; gap: var(--s2); min-height: var(--row-h); }

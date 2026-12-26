@@ -129,6 +129,12 @@
                      ["Runs", payload.when],
                      ["Spend limit", spec.max_budget_usd ? "$" + spec.max_budget_usd + " per app and run" : ""]]};
     }
+    if (p.kind === "link") {
+      const verb = {http: "calls", library: "uses", table: "writes to", queue: "sends to", topic: "publishes to", event: "sends events to"};
+      return {title: label(spec.from_app) + " " + (verb[spec.kind] || "talks to") + " " + label(spec.to_app),
+              rows: [["Over", spec.name + " (" + spec.kind + ")"], ["How", spec.how],
+                     ["Seen at", [...(spec.evidence_from || []), ...(spec.evidence_to || [])].join(", ")]]};
+    }
     if (p.kind === "vendor") {
       return {title: "Add " + payload.name, rows: [["Gives agents", (payload.categories || []).join(", ")]]};
     }
@@ -145,7 +151,7 @@
     return {title: "Add " + (spec.type || "node") + " " + (spec.name || label(spec.id)), rows};
   }
   const HEADINGS = {vendor_write: "Suggested action", answer: "Suggested answer", loop: "Suggested plan",
-                    vendor: "Suggested connection", graph_change: "Suggested change"};
+                    vendor: "Suggested connection", link: "Suggested link between apps", graph_change: "Suggested change"};
   const EDITABLE = {graph_change: "spec", answer: "value", vendor_write: "args", loop: "spec"};  // a connection has nothing to edit
 
   function proposalCard(p) {

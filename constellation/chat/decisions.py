@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from constellation import links
 from constellation.chat.proposals import Proposal
+from constellation.graph.models import user_source
 from constellation.loops.planning import apply_plan
 from constellation.questions.models import Answer
 from constellation.redaction import scrub
@@ -34,6 +36,12 @@ async def _apply(services: Any, proposal: Proposal, by: str) -> tuple[bool, dict
         question, _ = services.questions.answer(Answer(question_id=p["question_id"], action=p["action"],
                                                        value=p.get("value"), answered_by=by))
         return True, {"question_id": question.id, "status": question.status.value}
+    if proposal.kind == "link":
+        s = p["spec"]
+        node_id = links.add_link(services.graph, s["from_app"], s["to_app"], s["kind"], s["name"],
+                                 how=s.get("how", ""), evidence_from=s.get("evidence_from"),
+                                 evidence_to=s.get("evidence_to"), source=user_source(by), confidence=1.0, locked=True)
+        return True, {"id": node_id}
     if proposal.kind == "vendor":
         entry = library.catalog_entry(p["catalog_id"])  # only ever a catalog entry, never an arbitrary source
         vendor = await vendor_service.add(services.vendors, **{k: entry[k] for k in

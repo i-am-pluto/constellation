@@ -18,6 +18,13 @@ Only facts you can support with something you read, recorded with `record_model_
   application in the edge's `connection_info`, in a few plain lines an agent can act on: the space or page
   ids, the channel, the project key, the index pattern, the namespace.
 
+- Which other applications it talks to. `list_outbound_calls` shows HTTP calls not yet linked; open the line,
+  and look for queue, topic, event, shared-table and shared-library use too. When the other side is one of the
+  applications in the graph, record a node `interface:<kind>:<slug>` (props `{kind}` of http, queue, topic,
+  event, table or library), a `sends_to` edge from the caller or producer and a `receives_from` edge from the
+  other, each with props `{evidence: ["path:line"]}`. If you cannot tell which application is on the other
+  side, ask with `create_question`.
+
 Never record a secret. An environment variable NAME is fine, its value is not.
 
 ## How you got it

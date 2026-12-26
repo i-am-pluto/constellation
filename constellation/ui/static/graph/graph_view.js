@@ -46,6 +46,7 @@
       {selector: "node[type = 'repository']", style: {"background-color": token("--info")}},
       {selector: "node[type = 'deployment']", style: {"background-color": token("--ok")}},
       {selector: "node[type = 'connector']", style: {"background-color": token("--chip-scanner"), shape: "diamond"}},
+      {selector: "node[type = 'interface']", style: {"background-color": token("--warn"), shape: "hexagon"}},
       {selector: "node[type = 'party']", style: {"background-color": token("--danger"), shape: "ellipse"}},
       {selector: "edge", style: {width: 1.5, "line-color": token("--border"), "target-arrow-color": token("--border"),
         "target-arrow-shape": "triangle", "curve-style": "bezier", "font-size": 10, color: muted,

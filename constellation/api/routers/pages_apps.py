@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
+from constellation import links
 from constellation.api.routers.graph import LOW_CONFIDENCE, get_graph_service
 from constellation.config import get_settings
 from constellation.graph.models import Edge, EdgeType, Node, NodeType
@@ -72,7 +73,7 @@ def app_view(svc: GraphService, app: Node) -> dict[str, Any]:
     return {"app": {"id": app.id, "name": app.name, "confidence": app.confidence,
                     "low": app.confidence < LOW_CONFIDENCE, "last_verified": _ts(app)},
             "repositories": repositories, "owners": owners, "deployments": deployments,
-            "connectors": connectors, "gaps": gaps, "avg_confidence": sum(confs) / len(confs),
+            "connectors": connectors, "links": links.peers(svc, app.id), "gaps": gaps, "avg_confidence": sum(confs) / len(confs),
             "low_count": sum(c < LOW_CONFIDENCE for c in confs),
             "newest_verified": max(stamps).strftime("%Y-%m-%d %H:%M")}
 

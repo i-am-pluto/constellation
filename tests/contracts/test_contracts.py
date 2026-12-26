@@ -12,7 +12,7 @@ ROOT = Path(constellation.__file__).parent
 
 
 def test_edge_registry_complete():
-    assert len(EdgeType) == 16
+    assert len(EdgeType) == 18
     assert set(EDGE_TYPE_REGISTRY) == set(EdgeType)
     assert all(s.allowed for s in EDGE_TYPE_REGISTRY.values())
     assert EDGE_TYPE_REGISTRY[EdgeType.ROUTES_TO].allows(NodeType.CONNECTOR, NodeType.CONNECTOR)
@@ -20,7 +20,7 @@ def test_edge_registry_complete():
 
 def test_node_types():
     assert {t.value for t in NodeType} == {
-        "application", "repository", "deployment", "connector", "party", "task", "document"}
+        "application", "repository", "deployment", "connector", "party", "task", "document", "interface"}
 
 
 def test_source_rank_and_validation():

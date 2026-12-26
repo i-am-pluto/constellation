@@ -24,6 +24,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from constellation import links
 from constellation.agents.models import AgentDef
 from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
@@ -268,6 +269,10 @@ class Onboarding:
         except Exception as exc:
             self._end(job, s, "failed", error=f"{type(exc).__name__}: {exc}")
             return False
+        try:
+            counts["links"] = await asyncio.to_thread(links.link_calls, self.graph)
+        except Exception as exc:  # links are extra: the scan itself stands
+            errors.append(f"links: {type(exc).__name__}: {exc}")
         await asyncio.to_thread(self._record, job.id)
         if p.get("checkout"):
             self.jobs.update_params(job.id, checkout=p["checkout"])

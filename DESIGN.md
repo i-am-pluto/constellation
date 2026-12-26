@@ -17,7 +17,7 @@ changes for a person to accept. This file is the overview; where it and the code
 ## 2. The graph (`constellation/graph/`)
 
 - **Node types** and **edge types** are rows (`node_types`, `edge_types`, `edge_type_pairs`), readable at
-  `GET /api/types`. Built in: application, repository, deployment, connector, party, task, document; 16 edge
+  `GET /api/types`. Built in: application, repository, deployment, connector, party, task, document, interface; 18 edge
   types, for example `depends_on`, `owned_by`, `documented_in`, `notifies_via`, `logs_in`, `stores_data_in`.
 - An edge type that leads to an outside tool has a **category** (`documented_in` → docs, `notifies_via` → comms,
   `logs_in` → logs, `stores_data_in` → database, ...). That category picks the vendor and the skills for the edge.
@@ -26,6 +26,11 @@ changes for a person to accept. This file is the overview; where it and the code
 - **Merge policy:** user beats scanner beats model; a user fact is locked at confidence 1; a rejected fact is
   tombstoned so a rescan does not bring it back; every change is appended to `graph_events`.
 - Search uses trigram indexes (`/api/search`); the UI never loads the whole graph, only neighbourhoods.
+
+- **Links between apps** (`constellation/links.py`): `sends_to` and `receives_from` meet at an `interface` node
+  (HTTP, queue, topic, event, table, library), with `path:line` evidence. Scans link calls whose URL names another
+  app; the agent finds the rest and proposes them. A run about an app may read the code of the apps one hop away
+  (never secret files) and use their read tools.
 
 ## 3. Vendors (`constellation/vendors/`)
 

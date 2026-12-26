@@ -25,6 +25,7 @@ class NodeType(StrEnum):
     PARTY = "party"  # props.kind = person | team
     TASK = "task"
     DOCUMENT = "document"
+    INTERFACE = "interface"
 
 
 class EdgeType(StrEnum):
@@ -46,6 +47,8 @@ class EdgeType(StrEnum):
     OBSERVED_IN = "observed_in"
     CONCERNS = "concerns"
     STORES_DATA_IN = "stores_data_in"
+    SENDS_TO = "sends_to"
+    RECEIVES_FROM = "receives_from"
 
 
 class EdgeTypeSpec(BaseModel):
@@ -99,6 +102,10 @@ EDGE_TYPE_REGISTRY: dict[EdgeType, EdgeTypeSpec] = {
                      description="task concerns an application or repository"),
         EdgeTypeSpec(name=EdgeType.STORES_DATA_IN, allowed=((_APP, _CON), (_DEP, _CON)),
                      description="src keeps its data in a database connector"),
+        EdgeTypeSpec(name=EdgeType.SENDS_TO, allowed=((_APP, _N.INTERFACE),),
+                     description="src calls, publishes to or writes to an interface"),
+        EdgeTypeSpec(name=EdgeType.RECEIVES_FROM, allowed=((_APP, _N.INTERFACE),),
+                     description="src serves, consumes or reads an interface"),
     )
 }
 

@@ -46,8 +46,8 @@ def load_connection(call: ToolCall) -> Any:
         raise ToolFailure(f"no edge {call.args['edge_id']!r}; use list_connections")
     ref = next((r for r in connections_for(call.services.graph, edge.src) if r.edge_id == edge.id), None)
     if ref is None:
-        raise ToolFailure("that edge does not lead from an application to a connector")
-    return scrub(skill_stack(ref, _vendor_or_none(call, ref.vendor_id)))
+        raise ToolFailure("that edge does not lead from an application to a connector or interface")
+    return scrub(skill_stack(ref, _vendor_or_none(call, ref.vendor_id), call.services.graph))
 
 
 def propose_vendor_action(call: ToolCall) -> Any:

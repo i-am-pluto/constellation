@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from constellation.redaction import scrub, scrub_obj
+from constellation import links
 from constellation.graph.models import Edge, Node
 from constellation.vendors import library
 from constellation.vendors.service import slug
@@ -96,7 +97,35 @@ def propose_connection(call: ToolCall) -> Any:
     return {"proposal_id": proposal.id, "status": "pending", "note": PENDING_NOTE}
 
 
+LINK_FIELDS = ("from_app", "to_app", "kind", "name", "how", "evidence_from", "evidence_to")
+
+
+def propose_link(call: ToolCall) -> Any:
+    spec = scrub_obj({k: call.args[k] for k in LINK_FIELDS if call.args.get(k)})
+    graph = call.services.graph
+    for field in ("from_app", "to_app"):
+        node = graph.get_node(spec.get(field, ""))
+        if node is None or node.type != "application" or node.tombstoned:
+            raise ToolFailure(f"no application {spec.get(field)!r}; use list_applications")
+    if spec["from_app"] == spec["to_app"]:
+        raise ToolFailure("an application cannot be linked to itself")
+    if spec.get("kind") not in links.KINDS:
+        raise ToolFailure(f"kind must be one of {', '.join(links.KINDS)}")
+    if not spec.get("name"):
+        raise ToolFailure("name is required: the API, queue, topic, event, table or library")
+    proposal = call.services.proposals.create(chat_id=call.context.chat_id, kind="link", payload={"spec": spec},
+                                              reason=scrub(str(call.args.get("reason") or "")))
+    return {"proposal_id": proposal.id, "status": "pending", "note": PENDING_NOTE}
+
+
 TOOLS = [
+    ToolDef("propose_link",
+            "Suggest that one application talks to another (the arrow goes from the sender or caller to the "
+            "receiver). A person accepts it in the chat. Give evidence as path:line in each app's repository.",
+            {"from_app": STRING, "to_app": STRING, "kind": {"type": "string", "enum": list(links.KINDS)},
+             "name": STRING, "how": STRING, "evidence_from": {"type": "array", "items": STRING},
+             "evidence_to": {"type": "array", "items": STRING}, "reason": STRING},
+            ["from_app", "to_app", "kind", "name", "reason"], False, propose_link, in_chat),
     ToolDef("propose_connection",
             "Suggest adding a connection (vendor) from the catalog so agents can reach a tool. A person accepts "
             "it in the chat. Catalog ids: " + ", ".join(f"{e['id']} ({'/'.join(e['categories'])})"

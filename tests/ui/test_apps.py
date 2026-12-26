@@ -21,6 +21,16 @@ class FakeService:
     def list_nodes(self, *, type=None, min_conf=0.0, limit=1000, offset=0):
         return [n for n in self.nodes.values() if type is None or n.type == type]
 
+    def neighbors(self, node_id, *, edge_types=None, direction="both", min_conf=0.0):
+        found = []
+        for e in self.edges:
+            if edge_types and e.type not in edge_types:
+                continue
+            for mine, other in ((e.src, e.dst), (e.dst, e.src))[{"out": slice(0, 1), "in": slice(1, 2)}.get(direction, slice(0, 2))]:
+                if mine == node_id and other in self.nodes:
+                    found.append((e, self.nodes[other]))
+        return found
+
     def list_edges(self, *, type=None, src=None, dst=None, min_conf=0.0, limit=1000, offset=0):
         return [e for e in self.edges if (src is None or e.src == src) and (dst is None or e.dst == dst)]
 
