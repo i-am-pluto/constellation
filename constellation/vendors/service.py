@@ -14,10 +14,11 @@ from urllib.parse import urlparse
 from constellation.config import data_dir
 from constellation.redaction import scrub
 from constellation.vendors import bundle
+from constellation.vendors import client as vendor_client
 from constellation.vendors.client import LoginExpired
 from constellation.vendors.inspect import NeedsLogin, list_tools, merge_inspection
 from constellation.vendors.models import ToolAccess, Vendor, VendorKind, VendorTool
-from constellation.vendors.store import VendorStore
+from constellation.vendors.store import VendorExists, VendorStore
 
 INSPECT_TIMEOUT_S = 45
 
@@ -117,3 +118,22 @@ def remove_files(vendor: Vendor) -> None:
     """Delete our copy of the plugin (only ever inside data/vendors)."""
     if vendor.plugin_dir is not None and Path(vendor.plugin_dir).resolve().is_relative_to(vendors_dir()):
         shutil.rmtree(vendor.plugin_dir, ignore_errors=True)
+
+
+async def inspect_with_logins(store: VendorStore, vendor: Vendor) -> Vendor:
+    """Inspect with the vendor's stored logins applied."""
+    async def prepare(server: str, config: dict[str, Any]) -> dict[str, Any]:
+        return await vendor_client.server_config(vendor.id, server, config, store.database_url)
+
+    return await inspect(vendor, prepare=prepare)
+
+
+async def add(store: VendorStore, **fields: Any) -> Vendor:
+    """Fetch, store and inspect a new vendor (`fields` as for new_vendor). Raises BundleError or VendorExists."""
+    vendor = await asyncio.to_thread(new_vendor, **fields)
+    try:
+        store.add(vendor.model_copy(update={"plugin_dir": None}))  # claim the id before moving files
+    except VendorExists:
+        remove_files(vendor)
+        raise
+    return store.save(await inspect_with_logins(store, place_plugin(vendor)))

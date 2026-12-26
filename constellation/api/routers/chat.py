@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -15,7 +16,8 @@ from constellation.api.routers.onboarding import (get_base_url, get_event_log, g
                                                     get_question_service, get_run_tokens, get_session_jobs,
                                                     get_tool_services)
 from constellation.chat.proposals import ProposalClosed, ProposalNotFound
-from constellation.chat.runner import ChatRunner, TurnInProgress
+from constellation.chat.runner import UNTITLED, ChatRunner, TurnInProgress, title_from
+from constellation.graph.models import EdgeType, NodeType
 from constellation.graph.service import GraphService
 from constellation.onboarding.jobs import JobStore
 from constellation.questions.service import QuestionService
@@ -49,10 +51,18 @@ def _chat(jobs: JobStore, chat_id: str):
 
 def _view(jobs: JobStore, events: Any, questions: QuestionService, chat_id: str) -> dict[str, Any]:
     view = sessions.session_view(jobs, events, questions, chat_id)
-    view["title"] = view["params"].get("title", "")
+    view["title"] = _title(events, chat_id, view["params"].get("title", ""))
     view["application_id"] = view["subject_id"]
     view["open_questions"] = view["questions"]
     return view
+
+
+def _title(events: Any, chat_id: str, stored: str) -> str:
+    """Chats from before titles were set are named by their first message."""
+    if stored != UNTITLED:
+        return stored
+    first = next((e for e in events.list_after(chat_id, 0, limit=10) if e.type.value == "user_message"), None)
+    return title_from(first.payload["text"]) if first else UNTITLED
 
 
 class ChatCreate(BaseModel):
@@ -92,10 +102,30 @@ def _preview(events: Any, chat_id: str) -> str | None:
 
 @router.get("/api/chat")
 def list_chats(limit: int = 50, jobs: JobStore = Depends(get_session_jobs), events: Any = Depends(get_event_log)):
-    return [{"id": j.id, "title": j.params.get("title", ""), "application_id": j.subject_id, "status": j.status,
+    return [{"id": j.id, "title": _title(events, j.id, j.params.get("title", "")), "application_id": j.subject_id, "status": j.status,
              "updated_at": j.updated_at.isoformat() if j.updated_at else None,
              "last_message": _preview(events, j.id)}
             for j in jobs.list(limit=max(1, min(limit, 200)), kind="chat")]
+
+
+@router.get("/api/chat/suggestions")
+def suggestions(graph: GraphService = Depends(get_graph_service)) -> list[dict[str, str]]:
+    """Up to four things worth asking, taken from what the graph has and lacks."""
+    apps = sorted((n for n in graph.list_nodes(type=NodeType.APPLICATION, limit=200) if not n.tombstoned),
+                  key=lambda n: n.name)
+    scan = {"label": "Scan a repo", "text": "Scan /repos/"}
+    if not apps:
+        return [scan, {"label": "What can you do?", "text": "What can you do?"}]
+    out = []
+    owned = {e.src for e in graph.list_edges(type=EdgeType.OWNED_BY, limit=1000) if not e.tombstoned}
+    nobody = next((a for a in apps if a.id not in owned), None)
+    if nobody:
+        out.append({"label": f"Who owns {nobody.name}?", "text": f"Who owns {nobody.name}?"})
+    out.append({"label": "Watch logs for errors",
+                "text": "Watch my apps' logs for errors every morning and give me a report."})
+    out.append({"label": "What is missing?", "text": "Which apps are missing information, and what should we fix first?"})
+    out.append(scan)
+    return out[:4]
 
 
 @router.get("/api/chat/{chat_id}")
@@ -118,8 +148,32 @@ async def send_message(chat_id: str, body: MessageBody, request: Request,
         turn = runner.begin_turn(chat_id, text)
     except TurnInProgress:
         return _fail(409, "turn_in_progress", "the agent is still working on the previous message")
-    sessions._spawn(request.app, chat_id, jobs, lambda jid: runner.run_turn(jid, turn))
+    _turns(request.app)[chat_id] = sessions._spawn(request.app, chat_id, jobs,
+                                                  lambda jid: runner.run_turn(jid, turn))
     return {"turn": turn.n}
+
+
+def _turns(app: Any) -> dict[str, asyncio.Task]:
+    """The running turn of each chat, so Stop can cancel it."""
+    if getattr(app.state, "chat_turns", None) is None:
+        app.state.chat_turns = {}
+    return app.state.chat_turns
+
+
+@router.post("/api/chat/{chat_id}/stop")
+async def stop_turn(chat_id: str, body: dict[str, Any], request: Request,
+                    jobs: JobStore = Depends(get_session_jobs)):
+    """Stop the reply being written. The required JSON body keeps other sites' forms from calling this."""
+    if _chat(jobs, chat_id) is None:
+        return _fail(404, "chat_not_found", "chat not found")
+    task = _turns(request.app).pop(chat_id, None)
+    if task is None or task.done():
+        return {"stopped": False}
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    if jobs.get(chat_id).status == "running":  # cancelled before it began
+        jobs.set_status(chat_id, "idle")
+    return {"stopped": True}
 
 
 @router.post("/api/chat/{chat_id}/proposals/{proposal_id}")

@@ -21,9 +21,12 @@ A person accepts or rejects each proposal on its card; do not wait for that, fin
 - When they want something watched or done on a schedule, plan a loop with them. Find which applications have \
 the connections it needs, then ask one question at a time, each with the option you recommend (which \
 applications, how often, what the report should say). Read the source once to prove it works; if a connector has \
-no vendor or an edge no connection info, propose those changes first (adding a vendor is their click on the \
-Vendors page). Then call propose_loop. Use list_loops before changing or deleting one.
+no vendor or an edge no connection info, propose those changes first (propose_connection adds a catalog \
+connection). Then call propose_loop. Use list_loops before changing or deleting one.
 - Use show_in_graph to point at the nodes you are talking about.
+- When a connection they need is missing, offer it with propose_connection.
+- Write for a person, not a database: call things by name (never node ids, job ids or confidence numbers; say \
+"not confirmed" instead).
 - Keep replies short and plain. Never repeat secrets or tokens, even if a tool returns them."""
 
 

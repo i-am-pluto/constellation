@@ -10,6 +10,7 @@ and the chat goes back to `idle` whatever happened.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from dataclasses import dataclass
@@ -32,6 +33,16 @@ from constellation.vendors.skill_stack import run_assembly
 
 MODEL_ID = "claude"  # in the source of facts a model writes: model:claude:<how>
 MAX_REPLY_CHARS = 8000
+UNTITLED = "New chat"
+MAX_TITLE = 60
+
+
+def title_from(text: str) -> str:
+    """A chat's name: the first line of its first message, cut at a word."""
+    line = " ".join(text.strip().split("\n", 1)[0].split())
+    if len(line) <= MAX_TITLE:
+        return line or UNTITLED
+    return line[:MAX_TITLE].rsplit(" ", 1)[0] + "…"
 
 CHAT_AGENT = AgentDef(id="agent:chat", name="Chat", description="Answers questions about the graph and the tools "
                       "connected to it; proposes changes for a person to accept.", system_prompt="",
@@ -72,6 +83,8 @@ class ChatRunner:
         n = sum(1 for e in self.events.list_after(chat_id, 0)
                 if e.type == EventType.TURN and e.payload["state"] == "start") + 1
         stored = self.events.append(chat_id, EventType.USER_MESSAGE, {"text": text})
+        if job.params.get("title", UNTITLED) == UNTITLED:
+            self.jobs.update_params(chat_id, title=title_from(stored.payload["text"]))
         return Turn(n=n, text=stored.payload["text"])
 
     # ------------------------------------------------------------------ the turn
@@ -85,6 +98,12 @@ class ChatRunner:
                                                         "code": "harness_not_ready"})
                 return
             await self._run(chat_id, turn, decided)
+        except asyncio.CancelledError:  # the person pressed Stop: keep what was already written
+            written = "".join(e.payload["text"] for e in self._this_turn(chat_id)
+                              if e.type == EventType.MESSAGE_DELTA)
+            self._emit(chat_id, EventType.MESSAGE, {"role": "agent", "code": "stopped",
+                                                    "text": written[:MAX_REPLY_CHARS] or "Stopped."})
+            raise
         except Exception as exc:
             self._emit(chat_id, EventType.ERROR, {"code": "turn_failed",
                                                   "message": scrub(f"{type(exc).__name__}: {exc}")[:300]})
@@ -153,6 +172,12 @@ class ChatRunner:
     # ------------------------------------------------------------------ bookkeeping
     def _emit(self, chat_id: str, type_: EventType, payload: dict[str, Any]) -> None:
         self.events.append(chat_id, type_, payload)
+
+    def _this_turn(self, chat_id: str) -> list[Any]:
+        events = self.events.list_after(chat_id, 0)
+        start = max((i for i, e in enumerate(events)
+                     if e.type == EventType.TURN and e.payload["state"] == "start"), default=0)
+        return events[start:]
 
     def _finish(self, chat_id: str, turn: Turn) -> None:
         try:

@@ -8,6 +8,8 @@ from pydantic import ValidationError
 
 from constellation.redaction import scrub, scrub_obj
 from constellation.graph.models import Edge, Node
+from constellation.vendors import library
+from constellation.vendors.service import slug
 from constellation.questions.models import QuestionStatus
 from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat, talking
 
@@ -78,7 +80,28 @@ def show_in_graph(call: ToolCall) -> Any:
     return {"show": found, "missing": [i for i in ids if i not in found]}
 
 
+def propose_connection(call: ToolCall) -> Any:
+    catalog_id = str(call.args.get("catalog_id") or "")
+    try:
+        entry = library.catalog_entry(catalog_id)
+    except KeyError:
+        ids = ", ".join(e["id"] for e in library.CATALOG)
+        raise ToolFailure(f"{catalog_id!r} is not in the catalog; choose one of: {ids}") from None
+    if any(v.id == slug(entry["name"]) for v in call.services.vendors.list()):
+        raise ToolFailure(f"{entry['name']} is already added")
+    proposal = call.services.proposals.create(
+        chat_id=call.context.chat_id, kind="vendor",
+        payload={"catalog_id": catalog_id, "name": entry["name"], "categories": entry["categories"]},
+        reason=scrub(str(call.args.get("reason") or "")))
+    return {"proposal_id": proposal.id, "status": "pending", "note": PENDING_NOTE}
+
+
 TOOLS = [
+    ToolDef("propose_connection",
+            "Suggest adding a connection (vendor) from the catalog so agents can reach a tool. A person accepts "
+            "it in the chat. Catalog ids: " + ", ".join(f"{e['id']} ({'/'.join(e['categories'])})"
+                                                        for e in library.CATALOG) + ".",
+            {"catalog_id": STRING, "reason": STRING}, ["catalog_id", "reason"], False, propose_connection, talking),
     ToolDef("propose_graph_change",
             "Suggest adding or correcting a node {id, type, name, props} or an edge {type, src, dst, props}. "
             "A person accepts or rejects it in the chat; it returns at once.",

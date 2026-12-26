@@ -57,7 +57,7 @@ def resolve_repo_path(path: str) -> str:
     return real
 
 
-def _spawn(app: Any, job_id: str, jobs: JobStore, coro_fn) -> None:
+def _spawn(app: Any, job_id: str, jobs: JobStore, coro_fn) -> asyncio.Task:
     """Run in a background task that outlives the request; a strong reference is kept on app.state."""
     tasks: set[asyncio.Task] = getattr(app.state, "session_tasks", None) or set()
     app.state.session_tasks = tasks
@@ -85,6 +85,7 @@ def _spawn(app: Any, job_id: str, jobs: JobStore, coro_fn) -> None:
     task = asyncio.get_running_loop().create_task(guarded())
     tasks.add(task)
     task.add_done_callback(tasks.discard)
+    return task
 
 
 def start_session(app: Any, *, graph: GraphService, jobs: JobStore, runner: SessionRunner, name: str, user: str,

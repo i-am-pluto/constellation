@@ -5,6 +5,7 @@ Each run pops the next script from `scripts`. A script is a list of steps:
 - `("delta", text)` streams a piece of the reply;
 - `("tool", name, arguments)` calls a Constellation MCP tool with the run's token, exactly as the real
   transport would (through `tools_for` and the tool handler), and emits its `tool_use` / `tool_result`;
+- `("sleep", seconds)` waits, so a test can stop a turn in the middle;
 - `("fail", message)` ends the run with a harness failure.
 
 It still goes through the real `RunRequest` and token crossing, so a test using it checks the same wiring
@@ -13,6 +14,7 @@ It still goes through the real `RunRequest` and token crossing, so a test using 
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -60,6 +62,8 @@ class ScriptedRuntime:
                 self.tool_results.append(result)
                 await emit(RunEvent(kind="tool_result", data={
                     "tool_use_id": f"t{n}", "is_error": is_error, "text": json.dumps(result)}))
+            elif step[0] == "sleep":
+                await asyncio.sleep(step[1])
             elif step[0] == "fail":
                 return RunResult(ok=False, error=step[1], error_code="harness_failed")
             else:

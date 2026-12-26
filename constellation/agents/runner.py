@@ -7,6 +7,7 @@ layer 2 and POST /api/agents/{key}/run.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from constellation.agents.store import AgentRun, AgentStore, agent_key
@@ -59,6 +60,9 @@ async def run_agent(store: AgentStore, runtime: HarnessRuntime, key: str, reques
 
     try:
         result = await runtime.run(request, record)
+    except asyncio.CancelledError:
+        store.finish_run(run.id, status="failed", steps=0, cost_usd=None, outcome={"ok": False}, reason="stopped")
+        raise
     except Exception as exc:  # a runtime failure is recorded, not raised
         result = RunResult(ok=False, error=f"{type(exc).__name__}: {exc}", error_code="harness_failed")
     status, reason = _status_and_reason(agent_def, result)

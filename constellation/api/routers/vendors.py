@@ -35,11 +35,7 @@ def _error(status: int, code: str, message: str) -> HTTPException:
 
 
 async def _inspect(store: VendorStore, vendor: Vendor) -> Vendor:
-    """Inspect with the vendor's stored logins applied."""
-    async def prepare(server: str, config: dict[str, Any]) -> dict[str, Any]:
-        return await vendor_client.server_config(vendor.id, server, config, store.database_url)
-
-    return await service.inspect(vendor, prepare=prepare)
+    return await service.inspect_with_logins(store, vendor)
 
 
 def _get(store: VendorStore, vendor_id: str) -> Vendor:
@@ -114,17 +110,12 @@ async def add_vendor(body: VendorCreate, store: VendorStore = Depends(get_vendor
     if not body.source or not body.kind:
         raise _error(422, "source_required", "give a catalog id, or a source and a kind")
     try:
-        vendor = await asyncio.to_thread(service.new_vendor, source=body.source, kind=body.kind, name=body.name,
-                                         categories=body.categories, ref=body.ref, subdir=body.subdir)
+        return await service.add(store, source=body.source, kind=body.kind, name=body.name,
+                                 categories=body.categories, ref=body.ref, subdir=body.subdir)
     except BundleError as exc:
         raise _error(422, "bad_bundle", str(exc)) from None
-    try:
-        store.add(vendor.model_copy(update={"plugin_dir": None}))  # claim the id before moving files
     except VendorExists:
-        service.remove_files(vendor)
-        raise _error(409, "vendor_exists", f"a vendor {vendor.id!r} already exists; update it instead") from None
-    vendor = await _inspect(store, service.place_plugin(vendor))
-    return store.save(vendor)
+        raise _error(409, "vendor_exists", "a vendor with this name already exists; update it instead") from None
 
 
 @router.get("/{vendor_id}")

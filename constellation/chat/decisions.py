@@ -8,7 +8,8 @@ from constellation.chat.proposals import Proposal
 from constellation.loops.planning import apply_plan
 from constellation.questions.models import Answer
 from constellation.redaction import scrub
-from constellation.vendors import client
+from constellation.vendors import client, library
+from constellation.vendors import service as vendor_service
 
 
 async def decide(services: Any, proposal_id: str, action: str, value: Any, *, by: str) -> Proposal:
@@ -33,6 +34,11 @@ async def _apply(services: Any, proposal: Proposal, by: str) -> tuple[bool, dict
         question, _ = services.questions.answer(Answer(question_id=p["question_id"], action=p["action"],
                                                        value=p.get("value"), answered_by=by))
         return True, {"question_id": question.id, "status": question.status.value}
+    if proposal.kind == "vendor":
+        entry = library.catalog_entry(p["catalog_id"])  # only ever a catalog entry, never an arbitrary source
+        vendor = await vendor_service.add(services.vendors, **{k: entry[k] for k in
+                                          ("source", "kind", "name", "ref", "subdir", "categories")})
+        return True, {"vendor_id": vendor.id, "status": str(vendor.status)}
     if proposal.kind == "loop":
         return True, apply_plan(services.graph, services.loops, p["spec"], proposal.chat_id)
     result = await client.call_tool(p["vendor_id"], p["server"], p["tool"], p.get("args") or {},

@@ -16,7 +16,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-ProposalKind = Literal["graph_change", "answer", "vendor_write", "loop"]
+ProposalKind = Literal["graph_change", "answer", "vendor_write", "loop", "vendor"]
 ProposalStatus = Literal["pending", "accepted", "rejected", "applied", "failed"]
 
 
@@ -46,7 +46,7 @@ class ProposalClosed(RuntimeError):
 
 
 # where an edit's value goes in each kind's payload
-EDITED_FIELD = {"graph_change": "spec", "answer": "value", "vendor_write": "args", "loop": "spec"}
+EDITED_FIELD = {"graph_change": "spec", "answer": "value", "vendor_write": "args", "loop": "spec", "vendor": "catalog_id"}
 
 
 class ProposalService:

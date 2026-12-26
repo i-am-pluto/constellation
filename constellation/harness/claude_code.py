@@ -113,6 +113,15 @@ class ClaudeCodeRuntime:
             binary, *self.argv(request, config_path, session_id), cwd=workdir, env=self._env(),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             limit=16 * 1024 * 1024)  # one stream-json line can carry a large tool result
+        try:
+            return await self._drive(proc, request, session_id, on_event)
+        finally:
+            if proc.returncode is None:  # stopped or failed midway: do not leave the CLI running
+                proc.kill()
+                await proc.wait()
+
+    async def _drive(self, proc: asyncio.subprocess.Process, request: RunRequest, session_id: str,
+                     on_event: EventCallback | None) -> RunResult:
         assert proc.stdin and proc.stdout and proc.stderr
         proc.stdin.write(request.prompt.encode())
         await proc.stdin.drain()
