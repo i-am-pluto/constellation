@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { getMeta } from './core/db.ts';
 import { loadContext } from './core/files.ts';
 import { configPath, resolveContextDir } from './core/paths.ts';
 import { appLinks, ensureFresh, getApp, listApps, openCore, reindex, search, type Core } from './core/query.ts';
+import { CBM_VERSION, cbmExec, indexGraph } from './graph/cbm.ts';
 
 const USAGE = `usage: cstl <command> [--context <dir>]
   init <dir> [--force]   create a context repo and point this user at it
@@ -12,7 +14,9 @@ const USAGE = `usage: cstl <command> [--context <dir>]
   apps                   list apps
   app <name>             one app
   links <name> [--direction in|out|both]
-  search <query>         search apps, decisions and tasks`;
+  search <query>         search apps, decisions and tasks
+  graph index [repo...]  index the code and store who calls whom
+  graph status           code graph binary, last index and link count`;
 
 function init(target: string, force: boolean): void {
   const dir = resolve(target);
@@ -52,16 +56,47 @@ function check(dir: string): void {
   if (problems.length) process.exitCode = 1;
 }
 
-/** Runs one query against an up to date index and prints its JSON. */
-function query(flag: string | undefined, answer: (core: Core) => unknown): void {
+function freshCore(flag: string | undefined): Core {
   const dir = contextDir(flag);
   if (!existsSync(join(dir, 'workspace.yml'))) throw new Error(`no workspace.yml in ${dir}`);
   const core = openCore(dir);
   ensureFresh(core);
-  console.log(JSON.stringify(answer(core), null, 2));
+  return core;
 }
 
-function main(): void {
+const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
+
+/** Runs one query against an up to date index and prints its JSON. */
+function query(flag: string | undefined, answer: (core: Core) => unknown): void {
+  print(answer(freshCore(flag)));
+}
+
+async function graphIndex(flag: string | undefined, repos: string[]): Promise<void> {
+  const core = freshCore(flag);
+  const result = await indexGraph(core, await cbmExec(process.env), repos);
+  print(result);
+  if (result.failed.length) process.exitCode = 1;
+}
+
+async function graphStatus(flag: string | undefined): Promise<void> {
+  const core = freshCore(flag);
+  let version: string | null = null;
+  let error: string | undefined;
+  try {
+    await cbmExec(process.env);
+    version = CBM_VERSION;
+  } catch (e) {
+    error = (e as Error).message;
+  }
+  print({
+    version,
+    ...(error && { error }),
+    graph_indexed_at: getMeta(core.db, 'graph_indexed_at') ?? null,
+    links: core.db.prepare('SELECT COUNT(*) AS n FROM graph_links').get()!.n,
+  });
+}
+
+async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: { context: { type: 'string' }, force: { type: 'boolean' }, direction: { type: 'string' } },
@@ -80,6 +115,8 @@ function main(): void {
     }
     query(context, core => appLinks(core, args[0], direction));
   } else if (command === 'search' && args.length > 0) query(context, core => search(core, args.join(' ')));
+  else if (command === 'graph' && args[0] === 'index') await graphIndex(context, args.slice(1));
+  else if (command === 'graph' && args[0] === 'status' && args.length === 1) await graphStatus(context);
   else {
     console.error(USAGE);
     process.exitCode = 1;
@@ -87,7 +124,7 @@ function main(): void {
 }
 
 try {
-  main();
+  await main();
 } catch (e) {
   console.error((e as Error).message);
   process.exitCode = 1;

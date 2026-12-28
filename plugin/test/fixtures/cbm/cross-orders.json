@@ -1,0 +1,1 @@
+{"status":"success","mode":"cross-repo-intelligence","project":"cstl-rec00000-orders","projects_scanned":1,"cross_http_calls":1,"cross_async_calls":0,"cross_channel":0,"cross_grpc_calls":0,"cross_graphql_calls":0,"cross_trpc_calls":0,"total_cross_edges":1,"elapsed_ms":38.373034}

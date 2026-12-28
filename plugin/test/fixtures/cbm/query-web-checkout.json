@@ -1,0 +1,1 @@
+{"columns":["type(r)","p.name","a.file_path","a.start_line","r.target_project","r.target_file","r.transport","r.url_path","r.channel_name"],"rows":[["CROSS_HTTP_CALLS","cstl-rec00000-web-checkout","app.py","4","cstl-rec00000-orders","app.py","POST","http://orders:8000/orders",""]],"returned":1,"total":1,"total_relation":"eq","has_more":false,"truncated":false}

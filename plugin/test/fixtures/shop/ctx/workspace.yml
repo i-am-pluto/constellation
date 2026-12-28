@@ -1,0 +1,3 @@
+repos:
+  orders: { path: ../orders }
+  web-checkout: { path: ../web-checkout }
