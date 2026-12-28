@@ -10,7 +10,6 @@ const TABLES = {
   aliases: 'CREATE TABLE aliases (alias TEXT, slug TEXT, PRIMARY KEY (alias, slug))',
   links: 'CREATE TABLE links (src TEXT, dst TEXT, type TEXT, via TEXT, data TEXT)',
   graph_links: 'CREATE TABLE graph_links (src TEXT, dst TEXT, type TEXT, via TEXT, evidence TEXT)',
-  connections: 'CREATE TABLE connections (app TEXT, role TEXT, "use" TEXT, kind TEXT, data TEXT)',
   problems: 'CREATE TABLE problems (file TEXT, message TEXT)',
   docs_fts: "CREATE VIRTUAL TABLE docs_fts USING fts5(ref UNINDEXED, kind UNINDEXED, title, body, tokenize='trigram')",
 };

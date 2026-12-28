@@ -105,3 +105,8 @@ test('init keeps another pointer unless forced, and check reports problems', t =
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /^apps\/bad\.md: frontmatter/);
 });
+
+test('a YAML error never quotes the file', () => {
+  assert.throws(() => app('name: orders\ndescription: *hunter22'),
+    (e: Error) => /invalid YAML/.test(e.message) && !e.message.includes('hunter22'));
+});

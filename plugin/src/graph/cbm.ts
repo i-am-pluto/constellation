@@ -1,8 +1,8 @@
 /** The only module that talks to codebase-memory-mcp. It never runs the tool's `install`. */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { accessSync, constants, realpathSync, statSync } from 'node:fs';
-import { delimiter, join, posix } from 'node:path';
+import { realpathSync, statSync } from 'node:fs';
+import { posix } from 'node:path';
 import { loadContext } from '../core/files.ts';
 import { repoPath } from '../core/paths.ts';
 import { saveGraphLinks, type Core, type GraphLink } from '../core/query.ts';
@@ -29,25 +29,11 @@ export interface RawLink {
   toProject: string; toPath?: string; route: string;
 }
 
-function findBinary(env: NodeJS.ProcessEnv): string {
-  if (env.CSTL_CBM_BIN) return env.CSTL_CBM_BIN;
-  for (const dir of (env.PATH ?? '').split(delimiter)) {
-    if (!dir) continue;
-    const file = join(dir, 'codebase-memory-mcp');
-    try {
-      accessSync(file, constants.X_OK);
-      return file;
-    } catch {
-      // not in this directory
-    }
-  }
-  throw new Error(`codebase-memory-mcp not found on PATH; set CSTL_CBM_BIN to the ${CBM_VERSION} binary`);
-}
-
 /** The end of the tool's output, without its log noise and without secrets. */
 function excerpt(text: string): string {
-  const lines = text.split('\n').filter(l => l.trim() && !/^level=(debug|info|warn)\b/.test(l));
-  return redactText(lines.slice(-5).join('\n')).slice(-600);
+  // Redacted before it is cut: a cut can remove the line that marks what follows as a secret.
+  const lines = redactText(text).split('\n').filter(l => l.trim() && !/^level=(debug|info|warn)\b/.test(l));
+  return lines.slice(-5).join('\n').slice(-600);
 }
 
 function run(bin: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<string> {
@@ -68,7 +54,7 @@ function run(bin: string, args: string[], env: NodeJS.ProcessEnv, timeout: numbe
 
 /** Finds the binary (`CSTL_CBM_BIN`, else PATH) and checks that it is the pinned version. */
 export async function cbmExec(env: NodeJS.ProcessEnv, timeout = 10 * 60_000): Promise<Exec> {
-  const bin = findBinary(env);
+  const bin = env.CSTL_CBM_BIN || 'codebase-memory-mcp';
   const out = await run(bin, ['--version'], env, Math.min(timeout, 60_000));
   const found = /^codebase-memory-mcp (\S+)/m.exec(out)?.[1];
   if (found !== CBM_VERSION) {
@@ -171,8 +157,9 @@ export async function indexGraph(core: Core, exec: Exec, only?: string[]):
   Promise<{ indexed: string[]; failed: { repo: string; error: string }[]; links: number }> {
   const { contextDir } = core;
   const { workspace, apps, problems } = loadContext(contextDir);
-  const broken = problems.find(p => p.file === 'workspace.yml');
-  if (broken) throw new Error(`workspace.yml: ${broken.message}`);
+  // Repos are turned into app names here, so an unreadable app file would store links under the wrong app.
+  const broken = problems.find(p => p.file === 'workspace.yml' || p.file.startsWith('apps/'));
+  if (broken) throw new Error(`${broken.file}: ${broken.message}; fix it, then index again`);
   const all = Object.keys(workspace.repos);
   if (all.length === 0) throw new Error('workspace.yml has no repos to index');
 

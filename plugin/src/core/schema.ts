@@ -153,7 +153,10 @@ function yaml(text: string, field: string): unknown {
   try {
     return parse(text, { prettyErrors: false });
   } catch (e) {
-    fail(field, `invalid YAML: ${(e as Error).message}`);
+    // The library's messages can quote the file, so only its error code and line are passed on.
+    const { code, pos } = e as { code?: string; pos?: [number, number] };
+    const line = pos && text.slice(0, pos[0]).split('\n').length;
+    fail(field, `invalid YAML: ${code && line ? `${code} at line ${line}` : 'unresolved or excessive alias'}`);
   }
 }
 

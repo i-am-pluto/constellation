@@ -109,8 +109,9 @@ async function graphStatus(flag: string | undefined): Promise<void> {
 async function exportLegacy(out: string, container: string, input: string | undefined, force: boolean): Promise<void> {
   const dump = input ? parseDump(readFileSync(input, 'utf8')) : await readDump(container);
   const { files, counts } = exportDump(dump);
-  writeExport(out, files, force);
-  print(counts);
+  const leftover = writeExport(out, files, force);
+  // Kept: some may be written by hand. The rest describe what is gone and should be removed by a person.
+  print({ ...counts, ...(leftover.length && { leftover }) });
 }
 
 /** Run by the session start hook, so it never fails and says nothing when something is wrong. */

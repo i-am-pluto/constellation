@@ -1,5 +1,5 @@
 /** Turns a dump of the previous graph into context repo files. Records keep their old ids under `legacy`. */
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { stringify } from 'yaml';
 import { REDACTED, SECRET_KEY, redactText } from '../core/redact.ts';
@@ -22,12 +22,22 @@ function extra(info: string | undefined, props: Props): { legacy_info?: string; 
   return { ...(info && { legacy_info: info }), ...(has(props) && { legacy_props: props }) };
 }
 
+/** Keeps what the record's own `name` and `legacy` fields would overwrite. */
+function keep(props: Props, name?: string): Props {
+  return {
+    ...without(props, 'name', 'legacy'),
+    ...(props.name !== undefined && props.name !== name && { legacy_name: props.name }),
+    ...(props.legacy !== undefined && { legacy_legacy: props.legacy }),
+  };
+}
+
 /** Recorded `path:line` strings become evidence in `repo`; anything else is carried over as it was. */
 function evidenceOf(value: unknown, repo: string | undefined): { evidence: Evidence[]; rest: unknown[] } {
   const evidence: Evidence[] = [];
   const rest: unknown[] = [];
   for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
-    const match = typeof item === 'string' ? /^(.+?):(\d+)$/.exec(item) : null;
+    // Strictly `path:line`: a URL or `path:line:column` must not turn into a citation.
+    const match = typeof item === 'string' ? /^([^:\s]+):([1-9]\d*)$/.exec(item) : null;
     if (match && repo) evidence.push({ repo, path: match[1], line: Number(match[2]) });
     else rest.push(item);
   }
@@ -53,7 +63,11 @@ export function exportDump(dump: Dump): {
     }
     if (Array.isArray(value)) return value.map(v => clean(v, secret));
     if (value === null || typeof value !== 'object') return value;
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v, secret || SECRET_KEY.test(k))]));
+    // `{ name: "DB_PASSWORD", value: … }` names its secret in a sibling.
+    const { name, key } = value as Props;
+    const named = [name, key].some(n => typeof n === 'string' && SECRET_KEY.test(n));
+    return Object.fromEntries(Object.entries(value)
+      .map(([k, v]) => [k, clean(v, secret || SECRET_KEY.test(k) || named && k === 'value')]));
   };
   const id = (raw: string) => redactText(raw);
   const byId = <T extends { id: string }>(a: T, b: T) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -105,7 +119,9 @@ export function exportDump(dump: Dump): {
         ...without(props, ...(path ? ['path'] : []), ...(url ? ['remote_url'] : [])), legacy: [id(n.id)],
       } });
     } else if (n.type === 'connector' || n.type === 'party') {
-      records[n.type].set(n.id, { slug: slug(n.type, n.name), entry: { ...props, name: n.name, legacy: [id(n.id)] } });
+      records[n.type].set(n.id, {
+        slug: slug(n.type, n.name), entry: { ...keep(props, n.name), name: n.name, legacy: [id(n.id)] },
+      });
     } else if (n.type === 'task') {
       tasks.set(n.id, { slug: slug('task', n.name), node: n, apps: [], legacy: [] });
     } else continue;
@@ -125,6 +141,9 @@ export function exportDump(dump: Dump): {
   const origin = (e: DumpEdge) => ({
     by: BY[e.source.split(':', 1)[0]] ?? 'agent' as By, status: 'current' as const, confidence: e.confidence,
   });
+  // For relations whose record has nowhere to say who claimed them, and how sure.
+  const provenance = (entry: AppEntry, e: DumpEdge, details: Props = {}) =>
+    note(entry, 'edges', id(e.id), { source: e.source, confidence: e.confidence, ...details });
 
   // Which apps a repository and a deployment stand for has to be known before anything hangs off them.
   for (const e of edges) {
@@ -143,8 +162,9 @@ export function exportDump(dump: Dump): {
       const entry = apps.get(e.src)!;
       const name = dst.name || id(dst.id);
       entry.app.deployments.push({
-        ...dst.props, name, ...extra(info, e.props ?? {}), legacy: [id(dst.id), id(e.id)],
+        ...keep(dst.props ?? {}, name), name, ...extra(info, e.props ?? {}), legacy: [id(dst.id), id(e.id)],
       });
+      provenance(entry, e);
       push(appsOfDeployment, e.dst, { entry, name });
       written.add(dst);
     } else continue;
@@ -214,7 +234,7 @@ export function exportDump(dump: Dump): {
       for (const { entry } of owners(e.src)) {
         if (!entry.app.owners.includes(party)) entry.app.owners.push(party);
         entry.app.legacy.push(id(e.id));
-        note(entry, 'edges', id(e.id), extra(info, props));
+        provenance(entry, e, extra(info, props));
         written.add(e);
       }
     } else if ((e.type === 'documented_in' || e.type === 'contains') && dst.type === 'document') {
@@ -227,7 +247,10 @@ export function exportDump(dump: Dump): {
           title, ...(url && { url }), ...(path && { path }), ...extra(info, props), legacy: [id(dst.id), id(e.id)],
         };
         entry.app.docs.push(doc);
-        note(entry, 'documents', title, without(p, 'title', ...(url ? ['url'] : []), ...(path ? ['path'] : [])));
+        const unused = without(p, 'title', ...(url ? ['url'] : []), ...(path ? ['path'] : []));
+        // Keyed by id: two documents of one app can have the same title.
+        if (has(unused)) note(entry, 'documents', id(dst.id), { title, ...unused });
+        provenance(entry, e);
         written.add(dst).add(e);
       }
     }
@@ -243,6 +266,8 @@ export function exportDump(dump: Dump): {
         const ours = evidenceOf(s.props?.evidence, from.app.repo);
         const theirs = evidenceOf(r.props?.evidence, to.app.repo);
         const rest = [...ours.rest, ...theirs.rest];
+        const sender = without(s.props ?? {}, 'evidence');
+        const receiver = without(r.props ?? {}, 'evidence');
         const rank = { agent: 0, scanner: 1, person: 2 };
         const [a, b] = [origin(s), origin(r)];
         addLink(from, to, {
@@ -250,10 +275,10 @@ export function exportDump(dump: Dump): {
           status: 'current', confidence: Math.min(a.confidence, b.confidence),
           evidence: [...ours.evidence, ...theirs.evidence], ...(rest.length && { legacy_evidence: rest }),
           ...extra([...new Set([s.connection_info, r.connection_info].filter(Boolean))].join('\n'),
-            { ...without(s.props ?? {}, 'evidence'), ...without(r.props ?? {}, 'evidence') }),
+            { ...(has(sender) && { sender }), ...(has(receiver) && { receiver }) }),
           legacy: [id(nodeId), id(s.id), id(r.id)],
         });
-        note(from, 'interfaces', via.name || id(nodeId), via.props ?? {});
+        if (has(via.props ?? {})) note(from, 'interfaces', id(nodeId), { title: via.name, ...via.props });
         written.add(via).add(s).add(r);
       }
     }
@@ -287,15 +312,30 @@ export function exportDump(dump: Dump): {
   };
 }
 
-/** Writes the files under `outDir`; refuses a directory that already has apps unless `force`. */
-export function writeExport(outDir: string, files: Map<string, string>, force: boolean): void {
-  const apps = join(outDir, 'apps');
-  if (!force && existsSync(apps) && readdirSync(apps).some(f => f.endsWith('.md'))) {
-    throw new Error(`${apps} already has app files; pass --force to overwrite`);
+const markdownIn = (dir: string): string[] =>
+  existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.md')).sort() : [];
+
+/**
+ * Writes the files under `outDir`. Without `force` it refuses a directory with apps, or with any file it would
+ * replace (the untouched `workspace.yml` of `cstl init` aside). Nothing is deleted: returns the app and task
+ * files already there that this export did not write.
+ */
+export function writeExport(outDir: string, files: Map<string, string>, force: boolean): string[] {
+  if (!force) {
+    const apps = join(outDir, 'apps');
+    if (markdownIn(apps).length) throw new Error(`${apps} already has app files; pass --force to overwrite`);
+    for (const name of files.keys()) {
+      const file = join(outDir, name);
+      if (existsSync(file) && !(name === 'workspace.yml' && readFileSync(file, 'utf8') === 'repos: {}\n')) {
+        throw new Error(`${file} already exists; pass --force to overwrite`);
+      }
+    }
   }
   for (const [name, content] of files) {
     const file = join(outDir, name);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, content);
   }
+  return ['apps', 'tasks'].flatMap(sub => markdownIn(join(outDir, sub)).map(f => `${sub}/${f}`))
+    .filter(name => !files.has(name));
 }

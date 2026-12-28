@@ -207,3 +207,25 @@ test('a repo key that is a path is refused before the binary sees it as a repo',
   assert.ok(!calls.some(args => args.includes('--name') && args[args.indexOf('--name') + 1].includes('evil')));
   assert.equal(result.links, 0);
 });
+
+test('a broken app file keeps the previous links instead of storing them under the repo key', async t => {
+  const { dir, core } = setup(t);
+  await indexGraph(core, replay(dir).exec);
+  writeFileSync(join(dir, 'apps/orders.md'), '---\nname: [broken\n---\n');
+  await assert.rejects(indexGraph(core, replay(dir).exec), /apps\/orders\.md/);
+  writeFileSync(join(dir, 'apps/orders.md'), '---\nname: orders\nrepo: orders\n---\n');
+  ensureFresh(core);
+  assert.deepEqual(incoming(core).map(l => l[0]), ['web-checkout']);
+});
+
+test('a shared index does not answer one context with the graph of another', async t => {
+  const { root, dir, core, env } = setup(t);
+  await indexGraph(core, replay(dir).exec);
+  cpSync(dir, join(root, 'other'), { recursive: true });
+  const other = openCore(join(root, 'other'), env);
+  t.after(() => other.db.close());
+  ensureFresh(other);
+  const answer = appLinks(other, 'orders', 'in');
+  assert.ok(answer.found && answer.notes.includes('code graph never indexed; run cstl graph index'));
+  assert.ok(answer.links.every(l => l.origin === 'file'));
+});

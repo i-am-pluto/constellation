@@ -140,3 +140,33 @@ test('CLI prints JSON from a fresh index', t => {
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /in, out, both/);
 });
+
+test('a reindex in another process cannot split one answer', t => {
+  const { core, dir, env } = setup(t);
+  const other = openCore(dir, env);
+  t.after(() => other.db.close());
+  const prepare = core.db.prepare.bind(core.db);
+  core.db.prepare = sql => {
+    // Between reading the apps and reading their aliases, an app with an alias appears.
+    if (sql.includes('FROM aliases')) {
+      writeFileSync(join(dir, 'apps/late.md'), '---\nname: late\naliases: [later]\n---\n');
+      ensureFresh(other);
+    }
+    return prepare(sql);
+  };
+  assert.deepEqual(links(core, 'orders', 'in').links.map(r => r.from), ['web-checkout']);
+});
+
+test('apps sharing a repo are told that calls inside it are not detected', t => {
+  const { core } = setup(t, dir => writeFileSync(join(dir, 'apps/worker.md'), '---\nname: worker\nrepo: orders\n---\n'));
+  saveGraphLinks(core, [], NOW);
+  assert.match(links(core, 'orders', 'in').notes.join(), /same repo/);
+  assert.deepEqual(links(core, 'payments', 'in').notes, []);
+});
+
+test('search says that a file was skipped', t => {
+  const { core } = setup(t, dir => writeFileSync(join(dir, 'apps/broken.md'), '---\nname: [broken\n---\n'));
+  const answer = search(core, 'nothing-has-this');
+  assert.deepEqual(answer.hits, []);
+  assert.ok(answer.notes.includes(BAD));
+});

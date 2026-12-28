@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { getMeta, openDb, setMeta, transaction } from './db.ts';
 import { contextStats, loadContext } from './files.ts';
@@ -14,7 +15,26 @@ export type NotFound = { found: false; asked: string; suggestions: string[]; not
 export interface Hit { kind: 'app' | 'decision' | 'task'; ref: string; title: string; snippet: string }
 
 export function openCore(contextDir: string, env: NodeJS.ProcessEnv = process.env, busyTimeoutMs?: number): Core {
-  return { db: openDb(dbPath(contextDir, env), busyTimeoutMs), contextDir };
+  const db = openDb(dbPath(contextDir, env), busyTimeoutMs);
+  // `CSTL_DB` can be shared by several contexts; graph links belong to the one that indexed them.
+  const context = realpathSync(contextDir);
+  if (getMeta(db, 'context') !== context) {
+    transaction(db, () => {
+      db.exec("DELETE FROM graph_links; DELETE FROM meta WHERE key IN ('graph_indexed_at', 'fingerprint')");
+      setMeta(db, 'context', context);
+    });
+  }
+  return { db, contextDir };
+}
+
+/** Runs several reads against one state of the index, so a reindex in another process cannot split them. */
+function snapshot<T>(core: Core, read: () => T): T {
+  core.db.exec('BEGIN');
+  try {
+    return read();
+  } finally {
+    core.db.exec('COMMIT');
+  }
 }
 
 function fingerprint(dir: string): string {
@@ -40,13 +60,12 @@ export function reindex(core: Core): { apps: number; links: number; problems: nu
     // Taken before reading, so a file edited meanwhile is picked up next time.
     const stamp = fingerprint(contextDir);
     const { apps, notes, problems } = loadContext(contextDir);
-    for (const table of ['apps', 'aliases', 'links', 'connections', 'problems', 'docs_fts']) {
+    for (const table of ['apps', 'aliases', 'links', 'problems', 'docs_fts']) {
       db.exec(`DELETE FROM ${table}`);
     }
     const addApp = db.prepare('INSERT INTO apps VALUES (?, ?, ?, ?)');
     const addAlias = db.prepare('INSERT OR IGNORE INTO aliases VALUES (?, ?)');
     const addLink = db.prepare('INSERT INTO links VALUES (?, ?, ?, ?, ?)');
-    const addConnection = db.prepare('INSERT INTO connections VALUES (?, ?, ?, ?, ?)');
     const addProblem = db.prepare('INSERT INTO problems VALUES (?, ?)');
     const addDoc = db.prepare('INSERT INTO docs_fts (ref, kind, title, body) VALUES (?, ?, ?, ?)');
     let links = 0;
@@ -57,7 +76,6 @@ export function reindex(core: Core): { apps: number; links: number; problems: nu
         addLink.run(app.name, link.to, link.type, link.via ?? '', JSON.stringify(link));
         links++;
       }
-      for (const c of app.connections) addConnection.run(app.name, c.role, c.use, c.kind ?? null, JSON.stringify(c));
       addDoc.run(app.name, 'app', app.name, appText(app));
     }
     for (const note of notes) addDoc.run(note.file, note.kind, note.title, note.body);
@@ -134,23 +152,32 @@ function notFound(core: Core, asked: string, apps: Map<string, string[]>): NotFo
 export function listApps(core: Core): {
   apps: { name: string; description?: string; owners: string[] }[]; notes: string[];
 } {
-  const apps = core.db.prepare('SELECT data FROM apps ORDER BY slug').all().map(row => {
-    const { name, description, owners } = JSON.parse(row.data as string) as App;
-    return { name, ...(description && { description }), owners };
+  return snapshot(core, () => {
+    const apps = core.db.prepare('SELECT data FROM apps ORDER BY slug').all().map(row => {
+      const { name, description, owners } = JSON.parse(row.data as string) as App;
+      return { name, ...(description && { description }), owners };
+    });
+    return { apps, notes: notes(core) };
   });
-  return { apps, notes: notes(core) };
 }
 
 export function getApp(core: Core, name: string): { found: true; app: App; notes: string[] } | NotFound {
-  const { apps, resolve } = names(core);
-  const slug = resolve(name);
-  if (!slug) return notFound(core, name, apps);
-  const row = core.db.prepare('SELECT data FROM apps WHERE slug = ?').get(slug)!;
-  return { found: true, app: JSON.parse(row.data as string), notes: notes(core) };
+  return snapshot(core, () => {
+    const { apps, resolve } = names(core);
+    const slug = resolve(name);
+    if (!slug) return notFound(core, name, apps);
+    const row = core.db.prepare('SELECT data FROM apps WHERE slug = ?').get(slug)!;
+    return { found: true, app: JSON.parse(row.data as string) as App, notes: notes(core) };
+  });
 }
 
-export function appLinks(core: Core, name: string, direction: 'in' | 'out' | 'both'):
-  { found: true; app: string; links: LinkRow[]; notes: string[] } | NotFound {
+type Links = { found: true; app: string; links: LinkRow[]; notes: string[] } | NotFound;
+
+export function appLinks(core: Core, name: string, direction: 'in' | 'out' | 'both'): Links {
+  return snapshot(core, () => readLinks(core, name, direction));
+}
+
+function readLinks(core: Core, name: string, direction: 'in' | 'out' | 'both'): Links {
   const { apps, resolve } = names(core);
   const app = resolve(name);
   if (!app) return notFound(core, name, apps);
@@ -192,7 +219,12 @@ export function appLinks(core: Core, name: string, direction: 'in' | 'out' | 'bo
 
   const order = (r: LinkRow) => `${r.from}\0${r.to}\0${r.type}\0${r.via ?? ''}`;
   rows.sort((a, b) => order(a) < order(b) ? -1 : 1);
-  return { found: true, app, links: rows, notes: notes(core) };
+  const shared = core.db.prepare(
+    'SELECT 1 FROM apps a JOIN apps b ON a.repo = b.repo AND a.slug <> b.slug WHERE a.slug = ?').get(app);
+  return {
+    found: true, app, links: rows,
+    notes: [...notes(core), ...(shared ? ['calls between apps in the same repo are not detected in the code'] : [])],
+  };
 }
 
 function snippet(body: string, words: string[]): string {
@@ -202,9 +234,13 @@ function snippet(body: string, words: string[]): string {
   return body.slice(start, start + 160).replace(/\s+/g, ' ').trim();
 }
 
-export function search(core: Core, query: string): { hits: Hit[] } {
+export function search(core: Core, query: string): { hits: Hit[]; notes: string[] } {
+  return snapshot(core, () => ({ hits: matches(core, query), notes: notes(core) }));
+}
+
+function matches(core: Core, query: string): Hit[] {
   const words = query.replaceAll('\0', ' ').split(/\s+/).filter(Boolean);
-  if (words.length === 0) return { hits: [] };
+  if (words.length === 0) return [];
   const select = 'SELECT ref, kind, title, body FROM docs_fts WHERE';
   let rows;
   // The trigram index cannot MATCH anything shorter than three characters.
@@ -217,10 +253,8 @@ export function search(core: Core, query: string): { hits: Hit[] } {
     rows = core.db.prepare(`${select} ${where} ORDER BY (title LIKE ? ESCAPE '\\') DESC, ref LIMIT 20`)
       .all(...patterns.flatMap(p => [p, p]), patterns[0]);
   }
-  return {
-    hits: rows.map(r => ({
-      kind: r.kind as Hit['kind'], ref: r.ref as string, title: r.title as string,
-      snippet: snippet(r.body as string, words),
-    })),
-  };
+  return rows.map(r => ({
+    kind: r.kind as Hit['kind'], ref: r.ref as string, title: r.title as string,
+    snippet: snippet(r.body as string, words),
+  }));
 }

@@ -57,7 +57,8 @@ cstl graph index
 cstl links orders --direction in
 ```
 
-The line cited for a link found in code is where the calling function starts, not the call itself.
+The line cited for a link found in code is where the calling function starts, not the call itself. Calls between
+apps that share one repo are not detected; write those links in the app files.
 
 ## File format
 

@@ -1,11 +1,12 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { redactText } from '../src/core/redact.ts';
 import { loadContext } from '../src/core/files.ts';
 import { parseDump, type Dump } from '../src/legacy/dump.ts';
 import { exportDump, writeExport } from '../src/legacy/export.ts';
@@ -184,4 +185,94 @@ test('a tombstoned repo, connector, party or document is absent even when live e
   const all = [...files.values()].join('\n');
   assert.doesNotMatch(all, /\/src\/shop|Loki|Checkout Team|checkout-team|How to restart/);
   assert.equal(counts.tombstoned, 6);
+});
+
+test('redaction takes the whole secret, in every common form', () => {
+  const found = [
+    ['password="correct horse battery"', 'horse|battery'],
+    ["password: 'correct horse'", 'horse'],
+    ['password="unterminated9xx', 'unterminated'],
+    ['password=ab;Zq9xx', 'Zq9xx'],
+    ['password=ab&Zq9xx', 'Zq9xx'],
+    ['password=ab,Zq9xx', 'Zq9xx'],
+    ['postgres://svc:ab#Zq9xx@db/x', 'Zq9xx'],
+    ['postgres://svc:ab/Zq9xx@db/x', 'Zq9xx'],
+    ['redis://:ab?Zq9xx@cache:6379', 'Zq9xx'],
+    ['Authorization: Basic dXNlcjpwYXNz', 'dXNlcjpwYXNz'],
+    ['{"passwd": "Zq9xx"}', 'Zq9xx'],
+    ['{"credential": "Zq9xx"}', 'Zq9xx'],
+    ['{"access_key": "Zq9xx"}', 'Zq9xx'],
+    ['{"private_key": "Zq9xx"}', 'Zq9xx'],
+    ['mysqldump --password Zq9xx-hunter', 'Zq9xx'],
+    ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl', 'eyJ'],
+    ['token glpat-abcdefghij0123456789', 'glpat-'],
+  ];
+  for (const [text, secret] of found) assert.doesNotMatch(redactText(text), new RegExp(secret), text);
+  for (const text of [
+    'http://orders:8000/users/@me', 'see basic authentication', 'API_TOKEN=env:ORDERS_TOKEN',
+    'Authorization: Bearer env:TOKEN', 'git@github.com:team/shop.git',
+  ]) assert.equal(redactText(text), text);
+});
+
+test('a value named secret by its sibling is redacted', () => {
+  const planted = dump();
+  planted.nodes.find(n => n.id === 'application:orders')!.props!.env = [{ name: 'DB_PASSWORD', value: 'Zq9xx' }];
+  assert.ok(![...exportDump(planted).files.values()].join('\n').includes('Zq9xx'));
+});
+
+test('without --force nothing already there is overwritten, the init scaffold aside', t => {
+  const out = mkdtempSync(join(tmpdir(), 'cstl-export-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const { files } = exportDump(dump());
+  for (const [i, name] of ['workspace.yml', 'unmapped.yml', 'tasks/add-idempotency-keys.md'].entries()) {
+    const dir = join(out, String(i));
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), 'mine');
+    assert.throws(() => writeExport(dir, files, false), /--force/, name);
+    assert.equal(readFileSync(join(dir, name), 'utf8'), 'mine');
+    assert.ok(!existsSync(join(dir, 'apps')), name);
+  }
+  writeFileSync(join(out, 'workspace.yml'), 'repos: {}\n');
+  writeExport(out, files, false);
+  assert.match(readFileSync(join(out, 'workspace.yml'), 'utf8'), /shop/);
+});
+
+test('a re-export with --force names, and keeps, the files it no longer writes', t => {
+  const { out } = written(t);
+  const later = dump();
+  later.nodes.find(n => n.id === 'application:payments')!.tombstoned = true;
+  assert.deepEqual(writeExport(out, exportDump(later).files, true), ['apps/payments.md']);
+  assert.ok(existsSync(join(out, 'apps/payments.md')));
+});
+
+test('documents with one title, and both ends of an interface, keep their own details', () => {
+  const twins = dump();
+  twins.nodes.find(n => n.id === 'document:runbook')!.props = { title: 'README', kind: 'runbook-kind' };
+  twins.nodes.find(n => n.id === 'document:readme')!.props = { kind: 'readme-kind' };
+  twins.edges.find(e => e.id === 'e11')!.props!.note = 'sender-note';
+  twins.edges.find(e => e.id === 'e12')!.props = { note: 'receiver-note' };
+  twins.nodes.find(n => n.id === 'connector:loki')!.props!.name = 'other-name';
+  const { files } = exportDump(twins);
+  const orders = files.get('apps/orders.md')!;
+  for (const kept of ['runbook-kind', 'readme-kind', 'sender-note', 'receiver-note']) assert.ok(orders.includes(kept), kept);
+  assert.match(files.get('workspace.yml')!, /legacy_name: other-name/);
+});
+
+test('only path:line becomes evidence', t => {
+  const out = mkdtempSync(join(tmpdir(), 'cstl-export-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const odd = dump();
+  const strings = ['http://orders:8000', 'app.py:11:5', 'see app.py:3', 'app.py:0'];
+  odd.edges.find(e => e.id === 'e09')!.props!.evidence = strings;
+  writeExport(out, exportDump(odd).files, false);
+  const link = app(out, 'orders').links.find(l => l.type === 'depends_on')!;
+  assert.deepEqual(link.evidence, []);
+  for (const text of strings) assert.ok(readFileSync(join(out, 'apps/orders.md'), 'utf8').includes(text), text);
+});
+
+test('ownership keeps who said it and how sure', () => {
+  const guessed = dump();
+  Object.assign(guessed.edges.find(e => e.id === 'e03')!, { source: 'scanner:docs', confidence: 0.4 });
+  const orders = exportDump(guessed).files.get('apps/orders.md')!;
+  assert.match(orders, /e03:\s*\n\s*source: scanner:docs\s*\n\s*confidence: 0\.4/);
 });

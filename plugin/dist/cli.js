@@ -7748,11 +7748,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names2, constants2) {
+      optimizeNames(names2, constants) {
         if (!names2[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names2, constants2);
+          this.rhs = optimizeExpr(this.rhs, names2, constants);
         return this;
       }
       get names() {
@@ -7769,10 +7769,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names2, constants2) {
+      optimizeNames(names2, constants) {
         if (this.lhs instanceof code_1.Name && !names2[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names2, constants2);
+        this.rhs = optimizeExpr(this.rhs, names2, constants);
         return this;
       }
       get names() {
@@ -7833,8 +7833,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names2, constants2) {
-        this.code = optimizeExpr(this.code, names2, constants2);
+      optimizeNames(names2, constants) {
+        this.code = optimizeExpr(this.code, names2, constants);
         return this;
       }
       get names() {
@@ -7863,12 +7863,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names2, constants2) {
+      optimizeNames(names2, constants) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names2, constants2))
+          if (n.optimizeNames(names2, constants))
             continue;
           subtractNames(names2, n.names);
           nodes.splice(i, 1);
@@ -7921,12 +7921,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names2, constants2) {
+      optimizeNames(names2, constants) {
         var _a3;
-        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names2, constants2);
-        if (!(super.optimizeNames(names2, constants2) || this.else))
+        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names2, constants);
+        if (!(super.optimizeNames(names2, constants) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names2, constants2);
+        this.condition = optimizeExpr(this.condition, names2, constants);
         return this;
       }
       get names() {
@@ -7949,10 +7949,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names2, constants2) {
-        if (!super.optimizeNames(names2, constants2))
+      optimizeNames(names2, constants) {
+        if (!super.optimizeNames(names2, constants))
           return;
-        this.iteration = optimizeExpr(this.iteration, names2, constants2);
+        this.iteration = optimizeExpr(this.iteration, names2, constants);
         return this;
       }
       get names() {
@@ -7988,10 +7988,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names2, constants2) {
-        if (!super.optimizeNames(names2, constants2))
+      optimizeNames(names2, constants) {
+        if (!super.optimizeNames(names2, constants))
           return;
-        this.iterable = optimizeExpr(this.iterable, names2, constants2);
+        this.iterable = optimizeExpr(this.iterable, names2, constants);
         return this;
       }
       get names() {
@@ -8033,11 +8033,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names2, constants2) {
+      optimizeNames(names2, constants) {
         var _a3, _b;
-        super.optimizeNames(names2, constants2);
-        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names2, constants2);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names2, constants2);
+        super.optimizeNames(names2, constants);
+        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names2, constants);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names2, constants);
         return this;
       }
       get names() {
@@ -8338,7 +8338,7 @@ var require_codegen = __commonJS({
     function addExprNames(names2, from) {
       return from instanceof code_1._CodeOrName ? addNames(names2, from.names) : names2;
     }
-    function optimizeExpr(expr, names2, constants2) {
+    function optimizeExpr(expr, names2, constants) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -8353,14 +8353,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants2[n.str];
+        const c = constants[n.str];
         if (c === void 0 || names2[n.str] !== 1)
           return n;
         delete names2[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names2[c.str] === 1 && constants2[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names2[c.str] === 1 && constants[c.str] !== void 0);
       }
     }
     function subtractNames(names2, from) {
@@ -10149,11 +10149,11 @@ var require_validate = __commonJS({
         jsonPointer = $data;
         data = names_1.default.rootData;
       } else {
-        const matches = RELATIVE_JSON_POINTER.exec($data);
-        if (!matches)
+        const matches2 = RELATIVE_JSON_POINTER.exec($data);
+        if (!matches2)
           throw new Error(`Invalid JSON-pointer: ${$data}`);
-        const up = +matches[1];
-        jsonPointer = matches[2];
+        const up = +matches2[1];
+        jsonPointer = matches2[2];
         if (jsonPointer === "#") {
           if (up >= dataLevel)
             throw new Error(errorMsg("property/index", up));
@@ -11083,11 +11083,11 @@ var require_schemes = __commonJS({
         urnComponent.error = "URN can not be parsed";
         return urnComponent;
       }
-      const matches = urnComponent.path.match(URN_REG);
-      if (matches && matches[0] === urnComponent.path) {
+      const matches2 = urnComponent.path.match(URN_REG);
+      if (matches2 && matches2[0] === urnComponent.path) {
         const scheme = options.scheme || urnComponent.scheme || "urn";
-        urnComponent.nid = matches[1].toLowerCase();
-        urnComponent.nss = matches[2];
+        urnComponent.nid = matches2[1].toLowerCase();
+        urnComponent.nss = matches2[2];
         const urnScheme = `${scheme}:${options.nid || urnComponent.nid}`;
         const schemeHandler = getSchemeHandler(urnScheme);
         urnComponent.path = void 0;
@@ -11408,8 +11408,8 @@ var require_fast_uri = __commonJS({
     var URI_PARSE = /^(?:([^#/:?]+):)?(?:\/\/((?:([^#/?@]*)@)?(\[[^#/?\]]+\]|[^#/:?]*)(?::(\d*))?))?([^#?]*)(?:\?([^#]*))?(?:#((?:.|[\n\r])*))?/u;
     var AUTHORITY_PREFIX = /^(?:[^#/:?]+:)?\/\/([^/?#]*)/;
     var AUTHORITY_INTRODUCER_REGION = /^(?:[^#/:?]+:)?([/\\\t\n\r]*)/;
-    function getParseError(parsed, matches) {
-      if (matches[2] !== void 0 && parsed.path && parsed.path[0] !== "/") {
+    function getParseError(parsed, matches2) {
+      if (matches2[2] !== void 0 && parsed.path && parsed.path[0] !== "/") {
         return 'URI path must start with "/" when authority is present.';
       }
       if (typeof parsed.port === "number" && (parsed.port < 0 || parsed.port > 65535)) {
@@ -11431,9 +11431,9 @@ var require_fast_uri = __commonJS({
     function isIPLiteral(host) {
       return host[0] === "[" && host[host.length - 1] === "]";
     }
-    function hasMalformedComponentPercentEncoding(matches) {
-      const host = matches[4];
-      return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
+    function hasMalformedComponentPercentEncoding(matches2) {
+      const host = matches2[4];
+      return hasMalformedPercentEncoding(matches2[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches2[6]) || hasMalformedPercentEncoding(matches2[7]) || hasMalformedPercentEncoding(matches2[8]);
     }
     function canonicalizeHost(parsed, options, schemeHandler, isIP) {
       if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
@@ -11508,15 +11508,15 @@ var require_fast_uri = __commonJS({
           }
         }
       }
-      const matches = uri.match(URI_PARSE);
-      if (matches) {
-        parsed.scheme = matches[1];
-        parsed.userinfo = matches[3];
-        parsed.host = matches[4];
-        parsed.port = parseInt(matches[5], 10);
-        parsed.path = matches[6] || "";
-        parsed.query = matches[7];
-        parsed.fragment = matches[8];
+      const matches2 = uri.match(URI_PARSE);
+      if (matches2) {
+        parsed.scheme = matches2[1];
+        parsed.userinfo = matches2[3];
+        parsed.host = matches2[4];
+        parsed.port = parseInt(matches2[5], 10);
+        parsed.path = matches2[6] || "";
+        parsed.query = matches2[7];
+        parsed.fragment = matches2[8];
         if (parsed.scheme !== void 0) {
           if (VALID_SCHEME.test(parsed.scheme)) {
             parsed.scheme = parsed.scheme.toLowerCase();
@@ -11525,14 +11525,14 @@ var require_fast_uri = __commonJS({
             malformedScheme = true;
           }
         }
-        malformedPercentEncoding = hasMalformedComponentPercentEncoding(matches);
+        malformedPercentEncoding = hasMalformedComponentPercentEncoding(matches2);
         if (malformedPercentEncoding) {
           parsed.error = parsed.error || "URI contains malformed percent-encoding.";
         }
         if (isNaN(parsed.port)) {
-          parsed.port = matches[5];
+          parsed.port = matches2[5];
         }
-        const parseError = getParseError(parsed, matches);
+        const parseError = getParseError(parsed, matches2);
         if (parseError !== void 0) {
           parsed.error = parsed.error || parseError;
           malformedAuthorityOrPort = true;
@@ -14409,12 +14409,12 @@ var require_formats = __commonJS({
     var DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
     var DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     function date3(str2) {
-      const matches = DATE.exec(str2);
-      if (!matches)
+      const matches2 = DATE.exec(str2);
+      if (!matches2)
         return false;
-      const year = +matches[1];
-      const month = +matches[2];
-      const day = +matches[3];
+      const year = +matches2[1];
+      const month = +matches2[2];
+      const day = +matches2[3];
       return month >= 1 && month <= 12 && day >= 1 && day <= (month === 2 && isLeapYear(year) ? 29 : DAYS[month]);
     }
     function compareDate(d1, d2) {
@@ -14429,16 +14429,16 @@ var require_formats = __commonJS({
     var TIME = /^(\d\d):(\d\d):(\d\d(?:\.\d+)?)(z|([+-])(\d\d)(?::?(\d\d))?)?$/i;
     function getTime(strictTimeZone) {
       return function time3(str2) {
-        const matches = TIME.exec(str2);
-        if (!matches)
+        const matches2 = TIME.exec(str2);
+        if (!matches2)
           return false;
-        const hr = +matches[1];
-        const min = +matches[2];
-        const sec = +matches[3];
-        const tz = matches[4];
-        const tzSign = matches[5] === "-" ? -1 : 1;
-        const tzH = +(matches[6] || 0);
-        const tzM = +(matches[7] || 0);
+        const hr = +matches2[1];
+        const min = +matches2[2];
+        const sec = +matches2[3];
+        const tz = matches2[4];
+        const tzSign = matches2[5] === "-" ? -1 : 1;
+        const tzH = +(matches2[6] || 0);
+        const tzM = +(matches2[7] || 0);
         if (tzH > 23 || tzM > 59 || strictTimeZone && !tz)
           return false;
         if (hr <= 23 && min <= 59 && sec < 60)
@@ -14649,8 +14649,8 @@ var require_dist2 = __commonJS({
 });
 
 // src/cli.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname4, join as join6, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname4, join as join5, resolve as resolve2 } from "node:path";
 import { parseArgs } from "node:util";
 
 // src/core/db.ts
@@ -14664,7 +14664,6 @@ var TABLES = {
   aliases: "CREATE TABLE aliases (alias TEXT, slug TEXT, PRIMARY KEY (alias, slug))",
   links: "CREATE TABLE links (src TEXT, dst TEXT, type TEXT, via TEXT, data TEXT)",
   graph_links: "CREATE TABLE graph_links (src TEXT, dst TEXT, type TEXT, via TEXT, evidence TEXT)",
-  connections: 'CREATE TABLE connections (app TEXT, role TEXT, "use" TEXT, kind TEXT, data TEXT)',
   problems: "CREATE TABLE problems (file TEXT, message TEXT)",
   docs_fts: "CREATE VIRTUAL TABLE docs_fts USING fts5(ref UNINDEXED, kind UNINDEXED, title, body, tokenize='trigram')"
 };
@@ -14813,7 +14812,9 @@ function yaml(text2, field) {
   try {
     return (0, import_yaml.parse)(text2, { prettyErrors: false });
   } catch (e) {
-    fail(field, `invalid YAML: ${e.message}`);
+    const { code, pos } = e;
+    const line = pos && text2.slice(0, pos[0]).split("\n").length;
+    fail(field, `invalid YAML: ${code && line ? `${code} at line ${line}` : "unresolved or excessive alias"}`);
   }
 }
 function splitFrontmatter(text2) {
@@ -14954,8 +14955,25 @@ function dbPath(contextDir2, env) {
 
 // src/core/query.ts
 import { createHash as createHash2 } from "node:crypto";
+import { realpathSync as realpathSync2 } from "node:fs";
 function openCore(contextDir2, env = process.env, busyTimeoutMs) {
-  return { db: openDb(dbPath(contextDir2, env), busyTimeoutMs), contextDir: contextDir2 };
+  const db = openDb(dbPath(contextDir2, env), busyTimeoutMs);
+  const context = realpathSync2(contextDir2);
+  if (getMeta(db, "context") !== context) {
+    transaction(db, () => {
+      db.exec("DELETE FROM graph_links; DELETE FROM meta WHERE key IN ('graph_indexed_at', 'fingerprint')");
+      setMeta(db, "context", context);
+    });
+  }
+  return { db, contextDir: contextDir2 };
+}
+function snapshot(core, read) {
+  core.db.exec("BEGIN");
+  try {
+    return read();
+  } finally {
+    core.db.exec("COMMIT");
+  }
 }
 function fingerprint(dir) {
   return createHash2("sha256").update(contextStats(dir).join("\n")).digest("hex");
@@ -14978,13 +14996,12 @@ function reindex(core) {
   return transaction(db, () => {
     const stamp = fingerprint(contextDir2);
     const { apps, notes: notes2, problems } = loadContext(contextDir2);
-    for (const table of ["apps", "aliases", "links", "connections", "problems", "docs_fts"]) {
+    for (const table of ["apps", "aliases", "links", "problems", "docs_fts"]) {
       db.exec(`DELETE FROM ${table}`);
     }
     const addApp = db.prepare("INSERT INTO apps VALUES (?, ?, ?, ?)");
     const addAlias = db.prepare("INSERT OR IGNORE INTO aliases VALUES (?, ?)");
     const addLink = db.prepare("INSERT INTO links VALUES (?, ?, ?, ?, ?)");
-    const addConnection = db.prepare("INSERT INTO connections VALUES (?, ?, ?, ?, ?)");
     const addProblem = db.prepare("INSERT INTO problems VALUES (?, ?)");
     const addDoc = db.prepare("INSERT INTO docs_fts (ref, kind, title, body) VALUES (?, ?, ?, ?)");
     let links = 0;
@@ -14995,7 +15012,6 @@ function reindex(core) {
         addLink.run(app2.name, link2.to, link2.type, link2.via ?? "", JSON.stringify(link2));
         links++;
       }
-      for (const c of app2.connections) addConnection.run(app2.name, c.role, c.use, c.kind ?? null, JSON.stringify(c));
       addDoc.run(app2.name, "app", app2.name, appText(app2));
     }
     for (const note of notes2) addDoc.run(note.file, note.kind, note.title, note.body);
@@ -15054,20 +15070,27 @@ function notFound(core, asked, apps) {
   return { found: false, asked, suggestions, notes: notes(core) };
 }
 function listApps(core) {
-  const apps = core.db.prepare("SELECT data FROM apps ORDER BY slug").all().map((row) => {
-    const { name, description, owners } = JSON.parse(row.data);
-    return { name, ...description && { description }, owners };
+  return snapshot(core, () => {
+    const apps = core.db.prepare("SELECT data FROM apps ORDER BY slug").all().map((row) => {
+      const { name, description, owners } = JSON.parse(row.data);
+      return { name, ...description && { description }, owners };
+    });
+    return { apps, notes: notes(core) };
   });
-  return { apps, notes: notes(core) };
 }
 function getApp(core, name) {
-  const { apps, resolve: resolve3 } = names(core);
-  const slug = resolve3(name);
-  if (!slug) return notFound(core, name, apps);
-  const row = core.db.prepare("SELECT data FROM apps WHERE slug = ?").get(slug);
-  return { found: true, app: JSON.parse(row.data), notes: notes(core) };
+  return snapshot(core, () => {
+    const { apps, resolve: resolve3 } = names(core);
+    const slug = resolve3(name);
+    if (!slug) return notFound(core, name, apps);
+    const row = core.db.prepare("SELECT data FROM apps WHERE slug = ?").get(slug);
+    return { found: true, app: JSON.parse(row.data), notes: notes(core) };
+  });
 }
 function appLinks(core, name, direction) {
+  return snapshot(core, () => readLinks(core, name, direction));
+}
+function readLinks(core, name, direction) {
   const { apps, resolve: resolve3 } = names(core);
   const app2 = resolve3(name);
   if (!app2) return notFound(core, name, apps);
@@ -15104,7 +15127,15 @@ function appLinks(core, name, direction) {
   }
   const order = (r) => `${r.from}\0${r.to}\0${r.type}\0${r.via ?? ""}`;
   rows.sort((a, b) => order(a) < order(b) ? -1 : 1);
-  return { found: true, app: app2, links: rows, notes: notes(core) };
+  const shared = core.db.prepare(
+    "SELECT 1 FROM apps a JOIN apps b ON a.repo = b.repo AND a.slug <> b.slug WHERE a.slug = ?"
+  ).get(app2);
+  return {
+    found: true,
+    app: app2,
+    links: rows,
+    notes: [...notes(core), ...shared ? ["calls between apps in the same repo are not detected in the code"] : []]
+  };
 }
 function snippet(body, words) {
   const lower = body.toLowerCase();
@@ -15113,8 +15144,11 @@ function snippet(body, words) {
   return body.slice(start, start + 160).replace(/\s+/g, " ").trim();
 }
 function search(core, query2) {
+  return snapshot(core, () => ({ hits: matches(core, query2), notes: notes(core) }));
+}
+function matches(core, query2) {
   const words = query2.replaceAll("\0", " ").split(/\s+/).filter(Boolean);
-  if (words.length === 0) return { hits: [] };
+  if (words.length === 0) return [];
   const select = "SELECT ref, kind, title, body FROM docs_fts WHERE";
   let rows;
   if (words.every((w) => [...w].length >= 3)) {
@@ -15125,47 +15159,54 @@ function search(core, query2) {
     const where = words.map(() => "(title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')").join(" AND ");
     rows = core.db.prepare(`${select} ${where} ORDER BY (title LIKE ? ESCAPE '\\') DESC, ref LIMIT 20`).all(...patterns.flatMap((p) => [p, p]), patterns[0]);
   }
-  return {
-    hits: rows.map((r) => ({
-      kind: r.kind,
-      ref: r.ref,
-      title: r.title,
-      snippet: snippet(r.body, words)
-    }))
-  };
+  return rows.map((r) => ({
+    kind: r.kind,
+    ref: r.ref,
+    title: r.title,
+    snippet: snippet(r.body, words)
+  }));
 }
 
 // src/core/tools.ts
-import { existsSync as existsSync2, readFileSync as readFileSync3, realpathSync as realpathSync3 } from "node:fs";
-import { isAbsolute, join as join4, relative, sep } from "node:path";
+import { existsSync as existsSync2, readFileSync as readFileSync3, realpathSync as realpathSync4 } from "node:fs";
+import { isAbsolute, join as join3, relative, sep } from "node:path";
 
 // src/graph/cbm.ts
 import { execFile } from "node:child_process";
 import { createHash as createHash3 } from "node:crypto";
-import { accessSync, constants, realpathSync as realpathSync2, statSync as statSync2 } from "node:fs";
-import { delimiter, join as join3, posix } from "node:path";
+import { realpathSync as realpathSync3, statSync as statSync2 } from "node:fs";
+import { posix } from "node:path";
 
 // src/core/redact.ts
 var REDACTED = "[redacted]";
-var SECRET_KEY = /token|secret|password|api[_-]?key/i;
+var NAMES = "token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|credential|authorization";
+var SECRET_KEY = new RegExp(NAMES, "i");
+var VALUE = `(?!["']?(?:env:|\\[redacted\\]|(?:bearer|basic)\\s))(?:"(?:[^"\\\\\\n]|\\\\.)+"|'[^'\\n]+'|["']?[^\\s"'\`]+)`;
 var PATTERNS = [
   // PEM private keys, whole block (or to the end of the text when it was cut off).
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, REDACTED],
-  // Credentials in a URL. The last `@` of the authority ends them.
-  [/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[redacted\]@)[^\s/?#"'<>]+(?=@)/gi, REDACTED],
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  // URL passwords written unencoded, with `/`, `?` or `#` in them. `host:8000/…` is a port, not a password.
+  /(?<=\b[a-z][a-z0-9+.-]*:\/\/)[^\s/?#:@"'<>[]*:(?!\d{1,5}(?:[/?#]|$))[^\s/?#@"'<>]*[/?#][^\s"'<>]*(?=@)/gi,
+  // Other credentials in a URL. The last `@` of the authority ends them.
+  /(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[redacted\]@)[^\s/?#"'<>]+(?=@)/gi,
   // Token shapes that are secrets wherever they appear.
-  [/\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16})/g, REDACTED],
-  [/(?<=\bbearer\s+)(?!env:)[A-Za-z0-9._~+/-]{12,}=*/gi, REDACTED],
-  // `API_TOKEN=value`, `password: value`, `?secret=value`.
-  [/(?<=(?:token|secret|password|api[_-]?key)[\w-]*["']?\s*[:=]\s*["']?)(?!env:|\[redacted\]|["'])[^\s"'`,;&]+/gi, REDACTED]
+  /\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|glpat-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16})/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g,
+  // `Bearer …` and `Basic …`; the lookahead keeps prose such as "basic authentication".
+  /(?<=\b(?:[Bb]earer|BEARER|[Bb]asic|BASIC)\s+)(?!env:)(?=[A-Za-z0-9._~+/-]*(?:[0-9+/=]|[a-z][A-Z]))[A-Za-z0-9._~+/-]{8,}=*/g,
+  // `API_TOKEN=value`, `password: "a value"`, `"secret": "value"`.
+  new RegExp(`(?<=(?:${NAMES})[\\w.-]*["']?\\s*[:=]\\s*)${VALUE}`, "gi"),
+  // `--password value`.
+  new RegExp(`(?<=--[\\w-]*(?:${NAMES})[\\w-]*[ \\t]+)(?!-)${VALUE}`, "gi")
 ];
 function redactText(text2, found = () => {
 }) {
   let out = text2;
-  for (const [pattern, replacement] of PATTERNS) {
-    out = out.replace(pattern, () => {
+  for (const pattern of PATTERNS) {
+    out = out.replace(pattern, (match) => {
       found();
-      return replacement;
+      const quote = match[0] === '"' || match[0] === "'" ? match[0] : "";
+      return quote && match.endsWith(quote) && match.length > 1 ? `${quote}${REDACTED}${quote}` : REDACTED;
     });
   }
   return out;
@@ -15176,22 +15217,9 @@ var CBM_VERSION = "0.13.0";
 var CROSS = "CROSS_HTTP_CALLS|CROSS_ASYNC_CALLS|CROSS_GRPC_CALLS|CROSS_GRAPHQL_CALLS|CROSS_TRPC_CALLS|CROSS_CHANNEL";
 var LOCAL = "HTTP_CALLS|ASYNC_CALLS|GRPC_CALLS|GRAPHQL_CALLS|TRPC_CALLS|EMITS";
 var CROSS_QUERY = `MATCH (a)-[l:${LOCAL}]->(b)<-[r:${CROSS}]-(a) MATCH (p:Project) RETURN DISTINCT type(r), p.name, a.file_path, a.start_line, r.target_project, r.target_file, r.transport, r.url_path, r.channel_name`;
-function findBinary(env) {
-  if (env.CSTL_CBM_BIN) return env.CSTL_CBM_BIN;
-  for (const dir of (env.PATH ?? "").split(delimiter)) {
-    if (!dir) continue;
-    const file = join3(dir, "codebase-memory-mcp");
-    try {
-      accessSync(file, constants.X_OK);
-      return file;
-    } catch {
-    }
-  }
-  throw new Error(`codebase-memory-mcp not found on PATH; set CSTL_CBM_BIN to the ${CBM_VERSION} binary`);
-}
 function excerpt(text2) {
-  const lines = text2.split("\n").filter((l) => l.trim() && !/^level=(debug|info|warn)\b/.test(l));
-  return redactText(lines.slice(-5).join("\n")).slice(-600);
+  const lines = redactText(text2).split("\n").filter((l) => l.trim() && !/^level=(debug|info|warn)\b/.test(l));
+  return lines.slice(-5).join("\n").slice(-600);
 }
 function run(bin, args, env, timeout) {
   const { promise, resolve: done, reject: fail2 } = Promise.withResolvers();
@@ -15207,7 +15235,7 @@ ${stdout}`);
   return promise;
 }
 async function cbmExec(env, timeout = 10 * 6e4) {
-  const bin = findBinary(env);
+  const bin = env.CSTL_CBM_BIN || "codebase-memory-mcp";
   const out = await run(bin, ["--version"], env, Math.min(timeout, 6e4));
   const found = /^codebase-memory-mcp (\S+)/m.exec(out)?.[1];
   if (found !== CBM_VERSION) {
@@ -15215,7 +15243,7 @@ async function cbmExec(env, timeout = 10 * 6e4) {
   }
   return (args) => run(bin, args, env, timeout);
 }
-var projectPrefix = (contextDir2) => `cstl-${createHash3("sha256").update(realpathSync2(contextDir2)).digest("hex").slice(0, 8)}-`;
+var projectPrefix = (contextDir2) => `cstl-${createHash3("sha256").update(realpathSync3(contextDir2)).digest("hex").slice(0, 8)}-`;
 function projectName(contextDir2, repoKey) {
   return projectPrefix(contextDir2) + repoKey;
 }
@@ -15293,8 +15321,8 @@ function repoDir(contextDir2, key, path) {
 async function indexGraph(core, exec, only) {
   const { contextDir: contextDir2 } = core;
   const { workspace, apps, problems } = loadContext(contextDir2);
-  const broken = problems.find((p) => p.file === "workspace.yml");
-  if (broken) throw new Error(`workspace.yml: ${broken.message}`);
+  const broken = problems.find((p) => p.file === "workspace.yml" || p.file.startsWith("apps/"));
+  if (broken) throw new Error(`${broken.file}: ${broken.message}; fix it, then index again`);
   const all = Object.keys(workspace.repos);
   if (all.length === 0) throw new Error("workspace.yml has no repos to index");
   const failed = /* @__PURE__ */ new Map();
@@ -15400,7 +15428,7 @@ function runTool(name, args, { cwd, env }) {
   }
   const dir = resolveContextDir({ cwd, env });
   if (!dir) return { error: "No context repo. Run: cstl init <dir>" };
-  if (!existsSync2(join4(dir, "workspace.yml"))) return { error: `No workspace.yml in ${dir}. Run: cstl init <dir>` };
+  if (!existsSync2(join3(dir, "workspace.yml"))) return { error: `No workspace.yml in ${dir}. Run: cstl init <dir>` };
   let core;
   try {
     core = openCore(dir, env, BUSY_TIMEOUT_MS);
@@ -15415,7 +15443,7 @@ function runTool(name, args, { cwd, env }) {
 }
 function real(path) {
   try {
-    return realpathSync3(path);
+    return realpathSync4(path);
   } catch {
     return null;
   }
@@ -15430,9 +15458,9 @@ function sessionHint({ cwd, env }) {
   if (!dir || !here) return "";
   let repos = {};
   try {
-    repos = parseWorkspace(readFileSync3(join4(dir, "workspace.yml"), "utf8")).repos;
+    repos = parseWorkspace(readFileSync3(join3(dir, "workspace.yml"), "utf8")).repos;
   } catch {
-    if (!existsSync2(join4(dir, "workspace.yml"))) return "";
+    if (!existsSync2(join3(dir, "workspace.yml"))) return "";
   }
   let repo;
   for (const [key, { path }] of Object.entries(repos)) {
@@ -15489,8 +15517,8 @@ async function readDump(container) {
 
 // src/legacy/export.ts
 var import_yaml2 = __toESM(require_dist(), 1);
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readdirSync as readdirSync2, writeFileSync } from "node:fs";
-import { dirname as dirname3, join as join5 } from "node:path";
+import { existsSync as existsSync3, mkdirSync as mkdirSync2, readdirSync as readdirSync2, readFileSync as readFileSync4, writeFileSync } from "node:fs";
+import { dirname as dirname3, join as join4 } from "node:path";
 var BY2 = { user: "person", scanner: "scanner", model: "agent" };
 var yaml2 = (value) => (0, import_yaml2.stringify)(value, { lineWidth: 0, aliasDuplicateObjects: false });
 var text = (value) => typeof value === "string" && value ? value : void 0;
@@ -15499,11 +15527,18 @@ var has = (props) => Object.keys(props).length > 0;
 function extra(info, props) {
   return { ...info && { legacy_info: info }, ...has(props) && { legacy_props: props } };
 }
+function keep(props, name) {
+  return {
+    ...without(props, "name", "legacy"),
+    ...props.name !== void 0 && props.name !== name && { legacy_name: props.name },
+    ...props.legacy !== void 0 && { legacy_legacy: props.legacy }
+  };
+}
 function evidenceOf(value, repo) {
   const evidence2 = [];
   const rest = [];
   for (const item of Array.isArray(value) ? value : value === void 0 ? [] : [value]) {
-    const match = typeof item === "string" ? /^(.+?):(\d+)$/.exec(item) : null;
+    const match = typeof item === "string" ? /^([^:\s]+):([1-9]\d*)$/.exec(item) : null;
     if (match && repo) evidence2.push({ repo, path: match[1], line: Number(match[2]) });
     else rest.push(item);
   }
@@ -15527,7 +15562,9 @@ function exportDump(dump) {
     }
     if (Array.isArray(value)) return value.map((v) => clean(v, secret));
     if (value === null || typeof value !== "object") return value;
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v, secret || SECRET_KEY.test(k))]));
+    const { name, key } = value;
+    const named = [name, key].some((n) => typeof n === "string" && SECRET_KEY.test(n));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v, secret || SECRET_KEY.test(k) || named && k === "value")]));
   };
   const id = (raw) => redactText(raw);
   const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -15593,7 +15630,10 @@ function exportDump(dump) {
         legacy: [id(n.id)]
       } });
     } else if (n.type === "connector" || n.type === "party") {
-      records[n.type].set(n.id, { slug: slug(n.type, n.name), entry: { ...props, name: n.name, legacy: [id(n.id)] } });
+      records[n.type].set(n.id, {
+        slug: slug(n.type, n.name),
+        entry: { ...keep(props, n.name), name: n.name, legacy: [id(n.id)] }
+      });
     } else if (n.type === "task") {
       tasks.set(n.id, { slug: slug("task", n.name), node: n, apps: [], legacy: [] });
     } else continue;
@@ -15614,6 +15654,7 @@ function exportDump(dump) {
     status: "current",
     confidence: e.confidence
   });
+  const provenance = (entry, e, details = {}) => note(entry, "edges", id(e.id), { source: e.source, confidence: e.confidence, ...details });
   for (const e of edges) {
     const src = node2.get(e.src);
     const dst = node2.get(e.dst);
@@ -15629,11 +15670,12 @@ function exportDump(dump) {
       const entry = apps.get(e.src);
       const name = dst.name || id(dst.id);
       entry.app.deployments.push({
-        ...dst.props,
+        ...keep(dst.props ?? {}, name),
         name,
         ...extra(info, e.props ?? {}),
         legacy: [id(dst.id), id(e.id)]
       });
+      provenance(entry, e);
       push(appsOfDeployment, e.dst, { entry, name });
       written.add(dst);
     } else continue;
@@ -15708,7 +15750,7 @@ function exportDump(dump) {
       for (const { entry } of owners(e.src)) {
         if (!entry.app.owners.includes(party)) entry.app.owners.push(party);
         entry.app.legacy.push(id(e.id));
-        note(entry, "edges", id(e.id), extra(info, props));
+        provenance(entry, e, extra(info, props));
         written.add(e);
       }
     } else if ((e.type === "documented_in" || e.type === "contains") && dst.type === "document") {
@@ -15725,7 +15767,9 @@ function exportDump(dump) {
           legacy: [id(dst.id), id(e.id)]
         };
         entry.app.docs.push(doc2);
-        note(entry, "documents", title, without(p, "title", ...url ? ["url"] : [], ...path ? ["path"] : []));
+        const unused = without(p, "title", ...url ? ["url"] : [], ...path ? ["path"] : []);
+        if (has(unused)) note(entry, "documents", id(dst.id), { title, ...unused });
+        provenance(entry, e);
         written.add(dst).add(e);
       }
     }
@@ -15740,6 +15784,8 @@ function exportDump(dump) {
         const ours = evidenceOf(s.props?.evidence, from.app.repo);
         const theirs = evidenceOf(r.props?.evidence, to.app.repo);
         const rest = [...ours.rest, ...theirs.rest];
+        const sender = without(s.props ?? {}, "evidence");
+        const receiver = without(r.props ?? {}, "evidence");
         const rank = { agent: 0, scanner: 1, person: 2 };
         const [a, b] = [origin2(s), origin2(r)];
         addLink(from, to, {
@@ -15752,11 +15798,11 @@ function exportDump(dump) {
           ...rest.length && { legacy_evidence: rest },
           ...extra(
             [...new Set([s.connection_info, r.connection_info].filter(Boolean))].join("\n"),
-            { ...without(s.props ?? {}, "evidence"), ...without(r.props ?? {}, "evidence") }
+            { ...has(sender) && { sender }, ...has(receiver) && { receiver } }
           ),
           legacy: [id(nodeId), id(s.id), id(r.id)]
         });
-        note(from, "interfaces", via.name || id(nodeId), via.props ?? {});
+        if (has(via.props ?? {})) note(from, "interfaces", id(nodeId), { title: via.name, ...via.props });
         written.add(via).add(s).add(r);
       }
     }
@@ -15800,16 +15846,24 @@ ${yaml2(front)}---
     }
   };
 }
+var markdownIn = (dir) => existsSync3(dir) ? readdirSync2(dir).filter((f) => f.endsWith(".md")).sort() : [];
 function writeExport(outDir, files, force) {
-  const apps = join5(outDir, "apps");
-  if (!force && existsSync3(apps) && readdirSync2(apps).some((f) => f.endsWith(".md"))) {
-    throw new Error(`${apps} already has app files; pass --force to overwrite`);
+  if (!force) {
+    const apps = join4(outDir, "apps");
+    if (markdownIn(apps).length) throw new Error(`${apps} already has app files; pass --force to overwrite`);
+    for (const name of files.keys()) {
+      const file = join4(outDir, name);
+      if (existsSync3(file) && !(name === "workspace.yml" && readFileSync4(file, "utf8") === "repos: {}\n")) {
+        throw new Error(`${file} already exists; pass --force to overwrite`);
+      }
+    }
   }
   for (const [name, content] of files) {
-    const file = join5(outDir, name);
+    const file = join4(outDir, name);
     mkdirSync2(dirname3(file), { recursive: true });
     writeFileSync(file, content);
   }
+  return ["apps", "tasks"].flatMap((sub) => markdownIn(join4(outDir, sub)).map((f) => `${sub}/${f}`)).filter((name) => !files.has(name));
 }
 
 // node_modules/zod/v4/core/util.js
@@ -25689,7 +25743,7 @@ function init(target, force) {
   const file = configPath(process.env);
   let config2 = {};
   try {
-    config2 = JSON.parse(readFileSync4(file, "utf8"));
+    config2 = JSON.parse(readFileSync5(file, "utf8"));
   } catch (e) {
     if (e.code !== "ENOENT" && !force) {
       throw new Error(`cannot read ${file}; fix it or pass --force`);
@@ -25699,9 +25753,9 @@ function init(target, force) {
   if (current && resolve2(dirname4(file), String(current)) !== dir && !force) {
     throw new Error(`${file} already points at ${current}; pass --force to replace it`);
   }
-  for (const sub of ["apps", "decisions", "tasks"]) mkdirSync3(join6(dir, sub), { recursive: true });
+  for (const sub of ["apps", "decisions", "tasks"]) mkdirSync3(join5(dir, sub), { recursive: true });
   try {
-    writeFileSync2(join6(dir, "workspace.yml"), "repos: {}\n", { flag: "wx" });
+    writeFileSync2(join5(dir, "workspace.yml"), "repos: {}\n", { flag: "wx" });
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
   }
@@ -25722,7 +25776,7 @@ function check(dir) {
 }
 function freshCore(flag) {
   const dir = contextDir(flag);
-  if (!existsSync4(join6(dir, "workspace.yml"))) throw new Error(`no workspace.yml in ${dir}`);
+  if (!existsSync4(join5(dir, "workspace.yml"))) throw new Error(`no workspace.yml in ${dir}`);
   const core = openCore(dir);
   ensureFresh(core);
   return core;
@@ -25755,10 +25809,10 @@ async function graphStatus(flag) {
   });
 }
 async function exportLegacy(out, container, input, force) {
-  const dump = input ? parseDump(readFileSync4(input, "utf8")) : await readDump(container);
+  const dump = input ? parseDump(readFileSync5(input, "utf8")) : await readDump(container);
   const { files, counts } = exportDump(dump);
-  writeExport(out, files, force);
-  print(counts);
+  const leftover = writeExport(out, files, force);
+  print({ ...counts, ...leftover.length && { leftover } });
 }
 function hint() {
   try {
