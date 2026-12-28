@@ -2,6 +2,9 @@
 
 The typed graph of applications and everything around them. The only code that touches graph tables.
 
+**Edit this when you** change node or edge types, queries, privacy or the database schema.
+**Start at** `models.py`, then `service.py`; `migrations/` for the schema.
+
 ## Exposes
 - `dependencies.get_graph_service` — dependency: the app's GraphService
 - `edge_type_registry.EDGE_TYPE_REGISTRY` — the built-in edge types and their allowed ends

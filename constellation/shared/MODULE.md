@@ -2,6 +2,9 @@
 
 Settings, redaction and the rules for trusting outside files; used everywhere.
 
+**Edit this when you** add a setting or change what counts as a secret.
+**Start at** `config.py`.
+
 ## Exposes
 - `config.allowed_hosts` — host names the server answers to
 - `config.child_env` — the environment without server secrets

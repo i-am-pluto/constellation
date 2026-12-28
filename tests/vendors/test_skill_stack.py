@@ -7,16 +7,16 @@ import asyncio
 import psycopg
 import pytest
 
-from constellation.harness.connectors.assembly import connections_for, skill_stack
-from constellation.agents.tools.assembly import run_assembly
+from constellation.integrations.connectors.assembly import connections_for, skill_stack
+from constellation.workflows.tools.assembly import run_assembly
 from constellation.graph.model.models import Edge, Node
 from constellation.graph.model.service import GraphService
 from constellation.graph.model.store import PostgresGraphStore
-from constellation.agents.tools.models import RunContext
-from constellation.harness.vendors import tokens
-from constellation.harness.vendors.exceptions import LoginExpired
-from constellation.harness.vendors.models import SkillInfo, StoredLogin, Vendor, VendorTool
-from constellation.harness.vendors.store import VendorStore
+from constellation.workflows.tools.models import RunContext
+from constellation.integrations.vendors import tokens
+from constellation.integrations.vendors.exceptions import LoginExpired
+from constellation.integrations.vendors.models import SkillInfo, StoredLogin, Vendor, VendorTool
+from constellation.integrations.vendors.store import VendorStore
 
 APP = "application:pay"
 USER = "user:test"
@@ -71,7 +71,7 @@ def test_a_vendor_for_another_category_is_named_not_blocked(graph):
     [ref] = connections_for(graph, APP)
     text = skill_stack(ref, vendor().model_copy(update={"categories": ["logs"]}))
     assert "Warning: Notion is set up for logs, not docs" in text
-    assert "mcp__notion__search" in text and "Space ENG" in text
+    assert "notion/search" in text and "Space ENG" in text
 
 
 def test_the_run_prompt_of_an_application_carries_its_node_skill(graph, clean_vendors):
@@ -92,11 +92,11 @@ def test_write_tools_never_in_allowed_tools(graph, clean_vendors):
     store = VendorStore(clean_vendors)
     store.add(vendor())
     assembly = asyncio.run(run_assembly(graph, store, RunContext(run_id="r", chat_id="c", application_id=APP)))
-    assert "mcp__notion__search" in assembly.allowed_tools
-    assert "mcp__notion__create-page" not in assembly.allowed_tools
-    assert "mcp__notion__create-page" in assembly.disallowed_tools
-    assert "mcp__constellation__search_graph" in assembly.allowed_tools
-    assert [str(p) for p in assembly.plugin_dirs] == ["/data/vendors/notion"]
+    assert ("notion", "search") in assembly.allowed_tools
+    assert ("notion", "create-page") not in assembly.allowed_tools
+    assert ("notion", "create-page") in assembly.blocked_tools
+    assert ("constellation", "search_graph") in assembly.allowed_tools
+    assert [str(p) for p in assembly.skill_dirs] == ["/data/vendors/notion"]
 
 
 def test_disabled_or_needs_login_vendor_excluded_with_note(graph, clean_vendors):
@@ -146,8 +146,8 @@ def test_private_vendor_needs_grant(graph, clean_vendors):
 def test_unusable_login_skips_vendor_and_marks_needs_login(graph, clean_vendors, monkeypatch, failure):
     import pydantic
 
-    from constellation.harness.vendors import client
-    from constellation.harness.vendors.exceptions import SecretKeyMissing
+    from constellation.integrations.vendors import client
+    from constellation.integrations.vendors.exceptions import SecretKeyMissing
 
     class Refresh(pydantic.BaseModel):
         access_token: str

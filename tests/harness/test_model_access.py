@@ -1,4 +1,4 @@
-from constellation.harness.runtime.model_access import model_access
+from constellation.agent.harness.model_access import model_access
 
 FAKE = "sk-ant-FAKE"
 

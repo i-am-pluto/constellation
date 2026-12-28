@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from constellation.shared.config import get_settings
-from constellation.agents.sessions.jobs import JobStore
+from constellation.workflows.sessions.jobs import JobStore
 
 
 def get_app_jobs() -> JobStore | None:

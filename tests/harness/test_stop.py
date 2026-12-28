@@ -4,8 +4,8 @@ import asyncio
 import os
 import sys
 
-from constellation.harness.runtime.models import RunRequest
-from constellation.harness.runtime.claude_code import ClaudeCodeRuntime
+from constellation.agent.harness.models import RunRequest
+from constellation.agent.harness.claude_code import ClaudeCodeRuntime
 
 
 def test_cancel_kills_the_cli(tmp_path):

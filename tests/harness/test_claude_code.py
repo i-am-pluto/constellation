@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from constellation.harness.runtime.models import RunEvent, RunRequest
-from constellation.harness.runtime.claude_code import ClaudeCodeRuntime
+from constellation.agent.harness.models import RunEvent, RunRequest, ToolRef
+from constellation.agent.harness.claude_code import ClaudeCodeRuntime
 
 HERE = Path(__file__).parent
 FAKE = HERE / "fake_claude.py"
@@ -39,8 +39,8 @@ def request(**overrides) -> RunRequest:
     base = dict(system_prompt="You are a test agent.", prompt="say done",
                 mcp_servers={"echo": {"type": "http", "url": "http://127.0.0.1:1/mcp",
                                       "headers": {"Authorization": "Bearer secret-token"}}},
-                plugin_dirs=[Path("/plugins/notion")], allowed_tools=["mcp__echo__echo"],
-                disallowed_tools=["mcp__echo__shout"], model="haiku", max_turns=4, max_budget_usd=0.5)
+                skill_dirs=[Path("/plugins/notion")], allowed_tools=[ToolRef("echo", "echo")],
+                blocked_tools=[ToolRef("echo", "shout")], model="haiku", max_turns=4, max_budget_usd=0.5)
     return RunRequest(**{**base, **overrides})
 
 
@@ -80,7 +80,8 @@ def test_stream_maps_deltas_tools_result_and_session_id(fake):
     kinds = [e.kind for e in events]
     assert kinds.index("tool_use") < kinds.index("tool_result") < kinds.index("text_delta") < kinds.index("result")
     tool_use = next(e for e in events if e.kind == "tool_use")
-    assert tool_use.data["name"] == "mcp__echo__echo" and tool_use.data["input"] == {"text": "hi"}
+    assert (tool_use.data["server"], tool_use.data["tool"]) == ("echo", "echo")
+    assert tool_use.data["input"] == {"text": "hi"}
     tool_result = next(e for e in events if e.kind == "tool_result")
     assert tool_result.data["is_error"] is False and "hi" in tool_result.data["text"]
     assert "".join(e.data["text"] for e in events if e.kind == "text_delta") == "done"

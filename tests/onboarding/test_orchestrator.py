@@ -8,26 +8,26 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from constellation.agents.runs.store import AgentStore
-from constellation.agents.chat.proposals import ProposalService
+from constellation.agent.run.store import AgentStore
+from constellation.workflows.chat.proposals import ProposalService
 from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
-from constellation.harness.runtime.models import Readiness, RunResult
-from constellation.agents.tools.scripted import ScriptedRuntime
-from constellation.agents.sessions.jobs import JobStore
-from constellation.agents.onboarding.inference_layer import SKILL_PATH
-from constellation.agents.onboarding.orchestrator import Onboarding
-from constellation.agents.onboarding.seeding import seed_graph
-from constellation.agents.questions.models import Answer, QuestionStatus
-from constellation.agents.questions.service import QuestionService
+from constellation.agent.harness.models import Readiness, RunResult
+from constellation.workflows.tools.scripted import ScriptedRuntime
+from constellation.workflows.sessions.jobs import JobStore
+from constellation.workflows.onboarding.inference_layer import SKILL_PATH
+from constellation.workflows.onboarding.orchestrator import Onboarding
+from constellation.workflows.onboarding.seeding import seed_graph
+from constellation.workflows.questions.models import Answer, QuestionStatus
+from constellation.workflows.questions.service import QuestionService
 from constellation.graph.scanners.ports import Scanner
 from constellation.graph.scanners.registry import ScannerRegistry
-from constellation.agents.sessions.models import EventType
-from constellation.agents.sessions.recorder import GraphRecorder
-from constellation.agents.sessions.store import PostgresEventLog
-from constellation.agents.tools.run_tokens import RunTokens
-from constellation.agents.tools.models import ToolServices
-from constellation.harness.vendors.models import Vendor
-from constellation.harness.vendors.store import VendorStore
+from constellation.workflows.sessions.models import EventType
+from constellation.workflows.sessions.recorder import GraphRecorder
+from constellation.workflows.sessions.store import PostgresEventLog
+from constellation.workflows.tools.run_tokens import RunTokens
+from constellation.workflows.tools.models import ToolServices
+from constellation.integrations.vendors.models import Vendor
+from constellation.integrations.vendors.store import VendorStore
 
 
 @pytest.fixture
@@ -129,8 +129,8 @@ def test_completed_path_emits_ordered_events_and_writes_model_facts(stack, repo)
     l2 = done.steps[1].counts
     assert l2["model_nodes"] >= 1 and l2["model_edges"] >= 1 and l2["agent_status"] == "succeeded"
     request = runtime.requests[0]
-    assert "mcp__constellation__record_model_fact" in request.allowed_tools
-    assert "mcp__constellation__propose_graph_change" not in request.allowed_tools
+    assert ("constellation", "record_model_fact") in request.allowed_tools
+    assert ("constellation", "propose_graph_change") not in request.allowed_tools
     assert request.mcp_servers["constellation"]["url"] == "http://constellation.test/mcp"
 
 
@@ -251,7 +251,7 @@ def test_layer3_failure_ends_partial(stack, repo, monkeypatch):
     def boom(graph, vendors, denied, app_id):
         raise RuntimeError("questions exploded")
 
-    monkeypatch.setattr("constellation.agents.onboarding.question_layer.generate_questions", boom)
+    monkeypatch.setattr("constellation.workflows.onboarding.question_layer.generate_questions", boom)
     asyncio.run(stack.onboarding(runtime).run(job.id))
     done = stack.jobs.get(job.id)
     assert done.status == "partial"
@@ -264,6 +264,7 @@ def test_layer3_failure_ends_partial(stack, repo, monkeypatch):
 
 class RaisingRuntime:
     name = "raising"
+    model_label = "claude"
 
     def readiness(self):
         return Readiness(ok=True, mode="raising", message="ok")
@@ -398,7 +399,7 @@ def test_recorder_cursor_reports_only_new_graph_events(stack):
 
 def test_scan_from_chat_cannot_repoint_an_existing_application(svc, tmp_path):
     """The chat agent picks start_scan's name: it must not re-point an onboarded app at another checkout."""
-    from constellation.agents.onboarding.seeding import check_scan_target
+    from constellation.workflows.onboarding.seeding import check_scan_target
 
     (tmp_path / "pulse").mkdir(); (tmp_path / "hub").mkdir()
     seed_graph(svc, name="hub", user="local", path=str(tmp_path / "hub"), repo_url=None, aliases=[])

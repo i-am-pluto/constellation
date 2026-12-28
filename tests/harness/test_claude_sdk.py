@@ -8,9 +8,9 @@ from pathlib import Path
 import claude_agent_sdk as sdk
 import pytest
 
-from constellation.harness.runtime.models import RunEvent, RunRequest
-from constellation.harness.runtime.claude_sdk import ClaudeSDKRuntime
-from constellation.harness.runtime.model_access import model_access
+from constellation.agent.harness.models import RunEvent, RunRequest, ToolRef
+from constellation.agent.harness.claude_sdk import ClaudeSDKRuntime
+from constellation.agent.harness.model_access import model_access
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 
@@ -38,15 +38,15 @@ def captured(monkeypatch):
         for m in scripted_messages():
             yield m
 
-    monkeypatch.setattr("constellation.harness.runtime.claude_sdk.query", fake_query)
+    monkeypatch.setattr("constellation.agent.harness.claude_sdk.query", fake_query)
     return seen
 
 
 def request(**overrides) -> RunRequest:
     base = dict(system_prompt="sys", prompt="say done",
                 mcp_servers={"echo": {"type": "http", "url": "http://x/mcp", "headers": {"Authorization": "Bearer t"}}},
-                plugin_dirs=[Path("/plugins/notion")], allowed_tools=["mcp__echo__echo"],
-                disallowed_tools=["mcp__echo__shout"], max_turns=4)
+                skill_dirs=[Path("/plugins/notion")], allowed_tools=[ToolRef("echo", "echo")],
+                blocked_tools=[ToolRef("echo", "shout")], max_turns=4)
     return RunRequest(**{**base, **overrides})
 
 
@@ -97,7 +97,7 @@ def test_sdk_mcp_config_goes_in_a_private_file_not_argv(monkeypatch):
         for m in scripted_messages():
             yield m
 
-    monkeypatch.setattr("constellation.harness.runtime.claude_sdk.query", fake_query)
+    monkeypatch.setattr("constellation.agent.harness.claude_sdk.query", fake_query)
     runtime = ClaudeSDKRuntime(access=lambda: model_access({"ANTHROPIC_API_KEY": "sk-test"}))
     asyncio.run(runtime.run(request()))
     assert isinstance(seen["path"], str) and seen["mode"] == 0o600 and "Bearer t" in seen["text"]

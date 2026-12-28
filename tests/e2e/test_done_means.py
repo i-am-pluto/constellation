@@ -51,12 +51,12 @@ def test_default_wiring_is_shared_and_lazy(empty_db, monkeypatch):
     from starlette.requests import Request
 
     from constellation.api import app as appmod
-    from constellation.agents.chat import dependencies as chat_dependencies
+    from constellation.workflows.chat import dependencies as chat_dependencies
     from constellation.graph.model import dependencies as graph_dependencies
-    from constellation.harness.runtime import dependencies as harness_dependencies
-    from constellation.agents.questions import dependencies as question_dependencies
-    from constellation.agents.sessions import dependencies as session_dependencies
-    from constellation.agents.tools import dependencies as tool_dependencies
+    from constellation.agent.harness import dependencies as harness_dependencies
+    from constellation.workflows.questions import dependencies as question_dependencies
+    from constellation.workflows.sessions import dependencies as session_dependencies
+    from constellation.workflows.tools import dependencies as tool_dependencies
 
     monkeypatch.setenv("DATABASE_URL", empty_db)
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "http://constellation.test")
@@ -159,16 +159,16 @@ def test_board_task_gets_concerns_edges(client, app):
 
 
 # ------------------------------------------------------------------ hygiene
-CORE = ["constellation/graph/model", "constellation/harness/runtime", "constellation/agents/onboarding", "constellation/api/app.py",
+CORE = ["constellation/graph/model", "constellation/agent/harness", "constellation/workflows/onboarding", "constellation/api/app.py",
         "constellation/graph/scanners/models.py", "constellation/graph/scanners/ports.py",
         "constellation/graph/scanners/registry.py", "constellation/graph/scanners/importer.py",
-        "constellation/harness/vendors/models.py", "constellation/harness/vendors/service.py", "constellation/harness/vendors/bundle.py",
-        "constellation/harness/vendors/inspect.py", "constellation/agents/tools"]
-CORE_ROUTERS = ["graph/model/routes.py", "board/routes.py", "agents/questions/routes.py", "agents/onboarding/routes.py",
-                "agents/runs/routes.py", "graph/scanners/backstage/routes.py"]
+        "constellation/integrations/vendors/models.py", "constellation/integrations/vendors/service.py", "constellation/integrations/vendors/bundle.py",
+        "constellation/integrations/vendors/inspect.py", "constellation/workflows/tools"]
+CORE_ROUTERS = ["graph/model/routes.py", "board/routes.py", "workflows/questions/routes.py", "workflows/onboarding/routes.py",
+                "agent/run/routes.py", "graph/scanners/backstage/routes.py"]
 VENDORS = re.compile(r"\b(jira|gitlab|slack|opensearch|kubectl|datadog|github|pagerduty|confluence)\b", re.I)
-ALLOWED_VENDOR_FILES = {"constellation/agents/onboarding/orchestrator.py",
-                        "constellation/agents/onboarding/SKILL.md"}
+ALLOWED_VENDOR_FILES = {"constellation/workflows/onboarding/orchestrator.py",
+                        "constellation/workflows/onboarding/SKILL.md"}
 
 
 def _py_files(rel):

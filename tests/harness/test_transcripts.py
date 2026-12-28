@@ -10,14 +10,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.agents.runs.builtin import ensure_builtins
-from constellation.agents.runs.runner import run_agent
-from constellation.agents.runs.store import AgentStore
-from constellation.agents.runs import dependencies as agent_dependencies
-from constellation.agents.runs import routes as agent_routes
+from constellation.workflows.onboarding.builtin import ensure_builtins
+from constellation.agent.run.runner import run_agent
+from constellation.agent.run.store import AgentStore
+from constellation.agent.run import dependencies as agent_dependencies
+from constellation.agent.run import routes as agent_routes
 from constellation.graph.model.migrate import run_migrations
-from constellation.harness.runtime.models import RunEvent, RunRequest, RunResult
-from constellation.harness.runtime.transcripts import (MAX_TOOL_RESULT_CHARS, PostgresTranscriptSink, TRUNCATION_MARKER,
+from constellation.agent.harness.models import RunEvent, RunRequest, RunResult
+from constellation.agent.run.transcripts import (MAX_TOOL_RESULT_CHARS, PostgresTranscriptSink, TRUNCATION_MARKER,
                                                list_transcript)
 
 DB_URL = os.environ.get(
@@ -74,7 +74,7 @@ def client(store):
 def test_fake_runtime_records_ordered_scrubbed_rows_and_route_serves_them(store, client):
     runtime = EventRuntime([
         RunEvent(kind="text_delta", data={"text": "all "}),
-        RunEvent(kind="tool_use", data={"id": "t1", "name": "mcp__constellation__search_graph",
+        RunEvent(kind="tool_use", data={"id": "t1", "server": "constellation", "tool": "search_graph",
                                         "input": {"query": SECRET}}),
         RunEvent(kind="tool_result", data={"tool_use_id": "t1", "is_error": False, "text": "y" * 5000}),
         RunEvent(kind="text", data={"text": "all done"}),
@@ -86,7 +86,7 @@ def test_fake_runtime_records_ordered_scrubbed_rows_and_route_serves_them(store,
     assert [row["seq"] for row in rows] == list(range(1, 5))
     assert [row["role"] for row in rows] == ["user", "tool_use", "tool_result", "assistant"]
     assert rows[0]["content"]["text"] == "look"
-    assert rows[1]["content"]["name"] == "mcp__constellation__search_graph"
+    assert rows[1]["content"]["name"] == "constellation/search_graph"
     assert "abc123secretvalue" not in str(rows) and "[REDACTED" in rows[1]["content"]["input"]["query"]
     assert len(rows[2]["content"]["text"]) <= MAX_TOOL_RESULT_CHARS + len(TRUNCATION_MARKER) + 10
     assert rows[2]["content"]["text"].endswith(TRUNCATION_MARKER)

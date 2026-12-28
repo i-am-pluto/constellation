@@ -4,23 +4,23 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from constellation.agents.runs.builtin import ensure_builtins
-from constellation.agents.runs.store import AgentStore
-from constellation.agents.chat.proposals import ProposalService
+from constellation.workflows.onboarding.builtin import ensure_builtins
+from constellation.agent.run.store import AgentStore
+from constellation.workflows.chat.proposals import ProposalService
 from constellation.graph.model.migrate import run_migrations
 from constellation.graph.model.service import GraphService
 from constellation.graph.model.store import PostgresGraphStore
-from constellation.harness.runtime.select import runtime_from_env
-from constellation.agents.loops.lifespan import schedule_loops
-from constellation.agents.loops.store import LoopStore
-from constellation.agents.onboarding.chat_scan import start_scan_callback
-from constellation.agents.questions.service import QuestionService
-from constellation.agents.sessions.jobs import JobStore
-from constellation.agents.sessions.store import PostgresEventLog
-from constellation.agents.tools.models import ToolServices
-from constellation.agents.tools.run_tokens import RunTokens
-from constellation.agents.tools.server import mount_tools
-from constellation.harness.vendors.store import VendorStore
+from constellation.agent.harness.select import runtime_from_env
+from constellation.workflows.loops.lifespan import schedule_loops
+from constellation.workflows.loops.store import LoopStore
+from constellation.workflows.onboarding.chat_scan import start_scan_callback
+from constellation.workflows.questions.service import QuestionService
+from constellation.workflows.sessions.jobs import JobStore
+from constellation.workflows.sessions.store import PostgresEventLog
+from constellation.workflows.tools.models import ToolServices
+from constellation.workflows.tools.run_tokens import RunTokens
+from constellation.workflows.tools.server import mount_tools
+from constellation.integrations.vendors.store import VendorStore
 
 
 def wire_runtime(app: FastAPI) -> None:

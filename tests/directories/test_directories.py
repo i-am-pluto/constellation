@@ -6,12 +6,12 @@ import asyncio
 
 import pytest
 
-from constellation.harness.directories import service as directories
+from constellation.integrations.directories import service as directories
 from constellation.graph.model.models import Node
-from constellation.agents.tools.exceptions import ToolFailure
-from constellation.agents.tools.models import RunContext
-from constellation.harness.vendors.local_server import context_repo
-from constellation.agents.tools.assembly import run_assembly
+from constellation.workflows.tools.exceptions import ToolFailure
+from constellation.workflows.tools.models import RunContext
+from constellation.integrations.vendors.local_server import context_repo
+from constellation.workflows.tools.assembly import run_assembly
 from tests.chat.test_runner import events, new_chat, turn
 from tests.links.test_app_links import NOTES, PULSE, USER, call, seed
 
@@ -57,7 +57,7 @@ def test_an_added_directory_is_read_by_every_run_without_links(chat_env, veritas
     assert done.status == "applied" and done.outcome["status"] == "ready", done.outcome
     for app_id in (NOTES, PULSE, None):
         assembly = assembled(chat_env, app_id)
-        assert "mcp__veritas-context-repo__context_read" in assembly.allowed_tools
+        assert ("veritas-context-repo", "context_read") in assembly.allowed_tools
         assert "Directories" in assembly.prompt_skill_index and "Veritas" in assembly.prompt_skill_index
         assert "# Directories" in assembly.prompt_skill_index
 

@@ -12,7 +12,7 @@ from constellation.ui.apps.page_context import app_view, live_only
 from constellation.graph.model.dependencies import get_graph_service
 from constellation.graph.model.models import NodeType
 from constellation.graph.model.service import GraphService
-from constellation.agents.sessions.jobs import JobStore
+from constellation.workflows.sessions.jobs import JobStore
 
 router = APIRouter()
 

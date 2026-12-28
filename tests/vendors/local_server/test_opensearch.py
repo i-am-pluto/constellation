@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from constellation.harness.vendors.local_server import opensearch
+from constellation.integrations.vendors.local_server import opensearch
 
 # Structure-only fixtures with invented values.
 SEARCH = {"hits": {"total": {"value": 3}, "hits": [

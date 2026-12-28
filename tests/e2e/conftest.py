@@ -10,8 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.agents.runs import dependencies as agent_dependencies
-from constellation.agents.tools.scripted import ScriptedRuntime
+from constellation.agent.run import dependencies as agent_dependencies
+from constellation.workflows.tools.scripted import ScriptedRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "fixtures" / "sample-app"

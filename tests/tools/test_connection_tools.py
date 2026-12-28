@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 
 from constellation.graph.model.models import Edge, Node
-from constellation.agents.tools.models import RunContext, ToolCall
-from constellation.agents.tools.exceptions import ToolFailure
-from constellation.agents.tools.connection_tools import list_connections, load_connection, propose_vendor_action
-from constellation.harness.vendors.models import Vendor, VendorTool
-from constellation.harness.vendors.store import VendorStore
+from constellation.workflows.tools.models import RunContext, ToolCall
+from constellation.workflows.tools.exceptions import ToolFailure
+from constellation.workflows.tools.connection_tools import list_connections, load_connection, propose_vendor_action
+from constellation.integrations.vendors.models import Vendor, VendorTool
+from constellation.integrations.vendors.store import VendorStore
 
 USER = "user:test"
 CHAT = RunContext(run_id="r", chat_id="chat-9")

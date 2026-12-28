@@ -48,7 +48,7 @@ def test_second_turn_resumes_session(chat_env):
 def test_failed_resume_starts_a_fresh_session(chat_env):
     chat = new_chat(chat_env)
     turn(chat_env, chat.id, "one", [("delta", "a")])
-    chat_env["runtime"].scripts.append([("fail", "No conversation found with session ID")])
+    chat_env["runtime"].scripts.append([("fail", "session gone", "session_missing")])
     turn(chat_env, chat.id, "two", [("delta", "b")])
     requests = chat_env["runtime"].requests
     assert [r.resume for r in requests] == [False, True, False]
@@ -69,7 +69,7 @@ def test_other_resume_failures_keep_the_conversation(chat_env):
 def test_failed_fresh_session_keeps_the_old_id(chat_env):
     chat = new_chat(chat_env)
     turn(chat_env, chat.id, "one", [("delta", "a")])
-    chat_env["runtime"].scripts += [[("fail", "No conversation found with session ID")], [("fail", "API down")]]
+    chat_env["runtime"].scripts += [[("fail", "session gone", "session_missing")], [("fail", "API down")]]
     turn(chat_env, chat.id, "two", [])
     assert chat_env["jobs"].get(chat.id).params["harness_session_id"] == "session-1"
 

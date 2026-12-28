@@ -77,13 +77,13 @@ def _insert_events(conn, job_id: str, events: list[tuple[str, dict]], warnings: 
 def seed(database_url: str) -> dict:
     """Populate `database_url` (already migrated by create_app). Returns ids plus any warnings."""
     from constellation.api.app import create_app
-    from constellation.agents.sessions.jobs import JobStore
-    from constellation.agents.onboarding.orchestrator import Onboarding
-    from constellation.agents.onboarding.seeding import seed_graph
-    from constellation.agents.questions.models import Answer
-    from constellation.agents.questions.service import QuestionService
+    from constellation.workflows.sessions.jobs import JobStore
+    from constellation.workflows.onboarding.orchestrator import Onboarding
+    from constellation.workflows.onboarding.seeding import seed_graph
+    from constellation.workflows.questions.models import Answer
+    from constellation.workflows.questions.service import QuestionService
     from constellation.graph.scanners.registry import discover
-    from constellation.agents.runs import dependencies as agent_dependencies
+    from constellation.agent.run.store import AgentStore
     from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
 
     os.environ["DATABASE_URL"] = database_url
@@ -94,7 +94,7 @@ def seed(database_url: str) -> dict:
     # Layer 1 through the real orchestrator code and importer (no model call, no layer 2).
     app_id, repo_id = seed_graph(graph, name=APP_NAME, user="local", path=str(SAMPLE), repo_url=None,
                                  aliases=[SAMPLE.name])
-    onboarding = Onboarding(graph=graph, agents=agent_dependencies.get_agent_store(), runtime=None,
+    onboarding = Onboarding(graph=graph, agents=AgentStore(database_url), runtime=None,
                             jobs=JobStore(database_url),
                             services=app.state.tool_services, tokens=app.state.run_tokens,
                             base_url="http://constellation.local", scanners=discover())

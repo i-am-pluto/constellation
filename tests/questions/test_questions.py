@@ -2,8 +2,8 @@ import pytest
 
 from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
 from constellation.graph.model.exceptions import GraphValidationError
-from constellation.agents.questions.models import Answer, QuestionStatus
-from constellation.agents.questions.exceptions import QuestionClosed, QuestionNotFound
+from constellation.workflows.questions.models import Answer, QuestionStatus
+from constellation.workflows.questions.exceptions import QuestionClosed, QuestionNotFound
 
 
 APP = "application:pay"
@@ -143,7 +143,7 @@ def test_router_flow(svc, qs, client):
 
 
 def _vendor(vid, subtype):
-    from constellation.harness.vendors.models import Vendor
+    from constellation.integrations.vendors.models import Vendor
 
     return Vendor(id=vid, name=vid.title(), kind="plugin", source="/x", subtype=subtype)
 
@@ -196,7 +196,7 @@ def _grant_q(db_url, source="slack"):
 
 def test_privacy_grant_accept_records_user_grant_reject_stays_denied(svc, qs, db_url):
     from constellation.graph.model.privacy import GraphGrantStore
-    from constellation.agents.questions.models import Answer, QuestionStatus
+    from constellation.workflows.questions.models import Answer, QuestionStatus
 
     store = GraphGrantStore(svc)
     qid = _grant_q(db_url, "slack")

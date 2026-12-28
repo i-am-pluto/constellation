@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 
 from constellation.graph.model.models import Edge, Node
-from constellation.agents.tools.models import RunContext, ToolCall
-from constellation.agents.tools.exceptions import ToolFailure
-from constellation.agents.tools.catalog import tools_for
-from constellation.agents.tools.graph_tools import create_question, explain, get_application, list_gaps
-from constellation.agents.tools.proposal_tools import propose_answer, show_in_graph
-from constellation.agents.tools.scan_tools import read_repo_file, start_scan
+from constellation.workflows.tools.models import RunContext, ToolCall
+from constellation.workflows.tools.exceptions import ToolFailure
+from constellation.workflows.tools.catalog import tools_for
+from constellation.workflows.tools.graph_tools import create_question, explain, get_application, list_gaps
+from constellation.workflows.tools.proposal_tools import propose_answer, show_in_graph
+from constellation.workflows.tools.scan_tools import read_repo_file, start_scan
 
 SCANNER = "scanner:test"
 CHAT = RunContext(run_id="r", chat_id="chat-1")

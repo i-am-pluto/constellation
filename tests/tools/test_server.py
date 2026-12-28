@@ -11,8 +11,8 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from constellation.graph.model.models import Node
-from constellation.agents.tools.models import RunContext
-from constellation.agents.tools.server import constellation_mcp_config
+from constellation.workflows.tools.models import RunContext
+from constellation.workflows.tools.server import constellation_mcp_config
 
 SCANNER = "scanner:test"
 

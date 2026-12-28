@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "kubernetes": {
-      "type": "stdio",
-      "command": "${CONSTELLATION_PYTHON}",
-      "args": ["-m", "constellation.harness.vendors.local_server", "kubectl"]
-    }
-  }
-}

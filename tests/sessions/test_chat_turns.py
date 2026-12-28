@@ -8,9 +8,9 @@ import psycopg
 import pytest
 
 from constellation.graph.model.migrate import run_migrations
-from constellation.agents.sessions.jobs import JobStore
-from constellation.agents.sessions.models import EventType, JobStatus, SessionEvent, can_move
-from constellation.agents.sessions.store import PostgresEventLog
+from constellation.workflows.sessions.jobs import JobStore
+from constellation.workflows.sessions.models import EventType, JobStatus, SessionEvent, can_move
+from constellation.workflows.sessions.store import PostgresEventLog
 
 DB_URL = os.environ.get(
     "SESSIONS_TEST_DATABASE_URL",

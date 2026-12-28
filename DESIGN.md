@@ -32,11 +32,11 @@ changes for a person to accept. This file is the overview; where it and the code
   app; the agent finds the rest and proposes them. A run about an app may read the code of the apps one hop away
   (never secret files) and use their read tools.
 
-- **Directories** (`constellation/harness/directories/`): a repository describing many applications, added as a vendor of
+- **Directories** (`constellation/integrations/directories/`): a repository describing many applications, added as a vendor of
   category `directory` through the read-only context-repo connector. Every run can read it (or only apps with a
   `listed_in` edge); its `DIRECTORY.md`, or a guide saved on its node, says what is where.
 
-## 3. Vendors (`constellation/harness/vendors/`)
+## 3. Vendors (`constellation/integrations/vendors/`)
 
 A vendor is a Claude **MCP server** or a Claude **plugin** (skills plus `.mcp.json`), onboarded and maintained on
 the Connections page, from chat (catalog entries only), or at `/api/vendors`:
@@ -56,8 +56,8 @@ the Connections page, from chat (catalog entries only), or at `/api/vendors`:
 [node] -- skill -- connector category -- skill -- connector subtype -- skill -- actual connector
 ```
 
-When a run concerns an application, `run_assembly` (`constellation/agents/tools/assembly.py`) walks its edges to
-connectors; `skill_stack` (`constellation/harness/connectors/assembly.py`) gives the agent, per edge:
+When a run concerns an application, `run_assembly` (`constellation/workflows/tools/assembly.py`) walks its edges to
+connectors; `skill_stack` (`constellation/integrations/connectors/assembly.py`) gives the agent, per edge:
 
 1. the **node skill** (`connectors/nodes/<type>`: what the node the edge starts at is);
 2. the **category skill** (`connectors/<category>`: how to use any docs tool, any comms tool, ...). Category
@@ -73,7 +73,7 @@ matches that subtype or an alias; it is never linked without that answer.
 Only the read tools of those vendors are allowed; write tools can only be proposed (`propose_vendor_action`).
 Vendors in private categories (comms) are left out until a person grants them (a `grant:<vendor>` question).
 
-## 5. The harness (`constellation/harness/runtime/`, `constellation/agents/tools/`)
+## 5. The harness (`constellation/agent/harness/`, `constellation/workflows/tools/`)
 
 - `HarnessRuntime.run(RunRequest, on_event)` streams `RunEvent`s (text deltas, tool use, results) and returns a
   `RunResult` with the session id for resuming.
@@ -84,7 +84,7 @@ Vendors in private categories (comms) are left out until a person grants them (a
 - In claude-code mode each run is isolated from the person's own Claude Code setup: no user settings, hooks,
   memory or MCP servers, the built-in file and shell tools are off, and the MCP config is a 0600 temp file.
 
-## 6. Onboarding (`constellation/agents/onboarding/`)
+## 6. Onboarding (`constellation/workflows/onboarding/`)
 
 A job in three layers, started from chat (`start_scan`) or `POST /api/sessions`:
 
@@ -97,14 +97,14 @@ A job in three layers, started from chat (`start_scan`) or `POST /api/sessions`:
 
 Progress is an ordered event log streamed over SSE. A restart marks running jobs `interrupted`; they can resume.
 
-## 7. Chat (`constellation/agents/chat/`)
+## 7. Chat (`constellation/workflows/chat/`)
 
 A chat is a job of kind `chat`, `idle` between turns. Each turn resumes the same harness session, streams the
 reply (`message_delta`), shows tool calls, and leaves proposals as cards. Deciding a card applies it exactly
 once (compare-and-set on `status='pending'`; a second decision gets 409 `proposal_closed`), and the next turn is
 told what was decided. If the harness is not ready the chat says what to run (for example `claude auth login`).
 
-### Loops (`constellation/agents/loops/`)
+### Loops (`constellation/workflows/loops/`)
 
 A loop is a scheduled agent planned in chat (`propose_loop`; accepting the card creates it). A ticker in the
 service runs due loops one at a time, one agent run per application, through the same path, caps and grants as a
@@ -133,31 +133,32 @@ chat. A report's status comes from the tool calls made, so a run that read nothi
 ## 10. Layout
 
 The package is grouped by owner. A module has a `MODULE.md`: what it exposes, what it uses, and which tables,
-routes, files and env vars it owns. A group (`graph`, `harness`, `agents`, `ui`) has no code of its own; its
-`MODULE.md` lists all that code outside the group may import. `constellation/MODULE.md` covers `__main__.py`.
+routes, files and env vars it owns. A group (`agent`, `integrations`, `workflows`, `graph`, `ui`) has no code of its own; its `MODULE.md` lists all
+that code outside the group may import. `constellation/MODULE.md` covers `__main__.py`.
 `tests/test_modules.py` holds the code to that: only exposed symbols are imported, the Uses lists match the code,
-only a table's owner has SQL for it, nothing private is reached across modules, and neither modules nor groups
-import in a cycle. Dependencies go one way: shared, graph, harness, agents.
+only a table's owner has SQL for it, nothing private is reached across modules, neither modules nor groups
+import in a cycle, and `agent` imports nothing but `shared`.
 
 ```
 constellation/
-  graph/        what we know
-    model/        types as data, edge_type_registry, store (+ *_rows.py per table), service, queries, privacy, migrations/
-    links/        links between applications
-    scanners/     code, config, docs, manifests, backstage, adapters
-  harness/      how we reach the model and outside tools
-    runtime/      ports (HarnessRuntime), claude_code, claude_sdk, select, transcripts, mcp_config
+  agent/        run an AI agent; knows nothing about graphs, chats or vendors
+    harness/      adapters to what drives the model: ports (HarnessRuntime), claude_code, claude_sdk, select
+    run/          agent definitions, capped runs, transcripts
+  integrations/ outside tools an agent may use
     vendors/      bundle, inspect, store, oauth, tokens, secrets, client, local_server/
     connectors/   catalog, assembly; nodes/<type>/ and <category>/<subtype>/ skills, subtype.json and local bundles
     directories/  context directories
-  agents/       everything that runs the model
-    runs/         agent definitions and their capped runs
-    tools/        catalog of Constellation tools, MCP server at /mcp, run tokens, run assembly, scripted runtime
+  workflows/    what we use the agent for
+    tools/        catalog of Constellation tools, MCP server at /mcp, run tokens, run assembly, scripted harness
     sessions/     jobs, job states, event log, event stream
     chat/         runner, turn_stream, prompt, proposals, decisions
     onboarding/   orchestrator, seeding, one *_layer.py per layer, job_progress, start_session, chat_scan, SKILL.md
     loops/        schedule, store, runner, scheduler, lifespan
     questions/    service, generation, answering, store, completeness spec
+  graph/        what we know
+    model/        types as data, edge_type_registry, store (+ *_rows.py per table), service, queries, privacy, migrations/
+    links/        links between applications
+    scanners/     code, config, docs, manifests, backstage, adapters
   board/        tasks
   ui/
     web/          templates, static files, the words pages use

@@ -1,6 +1,9 @@
 # graph
 
-What we know about the software estate: the typed graph, links between apps, and the scanners.
+What we know about the software estate: the typed graph, links between applications, and the scanners.
+
+**Edit this when you** change what is stored about applications or how it is discovered.
+**Start at** `model/models.py` and `model/service.py`.
 
 Parts, each with its own `MODULE.md`: `links/`, `model/`, `scanners/`.
 

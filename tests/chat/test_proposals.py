@@ -7,10 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from constellation.agents.chat.decisions import decide
-from constellation.agents.chat.exceptions import ProposalClosed
+from constellation.workflows.chat.decisions import decide
+from constellation.workflows.chat.exceptions import ProposalClosed
 from constellation.graph.model.models import Node
-from constellation.harness.vendors.models import Vendor, VendorTool
+from constellation.integrations.vendors.models import Vendor, VendorTool
 
 USER = "user:test"
 
@@ -76,8 +76,8 @@ def test_answer_proposal_answers_the_question(chat_env):
 
 
 def test_vendor_write_accept_calls_tool_once(chat_env, monkeypatch):
-    from constellation.agents.chat import decisions
-    from constellation.harness.vendors.models import ToolOutcome
+    from constellation.workflows.chat import decisions
+    from constellation.integrations.vendors.models import ToolOutcome
 
     chat_env["services"].vendors.add(Vendor(
         id="slack", name="Slack", kind="mcp", source="https://x", status="ready",
@@ -100,8 +100,8 @@ def test_vendor_write_accept_calls_tool_once(chat_env, monkeypatch):
 
 
 def test_failed_vendor_write_is_failed_with_reason(chat_env, monkeypatch):
-    from constellation.agents.chat import decisions
-    from constellation.harness.vendors.models import ToolOutcome
+    from constellation.workflows.chat import decisions
+    from constellation.integrations.vendors.models import ToolOutcome
 
     async def failing(*a, **k):
         return ToolOutcome(ok=False, error="channel_not_found")

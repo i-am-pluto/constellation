@@ -2,6 +2,9 @@
 
 The task board: tasks are graph nodes with a fixed set of status moves.
 
+**Edit this when you** change tasks or the moves allowed.
+**Start at** `transitions.py`, then `service.py`.
+
 ## Exposes
 - `pages.router` — HTML pages
 - `routes.router` — JSON API routes

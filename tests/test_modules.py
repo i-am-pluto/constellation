@@ -460,6 +460,15 @@ def test_no_private_access_across_modules():
     _fail(private_access(ROOT))
 
 
+def test_the_agent_imports_nothing_but_shared():
+    """What makes the agent reusable: running a model may not depend on graphs, chats or vendors."""
+    foreign = [f"{path.name}: {node.module}" for path in (ROOT / "agent").rglob("*.py")
+               for node in ast.walk(ast.parse(path.read_text()))
+               if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("constellation.")
+               and node.module.split(".")[1] not in ("agent", "shared")]
+    assert not foreign, foreign
+
+
 def test_module_imports_are_acyclic():
     _fail(cycles(ROOT))
 
@@ -469,7 +478,7 @@ def test_every_category_and_node_type_has_a_skill_and_subtypes_are_complete(db_u
 
     from constellation.graph.model.models import NodeType
 
-    connectors = ROOT / "harness" / "connectors"
+    connectors = ROOT / "integrations" / "connectors"
     with psycopg.connect(db_url) as conn:  # the categories are data: the migrations' edge types
         categories = {r[0] for r in conn.execute("SELECT category FROM edge_types WHERE category IS NOT NULL")}
     errors = [f"connectors/{c}/SKILL.md is missing" for c in sorted(categories)

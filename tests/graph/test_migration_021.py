@@ -10,8 +10,8 @@ import pytest
 
 import constellation
 from constellation.graph.model.migrate import MIGRATIONS_DIR, discover, run_migrations
-from constellation.harness.vendors import service
-from constellation.harness.vendors.store import VendorStore
+from constellation.integrations.vendors import service
+from constellation.integrations.vendors.store import VendorStore
 from tests.vendors.conftest import DB_URL
 
 SCHEMA = "migration_021"
@@ -62,8 +62,8 @@ def test_an_old_local_vendor_and_old_category_names_are_upgraded(schema_url, tmp
 
     store = VendorStore(schema_url)
     wiki, notion, mine = store.get("wiki"), store.get("notion"), store.get("mine")
-    assert wiki.source == str(PACKAGE / "harness" / "connectors" / "docs" / "markdown-docs")
-    assert wiki.servers["wiki"]["args"] == ["-m", "constellation.harness.vendors.local_server", "markdown"]
+    assert wiki.source == str(PACKAGE / "integrations" / "connectors" / "docs" / "markdown-docs")
+    assert wiki.servers["wiki"]["args"] == ["-m", "constellation.integrations.vendors.local_server", "markdown"]
     assert wiki.subtype == "markdown-docs" and wiki.skills == []
     assert notion.subtype == "notion" and notion.source == NOTION and notion.skills
     assert mine.subtype is None and mine.source == "/srv/library/markdown-docs" and mine.skills

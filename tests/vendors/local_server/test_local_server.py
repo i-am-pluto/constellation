@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from constellation.harness.vendors.inspect import list_tools
-from constellation.harness.vendors.local_server.server import FAMILIES, build_server
+from constellation.integrations.vendors.inspect import list_tools
+from constellation.integrations.vendors.local_server.server import FAMILIES, build_server
 
 
 def test_families_and_access():
     tools = asyncio.run(list_tools("local", {"type": "stdio", "command": sys.executable,
-                                             "args": ["-m", "constellation.harness.vendors.local_server", "webhook",
+                                             "args": ["-m", "constellation.integrations.vendors.local_server", "webhook",
                                                       "markdown"]}, {}))
     access = {t.name: t.access for t in tools}
     assert access["webhook_send"] == "write" and access["markdown_write"] == "write"

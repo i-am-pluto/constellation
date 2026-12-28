@@ -4,12 +4,12 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 import pytest
 
-from constellation.agents.runs.store import AgentStore
-from constellation.harness.runtime.models import RunEvent, RunResult
-from constellation.agents.loops.runner import LoopRunner
-from constellation.agents.loops.scheduler import Scheduler
-from constellation.agents.loops.models import LoopSpec
-from constellation.agents.loops.store import LoopStore
+from constellation.agent.run.store import AgentStore
+from constellation.agent.harness.models import RunEvent, RunResult
+from constellation.workflows.loops.runner import LoopRunner
+from constellation.workflows.loops.scheduler import Scheduler
+from constellation.workflows.loops.models import LoopSpec
+from constellation.workflows.loops.store import LoopStore
 
 NOW = datetime.now(timezone.utc)
 
@@ -25,7 +25,8 @@ class Harness:
     async def run(self, request, on_event=None):
         self.requests.append(request)
         if self.reads:
-            await on_event(RunEvent(kind="tool_use", data={"id": "1", "name": "mcp__docker-logs__container_logs"}))
+            await on_event(RunEvent(kind="tool_use", data={"id": "1", "server": "docker-logs",
+                                                           "tool": "container_logs"}))
             await on_event(RunEvent(kind="tool_result", data={"tool_use_id": "1", "is_error": False, "text": "x"}))
         if not self.ok:
             return RunResult(ok=False, error="model unavailable", error_code="harness_failed")
@@ -77,7 +78,7 @@ def test_an_unattended_run_has_no_write_tool_and_sees_the_last_report(env):
     due(env)
     asyncio.run(env["scheduler"].tick())
     first, last = env["harness"].requests[0], env["harness"].requests[-1]
-    assert "mcp__constellation__start_scan" not in first.allowed_tools and not first.resume
+    assert ("constellation", "start_scan") not in first.allowed_tools and not first.resume
     assert "none new" not in first.prompt and "none new" in last.prompt
 
 

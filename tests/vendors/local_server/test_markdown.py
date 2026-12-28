@@ -7,8 +7,8 @@ from datetime import datetime
 
 import pytest
 
-from constellation.harness.vendors.local_server import markdown
-from constellation.harness.vendors.local_server.markdown import BEGIN, END
+from constellation.integrations.vendors.local_server import markdown
+from constellation.integrations.vendors.local_server.markdown import BEGIN, END
 
 
 @pytest.fixture
@@ -83,7 +83,7 @@ def test_grep_and_history(root):
 
 def test_no_free_form_git_tool():
     """Free-form git arguments can run commands (--open-files-in-pager) and write files (--output)."""
-    from constellation.harness.vendors.local_server.server import FAMILIES
+    from constellation.integrations.vendors.local_server.server import FAMILIES
     assert not hasattr(markdown, "git")
     assert "markdown_git" not in {name for name, _, _ in FAMILIES["markdown"]}
 

@@ -7,7 +7,7 @@ from constellation.api.app import create_app
 from constellation.ui.apps import dependencies as app_dependencies
 from constellation.graph.model import dependencies as graph_dependencies
 from constellation.graph.model.models import Edge, Node
-from constellation.agents.sessions.models import Job
+from constellation.workflows.sessions.models import Job
 
 
 class FakeService:

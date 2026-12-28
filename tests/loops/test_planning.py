@@ -3,11 +3,11 @@ import asyncio
 import psycopg
 import pytest
 
-from constellation.agents.chat import decisions
-from constellation.agents.loops.store import LoopStore
-from constellation.agents.tools.models import RunContext, ToolCall
-from constellation.agents.tools.exceptions import ToolFailure
-from constellation.agents.tools.catalog import tools_for
+from constellation.workflows.chat import decisions
+from constellation.workflows.loops.store import LoopStore
+from constellation.workflows.tools.models import RunContext, ToolCall
+from constellation.workflows.tools.exceptions import ToolFailure
+from constellation.workflows.tools.catalog import tools_for
 
 SPEC = {"name": "Error watch", "instruction": "Report errors in the logs.", "application_ids": ["application:notes"],
         "schedule": {"every": "day", "at": "08:00"}}

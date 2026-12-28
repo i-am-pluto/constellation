@@ -7,19 +7,19 @@ import os
 import psycopg
 import pytest
 
-from constellation.agents.runs.store import AgentStore
-from constellation.agents.chat.proposals import ProposalService
-from constellation.agents.chat.runner import ChatRunner
+from constellation.agent.run.store import AgentStore
+from constellation.workflows.chat.proposals import ProposalService
+from constellation.workflows.chat.runner import ChatRunner
 from constellation.graph.model.migrate import run_migrations
 from constellation.graph.model.service import GraphService
 from constellation.graph.model.store import PostgresGraphStore
-from constellation.agents.tools.scripted import ScriptedRuntime
-from constellation.agents.sessions.jobs import JobStore
-from constellation.agents.questions.service import QuestionService
-from constellation.agents.sessions.store import PostgresEventLog
-from constellation.agents.tools.run_tokens import RunTokens
-from constellation.agents.tools.models import ToolServices
-from constellation.harness.vendors.store import VendorStore
+from constellation.workflows.tools.scripted import ScriptedRuntime
+from constellation.workflows.sessions.jobs import JobStore
+from constellation.workflows.questions.service import QuestionService
+from constellation.workflows.sessions.store import PostgresEventLog
+from constellation.workflows.tools.run_tokens import RunTokens
+from constellation.workflows.tools.models import ToolServices
+from constellation.integrations.vendors.store import VendorStore
 
 DB_URL = os.environ.get("GRAPH_TEST_DATABASE_URL",
                         "postgresql://postgres:constellation_test@127.0.0.1:55442/constellation_test")

@@ -10,16 +10,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.agents.runs.builtin import ensure_builtins
-from constellation.agents.runs.models import AgentDef
-from constellation.agents.runs.exceptions import AgentDisabled, AgentNotFound
-from constellation.agents.runs.runner import run_agent
-from constellation.agents.runs.store import AgentStore
-from constellation.agents.runs import dependencies as agent_dependencies
-from constellation.agents.runs import routes as agent_routes
-from constellation.harness.runtime import dependencies as harness_dependencies
+from constellation.workflows.onboarding.builtin import ensure_builtins
+from constellation.agent.run.models import AgentDef
+from constellation.agent.run.exceptions import AgentDisabled, AgentNotFound
+from constellation.agent.run.runner import run_agent
+from constellation.agent.run.store import AgentStore
+from constellation.agent.run import dependencies as agent_dependencies
+from constellation.agent.run import routes as agent_routes
+from constellation.agent.harness import dependencies as harness_dependencies
 from constellation.graph.model.migrate import run_migrations
-from constellation.harness.runtime.models import RunRequest, RunResult
+from constellation.agent.harness.models import RunRequest, RunResult
 
 DB_URL = os.environ.get(
     "AGENTS_TEST_DATABASE_URL",

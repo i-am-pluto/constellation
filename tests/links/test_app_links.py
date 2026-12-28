@@ -8,12 +8,12 @@ import pytest
 
 from constellation.graph.links import service as links
 from constellation.graph.model.models import CodeFact, Edge, Node
-from constellation.agents.tools.models import RunContext, ToolCall
-from constellation.agents.tools.exceptions import ToolFailure
-from constellation.agents.tools.catalog import tools_for
-from constellation.harness.vendors.models import Vendor, VendorTool
-from constellation.harness.connectors.assembly import skill_stack, connections_for
-from constellation.agents.tools.assembly import run_assembly
+from constellation.workflows.tools.models import RunContext, ToolCall
+from constellation.workflows.tools.exceptions import ToolFailure
+from constellation.workflows.tools.catalog import tools_for
+from constellation.integrations.vendors.models import Vendor, VendorTool
+from constellation.integrations.connectors.assembly import skill_stack, connections_for
+from constellation.workflows.tools.assembly import run_assembly
 from tests.chat.test_runner import new_chat, turn, events
 
 USER = "user:test"
@@ -86,7 +86,7 @@ def test_a_run_gets_the_neighbours_read_tools_and_connection_index(chat_env):
     graph.upsert_edge(Edge(type="logs_in", src=PULSE, dst="connector:pl", confidence=1.0, source=USER), actor=USER)
     assembly = asyncio.run(run_assembly(graph, chat_env["services"].vendors,
                                         RunContext(run_id="r", chat_id="c", application_id=NOTES)))
-    assert "mcp__logs__search" in assembly.allowed_tools and "mcp__logs__purge" in assembly.disallowed_tools
+    assert ("logs", "search") in assembly.allowed_tools and ("logs", "purge") in assembly.blocked_tools
     index = assembly.prompt_skill_index
     assert "application:pulse" in index and f"logs_in:{PULSE}>connector:pl" in index
     [ref] = [r for r in connections_for(graph, NOTES) if r.category == "interface"]

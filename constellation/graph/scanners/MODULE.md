@@ -1,6 +1,9 @@
 # graph.scanners
 
-Deterministic scanners of a repository, and the import of their results.
+Deterministic scanners of a repository, and the import of their results. No model is involved.
+
+**Edit this when you** teach Constellation to read another file format.
+**Start at** `registry.py`, then `walker.py` and `importer.py`.
 
 ## Exposes
 - `backstage.routes.router` — catalog-info.yaml routes

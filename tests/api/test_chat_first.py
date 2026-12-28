@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from constellation.graph.model.models import Node, NodeType
-from constellation.agents.sessions.models import EventType
+from constellation.workflows.sessions.models import EventType
 from tests.api.test_chat_api import USER, db_url, env, wait_for, wait_turn_done  # noqa: F401  (fixtures)
 
 

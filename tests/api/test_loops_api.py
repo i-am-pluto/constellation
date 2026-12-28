@@ -5,8 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.agents.loops.models import LoopSpec
-from constellation.agents.loops.store import LoopStore
+from constellation.workflows.loops.models import LoopSpec
+from constellation.workflows.loops.store import LoopStore
 
 
 DB_URL = os.environ.get("SESSIONS_API_TEST_DATABASE_URL",

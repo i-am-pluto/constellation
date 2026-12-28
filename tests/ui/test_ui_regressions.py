@@ -10,8 +10,8 @@ from constellation.api.app import create_app
 from constellation.ui.apps import dependencies as app_dependencies
 from constellation.ui.apps import pages as app_pages
 from constellation.graph.model import dependencies as graph_dependencies
-from constellation.agents.sessions import dependencies as session_dependencies
-from constellation.agents.sessions.models import Job, SessionEvent, Step
+from constellation.workflows.sessions import dependencies as session_dependencies
+from constellation.workflows.sessions.models import Job, SessionEvent, Step
 
 from tests.ui.test_apps import FakeService, N as AppN
 

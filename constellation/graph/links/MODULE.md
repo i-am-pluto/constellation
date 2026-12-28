@@ -2,6 +2,9 @@
 
 How applications talk to each other, through `interface` nodes.
 
+**Edit this when you** change what links two applications.
+**Start at** `service.py`.
+
 ## Exposes
 - `service.KINDS` — the kinds of link between applications
 - `service.add_link` — write one link between two applications
