@@ -10,12 +10,13 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
 
 import yaml
 
-from constellation.graph.models import Edge, EdgeType, Node, NodeType, scanner_source
-from constellation.scanners.base import ScanResult
+from constellation.graph.models import EdgeType, Node, NodeType, scanner_source
+from constellation.scanners.backstage.catalog_graph import CatalogGraph
+from constellation.scanners.backstage.connector_hints import connector_hints
+from constellation.scanners.models import ScanResult
 
 log = logging.getLogger(__name__)
 
@@ -65,19 +66,6 @@ def redact_annotations(annotations: dict[str, Any]) -> dict[str, Any]:
     return {k: ("[redacted]" if _SECRET_KEY.search(str(k)) else v) for k, v in annotations.items()}
 
 
-def _strip_creds(url: str) -> str:
-    try:
-        parts = urlsplit(url)
-    except ValueError:
-        return url
-    if parts.username or parts.password:
-        host = parts.hostname or ""
-        if parts.port:
-            host += f":{parts.port}"
-        return urlunsplit((parts.scheme, host, parts.path, parts.query, parts.fragment))
-    return url
-
-
 def _connector(category: str, subtype: str) -> Node:
     return Node(
         id=f"connector:{subtype}", type=NodeType.CONNECTOR, name=subtype,
@@ -86,68 +74,11 @@ def _connector(category: str, subtype: str) -> Node:
     )
 
 
-def connector_hints(annotations: dict[str, Any]) -> list[tuple[str, str, EdgeType, dict[str, Any], str]]:
-    """-> [(category, subtype, edge_type, scope, from)] where from is 'app' or 'repo'."""
-    hints: list[tuple[str, str, EdgeType, dict[str, Any], str]] = []
-    str_ann = {k: v for k, v in annotations.items() if isinstance(v, str) and v}
-    for key, val in str_ann.items():
-        k = key.lower()
-        if k in ("github.com/project-slug", "gitlab.com/project-slug"):
-            hints.append(("source", k.split(".")[0], EdgeType.HOSTED_IN, {"project_slug": val}, "repo"))
-        elif k in ("backstage.io/source-location", "backstage.io/managed-by-location"):
-            url = _strip_creds(val.split(":", 1)[1] if val.startswith(("url:", "file:")) else val)
-            host = (urlsplit(url).hostname or "").lower()
-            sub = "github" if "github" in host else "gitlab" if "gitlab" in host else None
-            if sub:
-                hints.append(("source", sub, EdgeType.HOSTED_IN, {"location": url}, "repo"))
-        elif k == "jira/project-key":
-            hints.append(("tracking", "jira", EdgeType.TRACKED_IN, {"project_key": val}, "app"))
-        elif k == "pagerduty.com/service-id":
-            hints.append(("alerts", "pagerduty", EdgeType.ALERTS_TO, {"service_id": val}, "app"))
-        elif k.startswith("slack") and k.endswith(("/channel", "/channel-id", "/channel-name")):
-            hints.append(("comms", "slack", EdgeType.NOTIFIES_VIA, {"channel": val}, "app"))
-    return hints
-
-
 def parse_catalog(text: str, rel_path: str, repo_id: str) -> ScanResult:
-    nodes: dict[str, Node] = {}
-    edges: dict[str, Edge] = {}
-
-    def put_node(n: Node) -> None:
-        old = nodes.get(n.id)
-        if old is None or n.confidence > old.confidence:
-            nodes[n.id] = n
-
-    def put_edge(type_: EdgeType, src: str, dst: str, conf: float, props: dict[str, Any] | None = None) -> None:
-        e = Edge(type=type_, src=src, dst=dst, confidence=conf, source=SOURCE,
-                 props={"catalog_file": rel_path, **(props or {})})
-        old = edges.get(e.id)
-        if old is None or e.confidence > old.confidence:
-            edges[e.id] = e
-
-    def stub_app(kind: str, key: str) -> str:
-        nid = app_id(kind, key)
-        put_node(Node(id=nid, type=NodeType.APPLICATION, name=key.split("/")[-1], confidence=CONF_REFERENCED,
-                      source=SOURCE, props={"backstage_kind": kind, "referenced_only": True,
-                                            "catalog_file": rel_path}))
-        return nid
-
-    def stub_party(kind: str, key: str) -> str:
-        nid = party_id(key)
-        put_node(Node(id=nid, type=NodeType.PARTY, name=key.split("/")[-1], confidence=CONF_REFERENCED,
-                      source=SOURCE, props={"kind": "person" if kind == "user" else "team",
-                                            "referenced_only": True, "catalog_file": rel_path}))
-        return nid
-
+    graph = CatalogGraph(SOURCE, rel_path, CONF_REFERENCED)
     docs = [d for d in load_documents(text) if str(d.get("kind", "")).lower() in
             _APP_KINDS | {"system", "group", "user"}]
-    systems: dict[str, dict[str, Any]] = {}
-    for d in docs:
-        if str(d["kind"]).lower() == "system":
-            ref = parse_ref((d.get("metadata") or {}).get("name"), "system")
-            if ref:
-                systems[ref[1]] = d
-
+    systems = _systems_by_key(docs)
     for d in docs:
         kind = str(d["kind"]).lower()
         meta = d.get("metadata") or {}
@@ -159,60 +90,93 @@ def parse_catalog(text: str, rel_path: str, repo_id: str) -> ScanResult:
         annotations = meta.get("annotations") or {}
         if not isinstance(annotations, dict):
             annotations = {}
-
         if kind in ("group", "user"):
-            props: dict[str, Any] = {"kind": "team" if kind == "group" else "person",
-                                     "backstage_kind": kind, "catalog_file": rel_path}
-            if kind == "group":
-                props["type"] = spec.get("type")
-                props["parent"] = spec.get("parent")
-                props["children"] = spec.get("children") or []
-            else:  # reporting structure only; no profile/contact data is copied
-                props["member_of"] = spec.get("memberOf") or []
-            put_node(Node(id=party_id(key), type=NodeType.PARTY, name=key.split("/")[-1], props=props,
-                          confidence=CONF_EXPLICIT, source=SOURCE))
+            _add_party(graph, kind, key, spec)
             continue
+        nid = _add_application(graph, kind, key, repo_id,
+                               _application_props(kind, meta, spec, annotations, rel_path, systems))
+        _add_owner(graph, nid, spec)
+        _add_relations(graph, nid, spec)
+        _add_connectors(graph, nid, repo_id, annotations)
+    return graph.result()
 
-        nid = app_id(kind, key)
-        props = {
-            "backstage_kind": kind,
-            "catalog_file": rel_path,
-            "type": spec.get("type"),
-            "lifecycle": spec.get("lifecycle"),
-            "description": meta.get("description"),
-            "tags": meta.get("tags") or [],
-            "labels": meta.get("labels") or {},
-            "annotations": redact_annotations(annotations),
-        }
-        sys_ref = parse_ref(spec.get("system"), "system")
-        if sys_ref:
-            props["system"] = sys_ref[1]
-            sysdoc = systems.get(sys_ref[1])
-            if sysdoc:
-                props["system_description"] = (sysdoc.get("metadata") or {}).get("description")
-        props = {k: v for k, v in props.items() if v not in (None, [], {})} | {"backstage_kind": kind}
-        put_node(Node(id=nid, type=NodeType.APPLICATION, name=key.split("/")[-1], props=props,
-                      confidence=CONF_EXPLICIT, source=SOURCE))
-        put_edge(EdgeType.CONTAINS, repo_id, nid, CONF_EXPLICIT)
 
-        owner = parse_ref(spec.get("owner"), "group")
-        if owner and owner[0] in ("group", "user"):
-            put_edge(EdgeType.OWNED_BY, nid, stub_party(*owner), CONF_EXPLICIT)
+def _systems_by_key(docs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    systems: dict[str, dict[str, Any]] = {}
+    for d in docs:
+        if str(d["kind"]).lower() == "system":
+            ref = parse_ref((d.get("metadata") or {}).get("name"), "system")
+            if ref:
+                systems[ref[1]] = d
+    return systems
 
-        for field in ("dependsOn", "consumesApis"):
-            for target in spec.get(field) or []:
-                t = parse_ref(target, "api" if field == "consumesApis" else "component")
-                if t and t[0] in _APP_KINDS:
-                    put_edge(EdgeType.DEPENDS_ON, nid, stub_app(*t), CONF_EXPLICIT, {"via": field})
-        for target in spec.get("providesApis") or []:
-            t = parse_ref(target, "api")
+
+def _add_party(graph: CatalogGraph, kind: str, key: str, spec: dict[str, Any]) -> None:
+    props: dict[str, Any] = {"kind": "team" if kind == "group" else "person",
+                             "backstage_kind": kind, "catalog_file": graph.catalog_file}
+    if kind == "group":
+        props["type"] = spec.get("type")
+        props["parent"] = spec.get("parent")
+        props["children"] = spec.get("children") or []
+    else:  # reporting structure only; no profile/contact data is copied
+        props["member_of"] = spec.get("memberOf") or []
+    graph.put_node(Node(id=party_id(key), type=NodeType.PARTY, name=key.split("/")[-1], props=props,
+                        confidence=CONF_EXPLICIT, source=SOURCE))
+
+
+def _add_application(graph: CatalogGraph, kind: str, key: str, repo_id: str, props: dict[str, Any]) -> str:
+    nid = app_id(kind, key)
+    graph.put_node(Node(id=nid, type=NodeType.APPLICATION, name=key.split("/")[-1], props=props,
+                        confidence=CONF_EXPLICIT, source=SOURCE))
+    graph.put_edge(EdgeType.CONTAINS, repo_id, nid, CONF_EXPLICIT)
+    return nid
+
+
+def _application_props(kind: str, meta: dict[str, Any], spec: dict[str, Any], annotations: dict[str, Any],
+                       rel_path: str, systems: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    props = {
+        "backstage_kind": kind,
+        "catalog_file": rel_path,
+        "type": spec.get("type"),
+        "lifecycle": spec.get("lifecycle"),
+        "description": meta.get("description"),
+        "tags": meta.get("tags") or [],
+        "labels": meta.get("labels") or {},
+        "annotations": redact_annotations(annotations),
+    }
+    sys_ref = parse_ref(spec.get("system"), "system")
+    if sys_ref:
+        props["system"] = sys_ref[1]
+        sysdoc = systems.get(sys_ref[1])
+        if sysdoc:
+            props["system_description"] = (sysdoc.get("metadata") or {}).get("description")
+    return {k: v for k, v in props.items() if v not in (None, [], {})} | {"backstage_kind": kind}
+
+
+def _add_owner(graph: CatalogGraph, nid: str, spec: dict[str, Any]) -> None:
+    owner = parse_ref(spec.get("owner"), "group")
+    if owner and owner[0] in ("group", "user"):
+        kind, key = owner
+        party = graph.put_referenced(NodeType.PARTY, party_id(key), key,
+                                     {"kind": "person" if kind == "user" else "team"})
+        graph.put_edge(EdgeType.OWNED_BY, nid, party, CONF_EXPLICIT)
+
+
+def _add_relations(graph: CatalogGraph, nid: str, spec: dict[str, Any]) -> None:
+    for field, edge_type, default_kind in (("dependsOn", EdgeType.DEPENDS_ON, "component"),
+                                           ("consumesApis", EdgeType.DEPENDS_ON, "api"),
+                                           ("providesApis", EdgeType.CALLED_BY, "api")):
+        for target in spec.get(field) or []:
+            t = parse_ref(target, default_kind)
             if t and t[0] in _APP_KINDS:
-                put_edge(EdgeType.CALLED_BY, nid, stub_app(*t), CONF_EXPLICIT, {"via": "providesApis"})
+                kind, key = t
+                app = graph.put_referenced(NodeType.APPLICATION, app_id(kind, key), key, {"backstage_kind": kind})
+                graph.put_edge(edge_type, nid, app, CONF_EXPLICIT, {"via": field})
 
-        for category, subtype, etype, scope, origin in connector_hints(annotations):
-            conn = _connector(category, subtype)
-            put_node(conn)
-            src = repo_id if origin == "repo" else nid
-            put_edge(etype, src, conn.id, CONF_HINT, {"scope": scope, "hint": "annotation"})
 
-    return ScanResult(nodes=list(nodes.values()), edges=list(edges.values()))
+def _add_connectors(graph: CatalogGraph, nid: str, repo_id: str, annotations: dict[str, Any]) -> None:
+    for category, subtype, etype, scope, origin in connector_hints(annotations):
+        conn = _connector(category, subtype)
+        graph.put_node(conn)
+        src = repo_id if origin == "repo" else nid
+        graph.put_edge(etype, src, conn.id, CONF_HINT, {"scope": scope, "hint": "annotation"})

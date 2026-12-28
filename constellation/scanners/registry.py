@@ -7,7 +7,8 @@ import pkgutil
 from collections.abc import Iterable
 
 import constellation.scanners as _scanners_pkg
-from constellation.scanners.base import RepoContext, Scanner
+from constellation.scanners.models import RepoContext
+from constellation.scanners.ports import Scanner
 
 
 def _from_module(mod) -> list[Scanner]:

@@ -183,3 +183,25 @@ class SessionEvent(BaseModel):
     def _check_payload(self) -> "SessionEvent":
         PAYLOAD_MODELS[self.type].model_validate(self.payload)
         return self
+
+
+class Step(BaseModel):
+    name: str
+    status: str = "pending"  # pending | running | succeeded | failed | skipped
+    counts: dict[str, Any] = Field(default_factory=dict)
+    error: str | None = None
+    error_code: str | None = None  # for example no_model_credentials
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+class Job(BaseModel):
+    id: str
+    kind: str = "onboard"
+    status: str  # queued | running | completed | partial | failed | interrupted; chats: idle | running
+    subject_id: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+    steps: list[Step] = Field(default_factory=list)
+    error: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None

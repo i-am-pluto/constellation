@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from constellation.graph.migrate import MIGRATIONS_DIR
-from constellation.onboarding.jobs import JobStore
+from constellation.sessions.jobs import JobStore
 from constellation.sessions.models import EventType
 from constellation.sessions.store import PostgresEventLog
 

@@ -3,9 +3,11 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import tasks as tasks_router
-from constellation.board.models import BOARD_COLUMNS, TRANSITIONS, TaskStatus
-from constellation.board.service import BoardService, InvalidTransition, StatusConflict, TaskNotFound
+from constellation.board import dependencies as board_dependencies
+from constellation.board.models import BOARD_COLUMNS, TaskStatus
+from constellation.board.transitions import TRANSITIONS
+from constellation.board.service import BoardService
+from constellation.board.exceptions import InvalidTransition, StatusConflict, TaskNotFound
 from constellation.graph.models import Node
 
 
@@ -52,7 +54,7 @@ NODES = [N("application:pay"), N("application:ledger"),
 def setup():
     board = FakeBoard([n.model_copy(deep=True) for n in NODES])
     app = create_app()
-    app.dependency_overrides[tasks_router.get_board] = lambda: board
+    app.dependency_overrides[board_dependencies.get_board] = lambda: board
     return TestClient(app), board
 
 
@@ -115,7 +117,7 @@ def test_card_shows_title_source_app_and_age():
 def test_empty_board_explains_how_tasks_arrive():
     board = FakeBoard([N("application:pay")])
     app = create_app()
-    app.dependency_overrides[tasks_router.get_board] = lambda: board
+    app.dependency_overrides[board_dependencies.get_board] = lambda: board
     html = TestClient(app).get("/board").text
     assert "state-empty" in html
     assert "Tasks are created through the API or by an agent you run; nothing is created on a timer." in html
@@ -148,6 +150,6 @@ def test_load_failure_renders_error_state():
         def board(self, *, app=None):
             raise RuntimeError("db down")
     app = create_app()
-    app.dependency_overrides[tasks_router.get_board] = lambda: Broken([])
+    app.dependency_overrides[board_dependencies.get_board] = lambda: Broken([])
     r = TestClient(app).get("/board")
     assert r.status_code == 503 and "Could not load the board" in r.text and "state-error" in r.text

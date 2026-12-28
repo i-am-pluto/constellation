@@ -12,9 +12,10 @@ from constellation.tools.assembly import run_assembly
 from constellation.graph.models import Edge, Node
 from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
-from constellation.tools.run_tokens import RunContext
+from constellation.tools.models import RunContext
 from constellation.vendors import tokens
-from constellation.vendors.models import SkillInfo, Vendor, VendorTool
+from constellation.vendors.exceptions import LoginExpired
+from constellation.vendors.models import SkillInfo, StoredLogin, Vendor, VendorTool
 from constellation.vendors.store import VendorStore
 
 APP = "application:pay"
@@ -115,7 +116,7 @@ def test_headers_injected_not_in_prompt(graph, clean_vendors, monkeypatch):
     seed(graph)
     store = VendorStore(clean_vendors)
     store.add(vendor())
-    tokens.save("notion", "notion", tokens.StoredLogin(kind="static", secret={"token": "tok-secret-123"}),
+    tokens.save("notion", "notion", StoredLogin(kind="static", secret={"token": "tok-secret-123"}),
                 clean_vendors)
     assembly = asyncio.run(run_assembly(graph, store, RunContext(run_id="r", chat_id="c", application_id=APP)))
     assert assembly.mcp_servers["notion"]["headers"] == {"Authorization": "Bearer tok-secret-123"}
@@ -146,7 +147,7 @@ def test_unusable_login_skips_vendor_and_marks_needs_login(graph, clean_vendors,
     import pydantic
 
     from constellation.vendors import client
-    from constellation.vendors.secrets import SecretKeyMissing
+    from constellation.vendors.exceptions import SecretKeyMissing
 
     class Refresh(pydantic.BaseModel):
         access_token: str
@@ -157,7 +158,7 @@ def test_unusable_login_skips_vendor_and_marks_needs_login(graph, clean_vendors,
         except pydantic.ValidationError as exc:
             return exc
 
-    error = {"expired": client.LoginExpired(), "key_changed": ValueError("cannot decrypt"),
+    error = {"expired": LoginExpired(), "key_changed": ValueError("cannot decrypt"),
              "key_missing": SecretKeyMissing(), "bad_refresh": bad_refresh()}[failure]
 
     async def fail(*_args, **_kw):

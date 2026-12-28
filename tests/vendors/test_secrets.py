@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from constellation.vendors.secrets import SecretKeyMissing, decrypt, encrypt
+from constellation.vendors.exceptions import SecretKeyMissing
+from constellation.vendors.secrets import decrypt, encrypt
 
 
 def test_encrypt_roundtrip(monkeypatch):

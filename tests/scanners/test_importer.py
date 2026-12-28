@@ -8,8 +8,8 @@ from constellation.graph.models import CodeFact, Edge, EdgeType, Node, NodeType
 from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
 from constellation.scanners.backstage.parse import app_id as backstage_app_id
-from constellation.scanners.base import RepoContext, ScanResult
-from constellation.scanners.configs.common import slug as config_slug
+from constellation.scanners.models import RepoContext, ScanResult
+from constellation.scanners.configs.naming import slug as config_slug
 from constellation.scanners.docs.scanner import subject_of
 from constellation.scanners.importer import canonical_app_id, canonical_slug, import_scan
 

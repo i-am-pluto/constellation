@@ -9,33 +9,19 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime, timezone
-from typing import Any
 
-from constellation.board.models import BOARD_COLUMNS, TRANSITIONS, TaskProps, TaskStatus
+from constellation.board.exceptions import InvalidTransition, StatusConflict, TaskNotFound
+from constellation.board.models import BOARD_COLUMNS, TaskProps, TaskStatus
+from constellation.board.transitions import TRANSITIONS
 from constellation.redaction import scrub
 from constellation.graph.models import Edge, EdgeType, Node, NodeType
-from constellation.graph.service import GraphService, GraphValidationError
+from constellation.graph.service import GraphService
+from constellation.graph.exceptions import GraphValidationError
 
 EVIDENCE_MAX = 4000
 TITLE_MAX = 200
 REASON_MAX = 500
 LINK_TYPES = {NodeType.APPLICATION, NodeType.REPOSITORY}
-
-
-class TaskNotFound(KeyError):
-    pass
-
-
-class InvalidTransition(ValueError):
-    pass
-
-
-class StatusConflict(Exception):
-    """expected_status did not match the stored status (concurrent move)."""
-
-    def __init__(self, expected: str, actual: str) -> None:
-        super().__init__(f"expected status {expected!r} but task is {actual!r}")
-        self.actual = actual
 
 
 def task_id(dedupe_key: str) -> str:
@@ -64,8 +50,25 @@ class BoardService:
         if existing is not None:
             return existing, False
 
+        app_id, repo_id = self._resolve_links(linked or [])
+        self._require_tracker(tracker_id)
+        props = TaskProps(
+            title=_cap(title, TITLE_MAX), source=_cap(source, TITLE_MAX), dedupe_key=dedupe_key,
+            evidence=_cap(evidence, EVIDENCE_MAX), application_id=app_id, repository_id=repo_id,
+            tracker_id=tracker_id, external_ref=external_ref,
+        )
+        node = Node(id=tid, type=NodeType.TASK, name=props.title,
+                    props=props.model_dump(mode="json"), confidence=1.0, source=actor, locked=True)
+        created = self.graph.store.insert_node(node, actor=actor)
+        if not created:  # lost a race with a concurrent creator
+            return self.graph.store.get_node(tid, include_tombstoned=True), False  # type: ignore[return-value]
+        self._link_task(tid, (app_id, repo_id), tracker_id, actor)
+        return node, True
+
+    def _resolve_links(self, linked: list[str]) -> tuple[str | None, str | None]:
+        """The first application and the first repository among `linked`, which must all be one or the other."""
         app_id = repo_id = None
-        for nid in linked or []:
+        for nid in linked:
             n = self.graph.get_node(nid)
             if n is None or n.type not in LINK_TYPES:
                 raise GraphValidationError(f"linked node {nid!r} must be an existing application or repository")
@@ -73,31 +76,23 @@ class BoardService:
                 app_id = app_id or nid
             else:
                 repo_id = repo_id or nid
+        return app_id, repo_id
+
+    def _require_tracker(self, tracker_id: str | None) -> None:
         if tracker_id is not None:
             c = self.graph.get_node(tracker_id)
             if c is None or c.type != NodeType.CONNECTOR:
                 raise GraphValidationError(f"tracker {tracker_id!r} must be an existing connector")
 
-        props = TaskProps(
-            title=_cap(title, TITLE_MAX), source=_cap(source, TITLE_MAX), dedupe_key=dedupe_key,
-            evidence=_cap(evidence, EVIDENCE_MAX), application_id=app_id, repository_id=repo_id,
-            tracker_id=tracker_id, external_ref=external_ref,
-        )
-        node = Node(id=tid, type=NodeType.TASK, name=props.title,
-                    props=props.model_dump(mode="json"), confidence=1.0, source=actor)
-        node = node.model_copy(update={"locked": True})
-        created = self.graph.store.insert_node(node, actor=actor)
-        if not created:  # lost a race with a concurrent creator
-            return self.graph.store.get_node(tid, include_tombstoned=True), False  # type: ignore[return-value]
-
-        for target in (app_id, repo_id):
+    def _link_task(self, tid: str, concerned: tuple[str | None, str | None], tracker_id: str | None,
+                   actor: str) -> None:
+        for target in concerned:
             if target:
                 self.graph.upsert_edge(Edge(type=EdgeType.CONCERNS, src=tid, dst=target,
                                             confidence=1.0, source=actor), actor=actor)
         if tracker_id:
             self.graph.upsert_edge(Edge(type=EdgeType.TRACKED_IN, src=tid, dst=tracker_id,
                                         confidence=1.0, source=actor), actor=actor)
-        return node, True
 
     # ------------------------------------------------------------ move
 

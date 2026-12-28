@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from constellation.vendors.local_server import gitlab
-from constellation.vendors.local_server.gitlab import GitLabError
+from constellation.vendors.local_server.exceptions import GitLabError
 
 FX = Path(__file__).parent / "gitlab_fixtures"
 PROJECT = "demo/app"

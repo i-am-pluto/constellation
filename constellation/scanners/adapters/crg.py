@@ -23,7 +23,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from constellation.graph.models import CodeFact, scanner_source
-from constellation.scanners.base import RepoContext, ScanResult, Scanner
+from constellation.scanners.models import RepoContext, ScanResult
+from constellation.scanners.ports import Scanner
 
 log = logging.getLogger(__name__)
 
@@ -91,6 +92,18 @@ class CrgScanner(Scanner):
         return ScanResult()
 
     def _parse(self, db: Path, ctx: RepoContext, only: set[str] | None) -> ScanResult:
+        rows = self._read_rows(db)
+        if isinstance(rows, ScanResult):
+            return rows
+        nodes, edges = rows
+        rel = _relativizer(ctx.root)
+        source = scanner_source(self.name, TOOL)
+        facts, known = _node_facts(nodes, ctx.repo_id, source, only, rel)
+        facts += _edge_facts(edges, ctx.repo_id, source, only, rel, known)
+        return ScanResult(code_facts=facts)
+
+    def _read_rows(self, db: Path) -> tuple[list[sqlite3.Row], list[sqlite3.Row]] | ScanResult:
+        """(node rows, edge rows), or the degraded result for a schema version not checked."""
         conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
         conn.row_factory = sqlite3.Row
         try:
@@ -98,52 +111,68 @@ class CrgScanner(Scanner):
             version = row["value"] if row else None
             if version not in self._allowed:
                 return self._degraded(f"unknown crg schema version {version!r}")
-            nodes = conn.execute("SELECT * FROM nodes").fetchall()
-            edges = conn.execute("SELECT * FROM edges").fetchall()
+            return conn.execute("SELECT * FROM nodes").fetchall(), conn.execute("SELECT * FROM edges").fetchall()
         finally:
             conn.close()
 
-        prefix = str(Path(ctx.root).resolve()).rstrip("/") + "/"
 
-        def rel(s: str | None) -> str | None:
-            return s.replace(prefix, "") if s else s
+def _relativizer(root: Path) -> Callable[[str | None], str | None]:
+    prefix = str(Path(root).resolve()).rstrip("/") + "/"
 
-        source = scanner_source(self.name, TOOL)
-        facts: list[CodeFact] = []
-        known: set[str] = set()
-        for n in nodes:
-            path, qn = rel(n["file_path"]), rel(n["qualified_name"])
-            known.add(qn)
-            if only is not None and path not in only:
-                continue
-            if n["kind"] == "File":
-                facts.append(CodeFact(repo_id=ctx.repo_id, kind="file", key=path, path=path, source=source,
-                                      confidence=CONF_EXTRACTED,
-                                      props={"language": n["language"], "file_hash": n["file_hash"]}))
-            elif n["kind"] in SYMBOL_KINDS:
-                facts.append(CodeFact(
-                    repo_id=ctx.repo_id, kind="symbol", key=qn, path=path, source=source,
-                    confidence=CONF_EXTRACTED,
-                    props={"symbol_kind": n["kind"].lower(), "name": n["name"], "language": n["language"],
-                           "line_start": n["line_start"], "line_end": n["line_end"],
-                           "is_test": bool(n["is_test"])}))
-        for e in edges:
-            kind = EDGE_KINDS.get(e["kind"])
-            path = rel(e["file_path"])
-            if kind is None or (only is not None and path not in only):
-                continue
-            src, dst = rel(e["source_qualified"]), rel(e["target_qualified"])
-            if dst not in known:
-                conf, resolution = CONF_UNRESOLVED, "unresolved"
-            elif e["confidence_tier"] == "UNRESOLVED":
-                conf, resolution = CONF_UNRESOLVED, "unresolved"
-            elif e["confidence_tier"] == "EXTRACTED":
-                conf, resolution = CONF_EXTRACTED, "extracted"
-            else:
-                conf, resolution = CONF_INFERRED, str(e["confidence_tier"]).lower()
-            if e["confidence"] is not None:
-                conf = min(conf, float(e["confidence"]))
-            facts.append(CodeFact(repo_id=ctx.repo_id, kind=kind, key=f"{src}>{dst}", path=path, source=source,
-                                  confidence=conf,
-                                  props={"src": src, "dst": dst, "line": e["line"], "resolution": resolution}))
-        return ScanResult(code_facts=facts)
+    def rel(s: str | None) -> str | None:
+        return s.replace(prefix, "") if s else s
+
+    return rel
+
+
+def _node_facts(nodes: list[sqlite3.Row], repo_id: str, source: str, only: set[str] | None,
+                rel: Callable[[str | None], str | None]) -> tuple[list[CodeFact], set[str]]:
+    """(file and symbol facts, every qualified name the tool knows)."""
+    facts: list[CodeFact] = []
+    known: set[str] = set()
+    for n in nodes:
+        path, qn = rel(n["file_path"]), rel(n["qualified_name"])
+        known.add(qn)
+        if only is not None and path not in only:
+            continue
+        if n["kind"] == "File":
+            facts.append(CodeFact(repo_id=repo_id, kind="file", key=path, path=path, source=source,
+                                  confidence=CONF_EXTRACTED,
+                                  props={"language": n["language"], "file_hash": n["file_hash"]}))
+        elif n["kind"] in SYMBOL_KINDS:
+            facts.append(CodeFact(
+                repo_id=repo_id, kind="symbol", key=qn, path=path, source=source,
+                confidence=CONF_EXTRACTED,
+                props={"symbol_kind": n["kind"].lower(), "name": n["name"], "language": n["language"],
+                       "line_start": n["line_start"], "line_end": n["line_end"],
+                       "is_test": bool(n["is_test"])}))
+    return facts, known
+
+
+def _edge_facts(edges: list[sqlite3.Row], repo_id: str, source: str, only: set[str] | None,
+                rel: Callable[[str | None], str | None], known: set[str]) -> list[CodeFact]:
+    facts: list[CodeFact] = []
+    for e in edges:
+        kind = EDGE_KINDS.get(e["kind"])
+        path = rel(e["file_path"])
+        if kind is None or (only is not None and path not in only):
+            continue
+        src, dst = rel(e["source_qualified"]), rel(e["target_qualified"])
+        conf, resolution = _edge_confidence(e, dst in known)
+        facts.append(CodeFact(repo_id=repo_id, kind=kind, key=f"{src}>{dst}", path=path, source=source,
+                              confidence=conf,
+                              props={"src": src, "dst": dst, "line": e["line"], "resolution": resolution}))
+    return facts
+
+
+def _edge_confidence(edge: sqlite3.Row, target_known: bool) -> tuple[float, str]:
+    """(confidence, resolution) from the tool's tier, capped by its own confidence."""
+    if not target_known or edge["confidence_tier"] == "UNRESOLVED":
+        conf, resolution = CONF_UNRESOLVED, "unresolved"
+    elif edge["confidence_tier"] == "EXTRACTED":
+        conf, resolution = CONF_EXTRACTED, "extracted"
+    else:
+        conf, resolution = CONF_INFERRED, str(edge["confidence_tier"]).lower()
+    if edge["confidence"] is not None:
+        conf = min(conf, float(edge["confidence"]))
+    return conf, resolution

@@ -14,27 +14,18 @@ from typing import Any
 
 import httpx2
 from mcp.shared.auth import OAuthToken
-from pydantic import BaseModel
 
 from constellation.redaction import scrub
 from constellation.vendors import tokens
-from constellation.vendors.inspect import NeedsLogin, open_session
+from constellation.vendors.exceptions import LoginExpired, NeedsLogin
+from constellation.vendors.inspect import open_session
+from constellation.vendors.models import StoredLogin, ToolOutcome
 from constellation.vendors.store import VendorStore
 
 log = logging.getLogger(__name__)
 REFRESH_MARGIN = timedelta(minutes=15)  # the CLI cannot refresh a token mid-run: leave room for a long run
 LOGIN_EXPIRED = "login expired: reconnect the vendor"
 MAX_TOOL_OUTPUT_CHARS = 20_000
-
-
-class LoginExpired(Exception):
-    pass
-
-
-class ToolOutcome(BaseModel):
-    ok: bool
-    content: str = ""
-    error: str | None = None
 
 
 def _database_url(database_url: str | None) -> str:
@@ -44,7 +35,7 @@ def _database_url(database_url: str | None) -> str:
     return url
 
 
-async def _refresh(vendor_id: str, server: str, login: tokens.StoredLogin, database_url: str) -> tokens.StoredLogin:
+async def _refresh(vendor_id: str, server: str, login: StoredLogin, database_url: str) -> StoredLogin:
     token, client = login.secret.get("token") or {}, login.secret.get("client") or {}
     if not (token.get("refresh_token") and login.token_endpoint and client.get("client_id")):
         raise LoginExpired(vendor_id)

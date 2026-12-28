@@ -17,7 +17,7 @@ ROOT = Path(__file__).parent
 FRONTMATTER = re.compile(r"\A---\s*\n.*?\n---\s*\n", re.S)
 
 
-def _load() -> tuple[list[dict[str, Any]], dict[str, Path]]:
+def _load_catalog() -> tuple[list[dict[str, Any]], dict[str, Path]]:
     local, remote, folders = [], [], {}
     for path in sorted(ROOT.glob("*/*/subtype.json"), key=lambda p: p.parent.name):
         meta = json.loads(path.read_text(encoding="utf-8"))
@@ -30,7 +30,7 @@ def _load() -> tuple[list[dict[str, Any]], dict[str, Path]]:
     return local + remote, folders  # bundles that ship here first
 
 
-CATALOG, _FOLDERS = _load()
+CATALOG, _FOLDERS = _load_catalog()
 
 
 def catalog_entry(catalog_id: str) -> dict[str, Any]:

@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+KEY_ENV = "CONSTELLATION_SECRET_KEY"  # the environment variable that seals stored logins
 
 VendorKind = Literal["mcp", "plugin"]
 VendorStatus = Literal["added", "needs_login", "ready", "error", "disabled"]
@@ -56,3 +61,38 @@ class Vendor(BaseModel):
     drift: list[str] = Field(default_factory=list)  # what changed at the last inspection
     error: str | None = None
     checked_at: datetime | None = None
+
+
+class PluginManifest(BaseModel):
+    name: str
+    description: str = ""
+    version: str | None = None
+    skills: list[SkillInfo] = Field(default_factory=list)
+    servers: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class ToolOutcome(BaseModel):
+    ok: bool
+    content: str = ""
+    error: str | None = None
+
+
+@dataclass
+class PendingLogin:
+    vendor_id: str
+    server: str
+    code: asyncio.Future
+    finished: asyncio.Future
+    task: asyncio.Task | None = None
+    started: float = field(default_factory=time.monotonic)
+
+
+@dataclass
+class StoredLogin:
+    kind: Literal["oauth", "static"]
+    secret: dict[str, Any]  # decrypted {"token": ..., "client": ...}
+    token_endpoint: str | None = None
+    resource: str | None = None
+    header: str | None = None
+    env_var: str | None = None
+    expires_at: datetime | None = None

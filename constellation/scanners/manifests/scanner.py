@@ -11,11 +11,23 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from constellation.graph.models import Edge, EdgeType, Node, NodeType, scanner_source
-from constellation.scanners.base import RepoContext, ScanResult, Scanner
-from constellation.scanners.manifests import resources as R
+from constellation.scanners.models import RepoContext, ScanResult
+from constellation.scanners.ports import Scanner
+from constellation.scanners.manifests.collected_graph import CollectedGraph
+from constellation.scanners.manifests.helm import HelmRunner
+from constellation.scanners.manifests.models import Unit, Workload
+from constellation.scanners.manifests.unit_discovery import CHART_FILES, discover_units
+from constellation.scanners.manifests.workloads import (
+    deployment_props,
+    ingress_hosts,
+    matching_services,
+    plan_workloads,
+    pod_template,
+    workload_labels,
+)
+from constellation.scanners.manifests.yaml_documents import plain_unit
 from constellation.scanners.walker import walk_repo
 
-WORKLOADS = {"Deployment", "StatefulSet", "CronJob"}
 APP_CONF = 0.90
 CONNECTOR_CONF = 0.60
 
@@ -72,170 +84,57 @@ def external_host(value: Any, var_name: str) -> str | None:
     return host
 
 
-def _pod_template(res: dict[str, Any]) -> dict[str, Any]:
-    spec = res.get("spec") or {}
-    if res.get("kind") == "CronJob":
-        spec = ((spec.get("jobTemplate") or {}).get("spec")) or {}
-    t = spec.get("template")
-    return t if isinstance(t, dict) else {}
-
-
-def _selector_match(selector: dict[str, Any], labels: dict[str, Any]) -> bool:
-    return bool(selector) and all(labels.get(k) == v for k, v in selector.items())
-
-
 class ManifestScanner(Scanner):
     name = "k8s-manifests"
 
-    def __init__(self, helm_runner: R.HelmRunner | None = None) -> None:
+    def __init__(self, helm_runner: HelmRunner | None = None) -> None:
         self._helm_runner = helm_runner
 
-    # ------------------------------------------------------------ discovery
     def supports(self, repo_ctx: RepoContext) -> bool:
         for e in walk_repo(repo_ctx.root):
-            if e.kind in ("kustomize",) or posixpath.basename(e.path).lower() in ("chart.yaml", "chart.yml"):
+            if e.kind in ("kustomize",) or posixpath.basename(e.path).lower() in CHART_FILES:
                 return True
-            if e.kind in ("yaml", "helm") and R.plain_unit(repo_ctx.root, e.path):
+            if e.kind in ("yaml", "helm") and plain_unit(repo_ctx.root, e.path):
                 return True
         return False
 
-    def _units(self, ctx: RepoContext, changed: set[str] | None) -> list[R.Unit]:
-        root = ctx.root
-        entries = walk_repo(root)
-        paths = [e.path for e in entries]
-        units: list[R.Unit] = []
-        consumed: set[str] = set()
-
-        chart_dirs = sorted(
-            posixpath.dirname(p) for p in paths if posixpath.basename(p).lower() in ("chart.yaml", "chart.yml")
-        )
-        for cd in chart_dirs:
-            under = [p for p in paths if (p.startswith(cd + "/") if cd else True)]
-            consumed.update(under)
-            if changed is None or changed & set(under):
-                units += R.helm_units(root, cd, under, self._helm_runner)
-
-        kdirs = sorted(
-            posixpath.dirname(e.path) for e in entries
-            if e.kind == "kustomize" and not any(e.path.startswith(c + "/") for c in chart_dirs if c)
-        )
-        referenced = {t for d in kdirs for t in R.kustomize_refs(root, d)}
-        for kd in kdirs:
-            if kd in referenced:
-                files: set[str] = set()
-                R.load_kustomization(root, kd, files)  # mark base files consumed
-                consumed |= files
-                continue
-            u = R.kustomize_unit(root, kd)
-            if u:
-                consumed |= u.files
-                if changed is None or changed & u.files:
-                    units.append(u)
-        for e in entries:
-            if e.kind in ("yaml", "helm") and e.path not in consumed and (changed is None or e.path in changed):
-                u = R.plain_unit(root, e.path)
-                if u:
-                    units.append(u)
-        return units
-
-    # ------------------------------------------------------------ scan
     def scan(self, repo_ctx: RepoContext, changed_files: Sequence[str] | None = None) -> ScanResult:
         changed = None if changed_files is None else {c.replace("\\", "/") for c in changed_files}
         src = scanner_source(self.name)
-        nodes: dict[str, Node] = {}
-        edges: dict[str, Edge] = {}
+        graph = CollectedGraph()
+        for unit in discover_units(repo_ctx.root, changed, self._helm_runner):
+            self._emit_unit(repo_ctx, unit, src, graph)
+        return graph.result()
 
-        def put_node(n: Node) -> None:
-            old = nodes.get(n.id)
-            if old is None or n.confidence > old.confidence:
-                if old:
-                    n.props = {**old.props, **n.props}
-                nodes[n.id] = n
+    def _emit_unit(self, ctx: RepoContext, unit: Unit, src: str, graph: CollectedGraph) -> None:
+        services = [r for r in unit.resources if r.get("kind") == "Service"]
+        ingresses = [r for r in unit.resources if r.get("kind") == "Ingress"]
+        for workload in plan_workloads(unit):
+            self._emit_workload(ctx, unit, workload, services, ingresses, src, graph)
 
-        def put_edge(e: Edge) -> None:
-            old = edges.get(e.id)
-            if old is None or e.confidence > old.confidence:
-                edges[e.id] = e
-
-        for unit in self._units(repo_ctx, changed):
-            self._emit_unit(repo_ctx, unit, src, put_node, put_edge)
-
-        return ScanResult(
-            nodes=[nodes[k] for k in sorted(nodes)],
-            edges=[edges[k] for k in sorted(edges)],
-        )
-
-    def _emit_unit(self, ctx: RepoContext, unit: R.Unit, src: str, put_node, put_edge) -> None:
-        res = unit.resources
-        services = [r for r in res if r.get("kind") == "Service"]
-        ingresses = [r for r in res if r.get("kind") == "Ingress"]
+    def _emit_workload(self, ctx: RepoContext, unit: Unit, workload: Workload, services: list[dict[str, Any]],
+                       ingresses: list[dict[str, Any]], src: str, graph: CollectedGraph) -> None:
+        w, app, key = workload.resource, workload.app, workload.key
+        template = pod_template(w)
+        labels = workload_labels(w, template)
+        ns = (w.get("metadata") or {}).get("namespace")
+        containers = ((template.get("spec") or {}).get("containers") or [])
+        matched = matching_services(services, labels)
+        props = deployment_props(unit, w, containers, matched, ingress_hosts(ingresses, matched))
         conf = unit.confidence
-        keys_seen: dict[str, int] = {}
-        planned: list[tuple[dict[str, Any], str, str]] = []
-        for w in res:
-            if w.get("kind") not in WORKLOADS:
-                continue
-            tmpl = _pod_template(w)
-            labels = {**((w.get("metadata") or {}).get("labels") or {}),
-                      **((tmpl.get("metadata") or {}).get("labels") or {})}
-            wname = str((w.get("metadata") or {}).get("name", ""))
-            app = str(labels.get("app.kubernetes.io/name") or labels.get("app") or wname).lower()
-            if not app:
-                continue
-            comp = labels.get("app.kubernetes.io/component")
-            key = f"{app}/{str(comp).lower()}@{unit.env}" if comp else f"{app}@{unit.env}"
-            keys_seen[key] = keys_seen.get(key, 0) + 1
-            planned.append((w, app, key))
+        app_conf = min(conf, APP_CONF)
+        app_id, dep_id = f"application:{app}", f"deployment:{key}"
+        graph.put_node(Node(id=app_id, type=NodeType.APPLICATION, name=app, confidence=app_conf, source=src))
+        graph.put_node(Node(id=dep_id, type=NodeType.DEPLOYMENT, name=key, props=props, confidence=conf, source=src))
+        graph.put_edge(Edge(type=EdgeType.DEPLOYED_AS, src=app_id, dst=dep_id, confidence=conf, source=src,
+                            props={"namespace": ns, "env": unit.env, "workload_kind": w["kind"],
+                                   "labels": dict(sorted(labels.items()))}))
+        if ctx.repo_id:
+            graph.put_edge(Edge(type=EdgeType.CONTAINS, src=ctx.repo_id, dst=app_id, confidence=app_conf, source=src))
+        self._emit_connectors(unit, containers, app_id, ns, src, graph)
 
-        for w, app, key in planned:
-            meta = w.get("metadata") or {}
-            wname = str(meta.get("name", ""))
-            if keys_seen[key] > 1:
-                key = f"{key.rsplit('@', 1)[0]}/{wname.lower()}@{unit.env}"
-            tmpl = _pod_template(w)
-            labels = {**(meta.get("labels") or {}), **((tmpl.get("metadata") or {}).get("labels") or {})}
-            ns = meta.get("namespace")
-            pod = tmpl.get("spec") or {}
-            containers = (pod.get("containers") or [])
-            images = sorted({str(c.get("image")) for c in containers if c.get("image")})
-            svc = [s for s in services if _selector_match(((s.get("spec") or {}).get("selector")) or {}, labels)]
-            svc_names = {(s.get("metadata") or {}).get("name") for s in svc}
-            hosts: set[str] = set()
-            for ing in ingresses:
-                for rule in (ing.get("spec") or {}).get("rules") or []:
-                    for path in ((rule.get("http") or {}).get("paths") or []):
-                        b = ((path.get("backend") or {}).get("service") or {}).get("name")
-                        if b in svc_names and rule.get("host"):
-                            hosts.add(str(rule["host"]))
-            dep_id = f"deployment:{key}"
-            app_id = f"application:{app}"
-            props: dict[str, Any] = {
-                "env": unit.env, "workload_kind": w["kind"], "workload_name": wname,
-                "namespace": ns, "images": images, "render": unit.kind, "manifest_path": unit.ref,
-            }
-            rep = (w.get("spec") or {}).get("replicas")
-            if isinstance(rep, int):
-                props["replicas"] = rep
-            if svc:
-                props["services"] = sorted(
-                    ({"name": (s.get("metadata") or {}).get("name"),
-                      "ports": sorted({p.get("port") for p in (s.get("spec") or {}).get("ports") or []
-                                       if isinstance(p.get("port"), int)})} for s in svc),
-                    key=lambda d: str(d["name"]),
-                )
-            if hosts:
-                props["ingress_hosts"] = sorted(hosts)
-            put_node(Node(id=app_id, type=NodeType.APPLICATION, name=app, confidence=min(conf, APP_CONF), source=src))
-            put_node(Node(id=dep_id, type=NodeType.DEPLOYMENT, name=key, props=props, confidence=conf, source=src))
-            put_edge(Edge(type=EdgeType.DEPLOYED_AS, src=app_id, dst=dep_id, confidence=conf, source=src,
-                          props={"namespace": ns, "env": unit.env, "workload_kind": w["kind"],
-                                 "labels": dict(sorted(labels.items()))}))
-            if ctx.repo_id:
-                put_edge(Edge(type=EdgeType.CONTAINS, src=ctx.repo_id, dst=app_id,
-                              confidence=min(conf, APP_CONF), source=src))
-            self._emit_connectors(unit, containers, app_id, ns, src, put_node, put_edge)
-
-    def _emit_connectors(self, unit, containers, app_id, ns, src, put_node, put_edge) -> None:
+    def _emit_connectors(self, unit: Unit, containers: list[dict[str, Any]], app_id: str, ns: str | None,
+                         src: str, graph: CollectedGraph) -> None:
         for c in containers:
             for ev in c.get("env") or []:
                 var = ev.get("name") if isinstance(ev, dict) else None
@@ -248,11 +147,12 @@ class ManifestScanner(Scanner):
                 if cat:
                     props["category_hint"] = cat
                 conf = min(CONNECTOR_CONF, unit.confidence)
-                put_node(Node(id=cid, type=NodeType.CONNECTOR, name=host, props=props, confidence=conf, source=src))
+                graph.put_node(Node(id=cid, type=NodeType.CONNECTOR, name=host, props=props, confidence=conf,
+                                    source=src))
                 et = _CATEGORY_EDGE.get(cat or "")
                 if et:
-                    put_edge(Edge(type=et, src=app_id, dst=cid, confidence=conf, source=src,
-                                  props={"env_var": var, "namespace": ns, "env": unit.env}))
+                    graph.put_edge(Edge(type=et, src=app_id, dst=cid, confidence=conf, source=src,
+                                        props={"env_var": var, "namespace": ns, "env": unit.env}))
 
 
 SCANNER = ManifestScanner

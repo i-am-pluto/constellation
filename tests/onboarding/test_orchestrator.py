@@ -11,19 +11,21 @@ import pytest
 from constellation.agents.store import AgentStore
 from constellation.chat.proposals import ProposalService
 from constellation.graph.models import Edge, EdgeType, Node, NodeType
-from constellation.harness.base import Readiness, RunResult
+from constellation.harness.models import Readiness, RunResult
 from constellation.tools.scripted import ScriptedRuntime
-from constellation.onboarding.jobs import JobStore
-from constellation.onboarding.orchestrator import SKILL_PATH, Onboarding, seed_graph
+from constellation.sessions.jobs import JobStore
+from constellation.onboarding.inference_layer import SKILL_PATH
+from constellation.onboarding.orchestrator import Onboarding
+from constellation.onboarding.seeding import seed_graph
 from constellation.questions.models import Answer, QuestionStatus
 from constellation.questions.service import QuestionService
-from constellation.scanners.base import Scanner
+from constellation.scanners.ports import Scanner
 from constellation.scanners.registry import ScannerRegistry
 from constellation.sessions.models import EventType
 from constellation.sessions.recorder import GraphRecorder
 from constellation.sessions.store import PostgresEventLog
 from constellation.tools.run_tokens import RunTokens
-from constellation.tools.server import ToolServices
+from constellation.tools.models import ToolServices
 from constellation.vendors.models import Vendor
 from constellation.vendors.store import VendorStore
 
@@ -246,10 +248,10 @@ def test_layer3_failure_ends_partial(stack, repo, monkeypatch):
     job, app_id, _ = stack.job(repo)
     runtime = stack.runtime([[("delta", "ok")]])
 
-    def boom(self, denied, app_id):
+    def boom(graph, vendors, denied, app_id):
         raise RuntimeError("questions exploded")
 
-    monkeypatch.setattr(Onboarding, "_questions", boom)
+    monkeypatch.setattr("constellation.onboarding.question_layer.generate_questions", boom)
     asyncio.run(stack.onboarding(runtime).run(job.id))
     done = stack.jobs.get(job.id)
     assert done.status == "partial"
@@ -284,7 +286,7 @@ def test_resume_from_interrupted_skips_layer1_and_keeps_question(stack, repo):
     job, app_id, _ = stack.job(repo)
     stack.jobs.set_status(job.id, "running")
     live = stack.jobs.get(job.id)
-    asyncio.run(stack.onboarding(RaisingRuntime())._layer1(live, live.params))
+    asyncio.run(stack.onboarding(RaisingRuntime()).scan_layer.run(live))
     q = stack.questions.add_question(scope=job.id, subject_id=app_id, group=f"{app_id}/questions",
                                      text="Which team owns it?")
     stack.jobs.set_status(job.id, "interrupted")
@@ -396,7 +398,7 @@ def test_recorder_cursor_reports_only_new_graph_events(stack):
 
 def test_scan_from_chat_cannot_repoint_an_existing_application(svc, tmp_path):
     """The chat agent picks start_scan's name: it must not re-point an onboarded app at another checkout."""
-    from constellation.onboarding.orchestrator import check_scan_target
+    from constellation.onboarding.seeding import check_scan_target
 
     (tmp_path / "pulse").mkdir(); (tmp_path / "hub").mkdir()
     seed_graph(svc, name="hub", user="local", path=str(tmp_path / "hub"), repo_url=None, aliases=[])

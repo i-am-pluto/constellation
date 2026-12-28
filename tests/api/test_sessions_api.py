@@ -16,9 +16,9 @@ from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
 from constellation.api.app import create_app
-from constellation.api.routers import agents as agents_router
-from constellation.api.routers import onboarding as onboarding_router
-from constellation.api.routers import sessions as sessions_router
+from constellation.agents import dependencies as agent_dependencies
+from constellation.onboarding import dependencies as onboarding_dependencies
+from constellation.sessions import event_stream
 from constellation.graph.migrate import run_migrations
 from constellation.graph.models import Node, NodeType
 from constellation.tools.scripted import ScriptedRuntime
@@ -89,13 +89,13 @@ def env(db_url, tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("CONSTELLATION_REPOS_ROOT", str(root))
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "http://constellation.test")
-    agents_router._default_store = None
+    agent_dependencies._default_store = None
     app = create_app()
     app.state.harness_runtime = ScriptedRuntime(app.state.run_tokens, app.state.tool_services, scripts=[])
     state = SimpleNamespace(app=app, root=root, graph=app.state.graph_service, events=app.state.event_log,
                             jobs=app.state.jobs, questions=app.state.questions, db_url=db_url)
     state.runner = FakeRunner(state.graph, state.questions, state.jobs, state.events)
-    app.dependency_overrides[onboarding_router.get_session_runner] = lambda: state.runner
+    app.dependency_overrides[onboarding_dependencies.get_session_runner] = lambda: state.runner
     with TestClient(app) as client:
         state.client = client
         yield state
@@ -257,8 +257,8 @@ def test_unknown_session_is_404_before_streaming(env):
 
 
 def test_heartbeat_comment_while_running(env, monkeypatch):
-    monkeypatch.setattr(sessions_router, "HEARTBEAT_SECONDS", 0.05)
-    monkeypatch.setattr(sessions_router, "POLL_SECONDS", 0.02)
+    monkeypatch.setattr(event_stream, "HEARTBEAT_SECONDS", 0.05)
+    monkeypatch.setattr(event_stream, "POLL_SECONDS", 0.02)
     job = env.jobs.create(kind="onboard", subject_id="application:hb", params={})
     env.jobs.set_status(job.id, "running")
     threading.Timer(0.4, lambda: env.jobs.set_status(job.id, "completed")).start()
@@ -268,7 +268,7 @@ def test_heartbeat_comment_while_running(env, monkeypatch):
 
 
 def test_disconnect_stops_generator(env, monkeypatch):
-    monkeypatch.setattr(sessions_router, "POLL_SECONDS", 0.01)
+    monkeypatch.setattr(event_stream, "POLL_SECONDS", 0.01)
     job = env.jobs.create(kind="onboard", subject_id="application:dc", params={})
     env.jobs.set_status(job.id, "running")
 
@@ -280,7 +280,7 @@ def test_disconnect_stops_generator(env, monkeypatch):
             return Req.calls > 3
 
     async def drain():
-        return [x async for x in sessions_router.stream_events(Req(), env.jobs, env.events, job.id, 0)]
+        return [x async for x in event_stream.stream_events(Req(), env.jobs, env.events, job.id, 0)]
 
     out = asyncio.run(asyncio.wait_for(drain(), timeout=5))
     assert len(out) == 1 and "event: state" in out[0] and Req.calls == 4  # the running event, then it stopped

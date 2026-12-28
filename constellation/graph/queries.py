@@ -2,27 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any
 
-from constellation.graph.models import Edge, EdgeType, Node, NodeType
+from constellation.graph.models import ApplicationWalk, ConnectorLink, Edge, EdgeType, Node, NodeType
 from constellation.graph.store import PostgresGraphStore
-
-
-@dataclass
-class ConnectorLink:
-    node: Node
-    edge: Edge  # edge.props carries the application scope
-
-
-@dataclass
-class ApplicationWalk:
-    application: Node
-    repositories: list[Node] = field(default_factory=list)
-    log_connectors: list[ConnectorLink] = field(default_factory=list)
-    owners: list[Node] = field(default_factory=list)
-    # owner party id -> communication connectors the owner is notified via
-    owner_channels: dict[str, list[ConnectorLink]] = field(default_factory=dict)
 
 
 def walk(graph: Any, application_id: str, *, min_conf: float = 0.0) -> ApplicationWalk | None:

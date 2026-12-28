@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from constellation.redaction import scrub, scrub_obj
-from constellation.tools.catalog import STRING, ToolCall, ToolDef, ToolFailure, in_chat, talking
+from constellation.tools.catalog import STRING, in_chat, talking
+from constellation.tools.models import ToolCall, ToolDef
+from constellation.tools.exceptions import ToolFailure
 from constellation.tools.proposal_tools import PENDING_NOTE
 
 PLAN_FIELDS = ("loop_id", "delete", "name", "instruction", "application_ids", "schedule", "max_budget_usd")

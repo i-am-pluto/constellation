@@ -7,43 +7,15 @@ once: `decide` moves it out of `pending` with a compare-and-set, so a second cli
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, Literal
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel
 
+from constellation.chat.exceptions import ProposalClosed, ProposalNotFound
+from constellation.chat.models import Proposal, ProposalKind, ProposalStatus
 from constellation.redaction import new_id
-
-ProposalKind = Literal["graph_change", "answer", "vendor_write", "loop", "vendor", "link", "directory"]
-ProposalStatus = Literal["pending", "accepted", "rejected", "applied", "failed"]
-
-
-class Proposal(BaseModel):
-    id: str
-    chat_id: str | None
-    kind: ProposalKind
-    payload: dict[str, Any]
-    reason: str = ""
-    status: ProposalStatus = "pending"
-    outcome: dict[str, Any] | None = None
-    created_at: datetime
-    decided_at: datetime | None = None
-    decided_by: str | None = None
-
-
-class ProposalNotFound(LookupError):
-    pass
-
-
-class ProposalClosed(RuntimeError):
-    """The proposal was already decided."""
-
-    def __init__(self, proposal: Proposal) -> None:
-        super().__init__(f"{proposal.id} is already {proposal.status}")
-        self.proposal = proposal
 
 
 # where an edit's value goes in each kind's payload

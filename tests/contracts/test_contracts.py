@@ -4,8 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import constellation
+from constellation.graph.edge_type_registry import EDGE_TYPE_REGISTRY
 from constellation.graph.models import (
-    EDGE_TYPE_REGISTRY, CodeFact, Edge, EdgeType, Node, NodeType, edge_id, source_rank,
+    CodeFact, Edge, EdgeType, Node, NodeType, edge_id, source_rank,
 )
 
 ROOT = Path(constellation.__file__).parent

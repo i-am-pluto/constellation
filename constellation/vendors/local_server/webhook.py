@@ -8,9 +8,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-
-class WebhookError(Exception):
-    pass
+from constellation.vendors.local_server.exceptions import WebhookError
 
 
 def post_json(url: str, headers: dict[str, str], body: bytes) -> tuple[int, Any]:

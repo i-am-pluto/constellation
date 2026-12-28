@@ -12,7 +12,8 @@ import os
 import sys
 from collections.abc import Mapping
 
-from constellation.harness.base import HarnessRuntime, RunRequest
+from constellation.harness.ports import HarnessRuntime
+from constellation.harness.models import RunRequest
 from constellation.harness.claude_code import ClaudeCodeRuntime
 from constellation.harness.claude_sdk import ClaudeSDKRuntime
 from constellation.harness.model_access import model_access

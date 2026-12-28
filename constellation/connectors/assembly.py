@@ -15,27 +15,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
 
 from constellation import links
 from constellation.connectors import catalog
-from constellation.vendors.models import Vendor
+from constellation.connectors.models import ConnectorRef
+from constellation.connectors.ports import VendorLike
 
 STATUS_HELP = {"needs_login": "someone has to log in to it again on the vendors page",
                "error": "it failed its last check (see the vendors page)",
                "disabled": "it is switched off", "added": "it has not been checked yet"}
-
-
-class ConnectorRef(BaseModel):
-    edge_id: str
-    edge_type: str
-    source_type: str  # the node type the edge starts at
-    category: str
-    connector_id: str
-    connector_name: str
-    vendor_id: str | None = None
-    account: str | None = None
-    connection_info: str = ""
 
 
 def connections_for(graph: Any, application_id: str) -> list[ConnectorRef]:
@@ -52,12 +40,12 @@ def connections_for(graph: Any, application_id: str) -> list[ConnectorRef]:
     return sorted(refs, key=lambda r: (r.category, r.edge_id))
 
 
-def server_key(vendor: Vendor, server: str) -> str:
+def server_key(vendor: VendorLike, server: str) -> str:
     """The name a vendor server gets in a run; tools then appear as mcp__<key>__<tool>."""
     return vendor.id if server == vendor.id else f"{vendor.id}-{server}"
 
 
-def _plugin_name(vendor: Vendor) -> str:
+def _plugin_name(vendor: VendorLike) -> str:
     """Claude Code names plugin skills <plugin name>:<skill>; the plugin name is in its manifest."""
     if vendor.plugin_dir is None:
         return vendor.id
@@ -67,7 +55,7 @@ def _plugin_name(vendor: Vendor) -> str:
         return vendor.id
 
 
-def skill_stack(ref: ConnectorRef, vendor: Vendor | None, graph: Any = None) -> str:
+def skill_stack(ref: ConnectorRef, vendor: VendorLike | None, graph: Any = None) -> str:
     parts = []
     if node := catalog.node_skill(ref.source_type):
         parts.append(f"## 1. Node: {ref.source_type}\n\n{node}")
@@ -80,7 +68,7 @@ def skill_stack(ref: ConnectorRef, vendor: Vendor | None, graph: Any = None) -> 
     return "\n\n".join(parts) + "\n"
 
 
-def _subtype_layer(vendor: Vendor | None) -> str:
+def _subtype_layer(vendor: VendorLike | None) -> str:
     if vendor is None:
         return "## 3. Subtype: unknown\n\nNo vendor is linked, so there is no subtype skill."
     lines = [f"## 3. Subtype: {vendor.subtype or 'none'}"]
@@ -95,7 +83,7 @@ def _subtype_layer(vendor: Vendor | None) -> str:
     return "\n\n".join(lines)
 
 
-def _connector_layer(ref: ConnectorRef, vendor: Vendor | None) -> str:
+def _connector_layer(ref: ConnectorRef, vendor: VendorLike | None) -> str:
     lines = [f"## 4. Connector: {ref.connector_name}"]
     if vendor is None:
         lines.append("No vendor is linked to this connector (props.vendor_id). Ask the person which vendor it is, "

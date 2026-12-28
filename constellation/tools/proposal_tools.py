@@ -7,12 +7,15 @@ from typing import Any
 from pydantic import ValidationError
 
 from constellation.redaction import scrub, scrub_obj
-from constellation import directories, links
+from constellation import links
+from constellation.directories import service as directories
 from constellation.connectors import catalog
 from constellation.graph.models import Edge, Node
 from constellation.vendors.service import slug
 from constellation.questions.models import QuestionStatus
-from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat, talking
+from constellation.tools.catalog import OBJECT, STRING, in_chat, talking
+from constellation.tools.models import ToolCall, ToolDef
+from constellation.tools.exceptions import ToolFailure
 
 PENDING_NOTE = "A person will accept or reject this in the chat. Do not wait for it; finish your reply."
 

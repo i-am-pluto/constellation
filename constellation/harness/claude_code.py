@@ -18,16 +18,16 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import shutil
 import subprocess
 import tempfile
 import uuid
-from pathlib import Path
 
 from constellation.redaction import scrub
 from constellation.config import child_env
-from constellation.harness.base import EventCallback, Readiness, RunRequest, RunResult, write_mcp_config
+from constellation.harness.ports import EventCallback
+from constellation.harness.models import Readiness, RunRequest, RunResult
+from constellation.harness.mcp_config import write_mcp_config
 from constellation.harness.stream import StreamMapper
 
 MODE = "claude-code"
@@ -128,24 +128,33 @@ class ClaudeCodeRuntime:
         proc.stdin.close()
         stderr_task = asyncio.create_task(proc.stderr.read())
         mapper = StreamMapper()
-        async for raw in proc.stdout:
-            line = raw.decode("utf-8", "replace").strip()
-            if not line:
-                continue
-            try:
-                message = json.loads(line)
-            except ValueError:
-                continue  # the CLI only prints JSON lines in this mode; anything else is noise
-            for event in mapper.events(message):
-                if on_event is not None:
-                    await on_event(event)
+        await _forward_events(proc.stdout, mapper, on_event)
         code = await proc.wait()
         stderr = (await stderr_task).decode("utf-8", "replace")
-        result = mapper.result()
-        if code != 0 and result.ok is False and mapper.final is None:
-            tail = scrub(stderr.strip()[-STDERR_TAIL_CHARS:])
-            return RunResult(ok=False, error=f"claude exited with code {code}: {tail}", error_code="harness_failed",
-                             session_id=mapper.session_id or session_id)
-        if result.session_id is None:
-            result.session_id = session_id
-        return result
+        return _outcome(mapper, code, stderr, session_id)
+
+
+async def _forward_events(stdout: asyncio.StreamReader, mapper: StreamMapper,
+                          on_event: EventCallback | None) -> None:
+    async for raw in stdout:
+        line = raw.decode("utf-8", "replace").strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue  # the CLI only prints JSON lines in this mode; anything else is noise
+        for event in mapper.events(message):
+            if on_event is not None:
+                await on_event(event)
+
+
+def _outcome(mapper: StreamMapper, code: int, stderr: str, session_id: str) -> RunResult:
+    result = mapper.result()
+    if code != 0 and result.ok is False and mapper.final is None:
+        tail = scrub(stderr.strip()[-STDERR_TAIL_CHARS:])
+        return RunResult(ok=False, error=f"claude exited with code {code}: {tail}", error_code="harness_failed",
+                         session_id=mapper.session_id or session_id)
+    if result.session_id is None:
+        result.session_id = session_id
+    return result

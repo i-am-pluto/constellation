@@ -5,10 +5,11 @@ import psycopg
 import pytest
 
 from constellation.agents.store import AgentStore
-from constellation.harness.base import RunEvent, RunResult
+from constellation.harness.models import RunEvent, RunResult
 from constellation.loops.runner import LoopRunner
 from constellation.loops.scheduler import Scheduler
-from constellation.loops.store import LoopSpec, LoopStore
+from constellation.loops.models import LoopSpec
+from constellation.loops.store import LoopStore
 
 NOW = datetime.now(timezone.utc)
 

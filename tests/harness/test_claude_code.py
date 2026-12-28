@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from constellation.harness.base import RunEvent, RunRequest
+from constellation.harness.models import RunEvent, RunRequest
 from constellation.harness.claude_code import ClaudeCodeRuntime
 
 HERE = Path(__file__).parent

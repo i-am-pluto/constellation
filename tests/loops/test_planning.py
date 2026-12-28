@@ -5,8 +5,9 @@ import pytest
 
 from constellation.chat import decisions
 from constellation.loops.store import LoopStore
-from constellation.tools.catalog import ToolCall, ToolFailure, tools_for
-from constellation.tools.run_tokens import RunContext
+from constellation.tools.models import RunContext, ToolCall
+from constellation.tools.exceptions import ToolFailure
+from constellation.tools.catalog import tools_for
 
 SPEC = {"name": "Error watch", "instruction": "Report errors in the logs.", "application_ids": ["application:notes"],
         "schedule": {"every": "day", "at": "08:00"}}

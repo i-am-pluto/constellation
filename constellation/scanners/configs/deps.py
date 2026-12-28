@@ -10,26 +10,14 @@ import json
 import re
 import tomllib
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from constellation.graph.models import EdgeType, NodeType
-from constellation.scanners.configs.common import (
-    EXPLICIT, HINT, PARSE_ERRORS, WEAK_EXPLICIT, Builder, ConfigScanner, application_for, dir_of, slug,
-)
+from constellation.graph.models import EdgeType
+from constellation.scanners.configs.builder import EXPLICIT, HINT, WEAK_EXPLICIT, Builder, application_for
+from constellation.scanners.configs.config_scanner import PARSE_ERRORS, ConfigScanner
+from constellation.scanners.configs.naming import dir_of
 from constellation.scanners.configs.hints import hints_for
-from constellation.scanners.walker import walk_repo
-
-
-@dataclass
-class Pkg:
-    path: str
-    eco: str
-    name: str  # application name
-    key: str  # ecosystem-level identity used to resolve internal dependencies
-    declared: bool  # name came from the file (not guessed from the directory)
-    deps: list[str] = field(default_factory=list)  # dependency identities (same space as `key`)
-    language: str = ""
+from constellation.scanners.configs.models import Pkg
 
 
 def _pep503(s: str) -> str:

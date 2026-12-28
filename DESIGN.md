@@ -32,7 +32,7 @@ changes for a person to accept. This file is the overview; where it and the code
   app; the agent finds the rest and proposes them. A run about an app may read the code of the apps one hop away
   (never secret files) and use their read tools.
 
-- **Directories** (`constellation/directories.py`): a repository describing many applications, added as a vendor of
+- **Directories** (`constellation/directories/`): a repository describing many applications, added as a vendor of
   category `directory` through the read-only context-repo connector. Every run can read it (or only apps with a
   `listed_in` edge); its `DIRECTORY.md`, or a guide saved on its node, says what is where.
 
@@ -139,20 +139,43 @@ only a table's owner has SQL for it, nothing private is reached across modules, 
 
 ```
 constellation/
-  graph/       models (types as data), store, service, queries, privacy (grants), migrations/
+  graph/       models (types as data), edge_type_registry, store (+ *_rows.py per table), service, queries, privacy, migrations/
   connectors/  catalog, assembly; nodes/<type>/ and <category>/<subtype>/ skills, subtype.json and local bundles
   vendors/     bundle, inspect, store, oauth, tokens, secrets, client, local_server/
-  harness/     base (HarnessRuntime), claude_code, claude_sdk, select, transcripts
+  harness/     ports (HarnessRuntime), claude_code, claude_sdk, select, transcripts, mcp_config
   tools/       catalog of Constellation tools, MCP server at /mcp, run tokens, run assembly, scripted runtime
-  chat/        runner, prompt, proposals, decisions
-  onboarding/  orchestrator, jobs, SKILL.md
+  chat/        runner, turn_stream, prompt, proposals, decisions
+  onboarding/  orchestrator, seeding, one *_layer.py per layer, job_progress, start_session, chat_scan, SKILL.md
   scanners/    code, config, docs, manifests, backstage, adapters
-  questions/   service, completeness spec
-  sessions/    job states, event log
-  loops/       schedule, store, runner, scheduler
-  board/ agents/ api/ ui/
+  questions/   service, generation, answering, store, completeness spec
+  sessions/    jobs, job states, event log, event stream
+  loops/       schedule, store, runner, scheduler, lifespan
+  directories/ context directories
+  apps/        application pages
+  board/ agents/ ui/
+  api/         app (factory), wiring (shared services), routers (the list of routers)
 fixtures/      sample-app and family-app repositories used by tests
 docs/          model access, done check, CLI, plans
 ```
+
+A module's HTTP surface lives in the module, and a file's name says what is in it:
+
+| file | holds |
+| --- | --- |
+| `routes.py` | JSON endpoints, as `router` |
+| `pages.py` | HTML endpoints, as `router` |
+| `dependencies.py` | `Depends` providers |
+| `schemas.py` | HTTP request and response bodies |
+| `models.py` | data classes, enums and pydantic domain models |
+| `ports.py` | Protocols and ABCs |
+| `exceptions.py` | exception classes |
+| `service.py` | the module's operations |
+| `store.py` | SQL |
+
+Anything else gets a descriptive name; there is no `utils.py`, `helpers.py`, `common.py` or `base.py`, and
+`__init__.py` re-exports nothing.
+
+Methods: one job each; the name says what it does; reading a function body should read as steps at one level of
+abstraction. Target at most ~25 lines; extract well-named private functions rather than comments.
 
 Evidence of what works is in `docs/done-check.md`.

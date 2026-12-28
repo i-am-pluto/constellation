@@ -16,27 +16,36 @@ from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
 from constellation.config import child_env
+from constellation.vendors.exceptions import NeedsLogin
 from constellation.vendors.models import VendorTool
 
 CONNECT_TIMEOUT_S = 30
-
-
-class NeedsLogin(Exception):
-    """The server answered 401: someone has to log in to this vendor first."""
 
 
 @asynccontextmanager
 async def open_session(server: dict[str, Any], headers: dict[str, str], auth: httpx2.Auth | None = None):
     """An initialized MCP ClientSession to one server config (stdio or http). Raises NeedsLogin on a 401."""
     if server.get("type", "stdio") == "stdio":
-        params = StdioServerParameters(command=server["command"], args=list(server.get("args") or []),
-                                       env=child_env(server.get("env") or {}), cwd=server.get("cwd"))
-        with open(os.devnull, "w") as quiet:  # the server's own log lines are not ours to show
-            async with stdio_client(params, errlog=quiet) as (read, write):
-                async with ClientSession(read, write) as session:
-                    await session.initialize()
-                    yield session
-        return
+        async with _stdio_session(server) as session:
+            yield session
+    else:
+        async with _http_session(server, headers, auth) as session:
+            yield session
+
+
+@asynccontextmanager
+async def _stdio_session(server: dict[str, Any]):
+    params = StdioServerParameters(command=server["command"], args=list(server.get("args") or []),
+                                   env=child_env(server.get("env") or {}), cwd=server.get("cwd"))
+    with open(os.devnull, "w") as quiet:  # the server's own log lines are not ours to show
+        async with stdio_client(params, errlog=quiet) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                yield session
+
+
+@asynccontextmanager
+async def _http_session(server: dict[str, Any], headers: dict[str, str], auth: httpx2.Auth | None):
     all_headers = {**(server.get("headers") or {}), **headers}
     statuses: list[int] = []
 

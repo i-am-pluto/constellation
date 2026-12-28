@@ -6,7 +6,7 @@ import psycopg
 import pytest
 
 from constellation.graph.models import Edge, EdgeType, Node
-from constellation.graph.service import GraphValidationError
+from constellation.graph.exceptions import GraphValidationError
 
 SCANNER = "scanner:test"
 

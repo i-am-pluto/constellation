@@ -1,11 +1,10 @@
 import pytest
 
-from constellation.graph.models import EdgeType, NodeType
-from constellation.graph.service import GraphValidationError
+from constellation.graph.models import Edge, EdgeType, Node, NodeType
+from constellation.graph.exceptions import GraphValidationError
 from constellation.questions.models import Answer, QuestionStatus
-from constellation.questions.service import QuestionClosed, QuestionNotFound
+from constellation.questions.exceptions import QuestionClosed, QuestionNotFound
 
-from constellation.graph.models import Edge, Node
 
 APP = "application:pay"
 

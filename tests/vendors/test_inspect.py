@@ -13,7 +13,8 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from constellation.vendors.inspect import NeedsLogin, list_tools, merge_inspection
+from constellation.vendors.exceptions import NeedsLogin
+from constellation.vendors.inspect import list_tools, merge_inspection
 from constellation.vendors.models import VendorTool
 from tests.vendors.conftest import echo_stdio
 

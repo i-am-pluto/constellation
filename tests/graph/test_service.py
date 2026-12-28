@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from constellation.graph.models import CodeFact, Edge, EdgeType, Node, NodeType
-from constellation.graph.service import GraphValidationError
+from constellation.graph.exceptions import GraphValidationError
 
 SC, SC2, MODEL, USER = "scanner:k8s", "scanner:other", "model:m1", "user:alice"
 

@@ -6,9 +6,11 @@ from typing import Any
 
 from constellation.connectors.assembly import connections_for, skill_stack
 from constellation.redaction import scrub
-from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat
+from constellation.tools.catalog import OBJECT, STRING, in_chat
+from constellation.tools.models import ToolCall, ToolDef
+from constellation.tools.exceptions import ToolFailure
 from constellation.tools.proposal_tools import PENDING_NOTE
-from constellation.vendors.store import VendorNotFound
+from constellation.vendors.exceptions import VendorNotFound
 
 
 def _vendors(call: ToolCall) -> Any:

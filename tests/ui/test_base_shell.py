@@ -5,7 +5,7 @@ from jinja2 import Environment, FileSystemLoader
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import graph as graph_router
+from constellation.graph import dependencies as graph_dependencies
 
 
 
@@ -22,7 +22,7 @@ class _EmptyService:
 
 def client():
     app = create_app()
-    app.dependency_overrides[graph_router.get_graph_service] = lambda: _EmptyService()
+    app.dependency_overrides[graph_dependencies.get_graph_service] = lambda: _EmptyService()
     return TestClient(app)
 
 

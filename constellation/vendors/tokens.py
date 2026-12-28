@@ -5,14 +5,13 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Literal
 
 import psycopg
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from psycopg.rows import dict_row
 
+from constellation.vendors.models import StoredLogin
 from constellation.vendors.secrets import decrypt, encrypt
 
 
@@ -21,17 +20,6 @@ def _database_url() -> str:
     if not url:
         raise RuntimeError("DATABASE_URL is not configured")
     return url
-
-
-@dataclass
-class StoredLogin:
-    kind: Literal["oauth", "static"]
-    secret: dict[str, Any]  # decrypted {"token": ..., "client": ...}
-    token_endpoint: str | None = None
-    resource: str | None = None
-    header: str | None = None
-    env_var: str | None = None
-    expires_at: datetime | None = None
 
 
 def load(vendor_id: str, server: str, database_url: str | None = None) -> StoredLogin | None:

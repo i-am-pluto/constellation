@@ -5,10 +5,11 @@ from __future__ import annotations
 import pytest
 
 from constellation.graph.models import Edge, Node
-from constellation.tools.catalog import ToolCall, ToolFailure, tools_for
+from constellation.tools.models import RunContext, ToolCall
+from constellation.tools.exceptions import ToolFailure
+from constellation.tools.catalog import tools_for
 from constellation.tools.graph_tools import create_question, explain, get_application, list_gaps
 from constellation.tools.proposal_tools import propose_answer, show_in_graph
-from constellation.tools.run_tokens import RunContext
 from constellation.tools.scan_tools import read_repo_file, start_scan
 
 SCANNER = "scanner:test"

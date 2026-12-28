@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from constellation.graph.models import EdgeType, source_rank
-from constellation.scanners.base import RepoContext
+from constellation.scanners.models import RepoContext
 from constellation.scanners.registry import discover
 from constellation.scanners.treesitter.extract import extract_file
 from constellation.scanners.treesitter.scanner import TreeSitterScanner

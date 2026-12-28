@@ -6,7 +6,8 @@ import asyncio
 import logging
 
 from constellation.loops.runner import LoopRunner
-from constellation.loops.store import Loop, LoopStore
+from constellation.loops.models import Loop
+from constellation.loops.store import LoopStore
 
 TICK_SECONDS = 60
 log = logging.getLogger(__name__)

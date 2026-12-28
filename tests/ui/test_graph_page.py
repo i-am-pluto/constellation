@@ -7,15 +7,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
 
-from constellation.api.routers import pages_graph
+from constellation.graph import pages as graph_pages
 
-UI = Path(pages_graph.__file__).resolve().parents[2] / "ui"
+UI = Path(graph_pages.__file__).resolve().parents[1] / "ui"
 
 
 def _client() -> TestClient:
     app = FastAPI()
     app.state.templates = Jinja2Templates(directory=str(UI / "templates"))
-    app.include_router(pages_graph.router)
+    app.include_router(graph_pages.router)
     app.mount("/static", StaticFiles(directory=str(UI / "static")), name="static")
     return TestClient(app)
 
@@ -39,7 +39,7 @@ def test_static_assets_served_with_pinned_versions():
                          ("/static/graph/vendor/cytoscape-fcose.js", "cytoscape-fcose@2.2.0"),
                          ("/static/graph/vendor/cose-base.js", "cose-base@2.2.0"),
                          ("/static/graph/vendor/layout-base.js", "layout-base@2.0.1"),
-                         ("/static/graph/graph_view.js", "/api/graph"),
+                         ("/static/graph/graph_api.js", "/api/graph"),
                          ("/static/graph/graph.css", ".gv-cy")]:
         r = c.get(path)
         assert r.status_code == 200 and needle in r.text, path
@@ -50,7 +50,7 @@ def test_focus_param_rendered():
 
 
 def test_view_contract():
-    js = (UI / "static/graph/graph_view.js").read_text()
+    js = "".join(p.read_text() for p in sorted((UI / "static/graph").glob("*.js")))
     for needle in ("encodeURIComponent", "/api/search", "/api/types", "/connection-info", "fcose", "window.GraphView"):
         assert needle in js, needle
     assert "innerHTML" not in js  # all text goes in through textContent

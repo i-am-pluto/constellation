@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import os
 from types import SimpleNamespace
 
@@ -11,9 +12,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import agents as agents_router
-from constellation.api.routers import graph as graph_router
-from constellation.api.routers import onboarding, questions
+from constellation.agents import dependencies as agent_dependencies
+from constellation.harness import dependencies as harness_dependencies
+from constellation.graph import dependencies as graph_dependencies
+from constellation.chat import dependencies as chat_dependencies
+from constellation.onboarding import dependencies as onboarding_dependencies
+from constellation.questions import dependencies as question_dependencies
+from constellation.sessions import dependencies as session_dependencies
+from constellation.onboarding import session_runner
+from constellation.tools import dependencies as tool_dependencies
 from constellation.graph.migrate import run_migrations
 from constellation.tools.scripted import ScriptedRuntime
 from constellation.scanners.registry import ScannerRegistry
@@ -44,7 +51,7 @@ def app(db_url, tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("CONSTELLATION_REPOS_ROOT", str(tmp_path))
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "http://constellation.test")
-    agents_router._default_store = None
+    agent_dependencies._default_store = None
     app = create_app()
     app.state.harness_runtime = ScriptedRuntime(app.state.run_tokens, app.state.tool_services, scripts=[])
     return app
@@ -57,31 +64,31 @@ def request_for(app):
 def test_shared_dependencies_return_app_state_objects(app):
     req = request_for(app)
     graph = app.state.graph_service
-    events = onboarding.get_event_log(req)
+    events = session_dependencies.get_event_log(req)
     assert events is app.state.event_log
-    assert onboarding.get_event_log(req) is events
-    jobs = onboarding.get_session_jobs(req, events=events)
+    assert session_dependencies.get_event_log(req) is events
+    jobs = session_dependencies.get_session_jobs(req, events=events)
     assert jobs is app.state.jobs and jobs.events is events
-    tokens = onboarding.get_run_tokens(req)
-    assert tokens is app.state.run_tokens and onboarding.get_run_tokens(req) is tokens
-    services = onboarding.get_tool_services(req, graph=graph)
+    tokens = tool_dependencies.get_run_tokens(req)
+    assert tokens is app.state.run_tokens and tool_dependencies.get_run_tokens(req) is tokens
+    services = chat_dependencies.get_tool_services(req, graph=graph)
     assert services is app.state.tool_services
     assert services.graph is graph and services.questions is app.state.questions
     assert services.proposals is app.state.proposals and services.vendors is app.state.vendors
-    questions_svc = onboarding.get_question_service(req, graph=graph)
+    questions_svc = question_dependencies.get_question_service(req, graph=graph)
     assert questions_svc is app.state.questions and questions_svc.graph is graph
-    runtime = agents_router.get_harness_runtime(req)
+    runtime = harness_dependencies.get_harness_runtime(req)
     assert runtime is app.state.harness_runtime
 
 
 def test_get_session_runner_wires_shared_dependencies(app):
     req = request_for(app)
     graph = app.state.graph_service
-    runner = onboarding.get_session_runner(
+    runner = onboarding_dependencies.get_session_runner(
         req, graph=graph, jobs=app.state.jobs, agents=app.state.agents,
         runtime=app.state.harness_runtime, services=app.state.tool_services,
         tokens=app.state.run_tokens, scanners=ScannerRegistry([]), events=app.state.event_log)
-    assert isinstance(runner, onboarding.OnboardingRunner)
+    assert isinstance(runner, session_runner.OnboardingRunner)
     ob = runner.onboarding
     assert ob.graph is graph and ob.jobs is app.state.jobs and ob.runtime is app.state.harness_runtime
     assert ob.services is app.state.tool_services and ob.tokens is app.state.run_tokens
@@ -90,7 +97,7 @@ def test_get_session_runner_wires_shared_dependencies(app):
 
 
 def test_onboarding_runner_delegates_run_and_resume(app):
-    runner = onboarding.OnboardingRunner(
+    runner = session_runner.OnboardingRunner(
         graph=app.state.graph_service, agents=app.state.agents, runtime=app.state.harness_runtime,
         jobs=app.state.jobs, services=app.state.tool_services, tokens=app.state.run_tokens,
         base_url="http://constellation.test", events=app.state.event_log)
@@ -108,8 +115,10 @@ def test_onboarding_runner_delegates_run_and_resume(app):
     assert calls == [("run", "j1"), ("resume", "j2")]
 
 
-def test_wire_overrides_questions_graph_dependency(app):
-    assert app.dependency_overrides[questions.get_graph_service] is graph_router.get_graph_service
+def test_questions_routes_use_the_apps_graph_service(app):
+    wanted = inspect.signature(question_dependencies.get_question_service).parameters["graph"].default.dependency
+    assert wanted is graph_dependencies.get_graph_service
+    assert wanted(request_for(app)) is app.state.graph_service
 
 
 def test_missing_runtime_is_503(app):

@@ -6,7 +6,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.api.routers import vendors as vendors_router
+from constellation.vendors import dependencies as vendor_dependencies
+from constellation.vendors import routes as vendor_routes
 from constellation.vendors.store import VendorStore
 from tests.vendors.conftest import echo_stdio, make_plugin
 
@@ -15,8 +16,8 @@ from tests.vendors.conftest import echo_stdio, make_plugin
 def client(clean_vendors, tmp_path, monkeypatch):
     monkeypatch.setenv("CONSTELLATION_DATA_DIR", str(tmp_path / "data"))
     app = FastAPI()
-    app.include_router(vendors_router.router)
-    app.dependency_overrides[vendors_router.get_vendor_store] = lambda: VendorStore(clean_vendors)
+    app.include_router(vendor_routes.router)
+    app.dependency_overrides[vendor_dependencies.get_vendor_store] = lambda: VendorStore(clean_vendors)
     return TestClient(app)
 
 

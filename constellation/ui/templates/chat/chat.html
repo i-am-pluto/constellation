@@ -47,11 +47,11 @@
   </section>
   <section class="ch-graph" hidden><div id="pane"></div></section>
 </div>
-<script src="/static/graph/vendor/cytoscape.min.js"></script>
-<script src="/static/graph/vendor/layout-base.js"></script>
-<script src="/static/graph/vendor/cose-base.js"></script>
-<script src="/static/graph/vendor/cytoscape-fcose.js"></script>
-<script src="/static/graph/graph_view.js"></script>
+{% include "_graph_scripts.html" %}
 <script src="/static/chat/markdown.js"></script>
-<script src="/static/chat/chat.js"></script>
+{% for name in ["chat_dom", "chat_state", "chat_api", "chat_formatting", "chat_feed", "chat_turn_status",
+                "proposal_description", "proposal_card", "chat_event_rendering", "chat_event_stream",
+                "chat_graph_pane", "chat_list", "chat_opening", "chat_composer", "chat_event_handling", "chat"] %}
+<script src="/static/chat/{{ name }}.js"></script>
+{% endfor %}
 {% endblock %}

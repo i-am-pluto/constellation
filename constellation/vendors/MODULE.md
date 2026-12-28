@@ -4,39 +4,30 @@ Added vendors: MCP servers and plugins, their logins and tools. `local_server` i
 run as `python -m constellation.vendors.local_server` (never imported by other modules).
 
 ## Exposes
-- `bundle.BundleError` — error: not a usable plugin bundle
-- `client.LoginExpired` — error: the stored login no longer works
 - `client.call_tool` — call one vendor tool
 - `client.mark_needs_login` — flag a vendor for a new login
 - `client.server_config` — a server config with its login applied
-- `models.ToolAccess` — read or write
+- `dependencies.get_vendor_store` — dependency: the vendor store
+- `exceptions.LoginExpired` — error: the stored login no longer works
+- `exceptions.SecretKeyMissing` — error: no encryption key is set
+- `exceptions.VendorNotFound` — error: no such vendor
 - `models.Vendor` — an added vendor
-- `models.VendorKind` — how a vendor is reached
-- `oauth.LoginStateUnknown` — error: unknown OAuth callback
-- `oauth.PENDING` — logins in progress
-- `oauth.client_metadata_document` — the OAuth client metadata served by the API
-- `oauth.finish` — complete an OAuth login
 - `oauth.public_url` — the URL vendors redirect back to
-- `oauth.start` — begin an OAuth login
-- `secrets.SecretKeyMissing` — error: no encryption key is set
+- `oauth_routes.router` — the /oauth callback routes
+- `pages.router` — HTML pages
+- `routes.router` — JSON API routes
 - `service.add` — add a vendor
-- `service.inspect_with_logins` — re-read its tools
-- `service.refetch` — update its plugin copy
-- `service.remove_files` — delete its plugin copy
-- `service.set_tool_access` — mark a tool read or write
 - `service.slug` — the vendor id for a name
-- `store.VendorExists` — error: that name is taken
-- `store.VendorNotFound` — error: no such vendor
 - `store.VendorStore` — vendors in Postgres
-- `tokens.StoredLogin` — a saved login
-- `tokens.save` — store a login, encrypted
 
 ## Uses
 - `config`: `child_env`, `data_dir`
+- `connectors`: `catalog.CATALOG`, `catalog.catalog_entry`
 - `redaction`: `scrub`, `scrub_obj`
 - `safe_files`: `files`, `inside`
 
 ## Owns
+- route `/api/vendors*`, `/oauth/callback`, `/oauth/client-metadata.json`, `GET /vendors*`
 - table `vendors`, `vendor_tokens`
 - files `<data dir>/vendors/` (plugin copies)
 - env `CONSTELLATION_SECRET_KEY`, `CONSTELLATION_PUBLIC_URL`, `CONSTELLATION_OAUTH_CIMD`, `DATABASE_URL`

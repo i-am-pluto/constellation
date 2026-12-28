@@ -7,14 +7,15 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import graph as graph_router
-from constellation.api.routers import pages_apps, pages_jobs
-from constellation.onboarding.jobs import Job, Step
-from constellation.sessions.models import SessionEvent
+from constellation.apps import dependencies as app_dependencies
+from constellation.apps import pages as app_pages
+from constellation.graph import dependencies as graph_dependencies
+from constellation.sessions import dependencies as session_dependencies
+from constellation.sessions.models import Job, SessionEvent, Step
 
 from tests.ui.test_apps import FakeService, N as AppN
 
-UI = Path(pages_apps.__file__).resolve().parents[2] / "ui"
+UI = Path(app_pages.__file__).resolve().parents[1] / "ui"
 T0 = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
 
 
@@ -27,8 +28,8 @@ def _client_with(**over):
 
 def test_d01_missing_app_is_styled_error_page_with_nav():
     app = create_app()
-    app.dependency_overrides[graph_router.get_graph_service] = lambda: FakeService([], [])
-    app.dependency_overrides[pages_apps.get_app_jobs] = lambda: None
+    app.dependency_overrides[graph_dependencies.get_graph_service] = lambda: FakeService([], [])
+    app.dependency_overrides[app_dependencies.get_app_jobs] = lambda: None
     r = TestClient(app).get("/apps/application:nope")
     assert r.status_code == 404 and "Application not found" in r.text and "state-error" in r.text
     assert 'href="/apps"' in r.text and "topnav" in r.text and not r.text.lstrip().startswith("{")
@@ -36,7 +37,7 @@ def test_d01_missing_app_is_styled_error_page_with_nav():
 
 def test_d60_jobs_in_top_nav():
     app = create_app()
-    app.dependency_overrides[graph_router.get_graph_service] = lambda: FakeService([], [])
+    app.dependency_overrides[graph_dependencies.get_graph_service] = lambda: FakeService([], [])
     html = TestClient(app).get("/apps").text
     assert 'href="/jobs"' in html and ">Jobs<" in html
     jobs_html = _jobs_client(FakeJobs()).get("/jobs").text
@@ -71,8 +72,8 @@ class FakeJobs:
 
 def _jobs_client(jobs):
     app = create_app()
-    app.dependency_overrides[pages_jobs.get_page_jobs] = lambda: jobs
-    app.dependency_overrides[pages_jobs.get_transcript_reader] = lambda: None
+    app.dependency_overrides[session_dependencies.get_page_jobs] = lambda: jobs
+    app.dependency_overrides[session_dependencies.get_transcript_reader] = lambda: None
     return TestClient(app)
 
 
@@ -107,7 +108,7 @@ def test_d53_failed_fragment_swaps_error_state_instead_of_spinner():
 
 
 def test_d36_board_move_failure_returns_error_state():
-    from constellation.api.routers import tasks as tasks_router
+    from constellation.board import dependencies as board_dependencies
     from tests.ui.test_board import FakeBoard, NODES
 
     class Broken(FakeBoard):
@@ -115,7 +116,7 @@ def test_d36_board_move_failure_returns_error_state():
             raise RuntimeError("db down")
 
     app = create_app()
-    app.dependency_overrides[tasks_router.get_board] = lambda: Broken([n.model_copy(deep=True) for n in NODES])
+    app.dependency_overrides[board_dependencies.get_board] = lambda: Broken([n.model_copy(deep=True) for n in NODES])
     r = TestClient(app).post("/board/move", params={"task_id": "task:a", "to": "approved", "expected": "todo"})
     assert r.status_code == 503 and "state-error" in r.text and "Could not reload the board" in r.text
 
@@ -128,20 +129,20 @@ def test_d33_d31_board_labels_are_words_not_status_keys():
 
 
 def test_d34_empty_board_shows_one_message_not_nine_empty_columns():
-    from constellation.api.routers import tasks as tasks_router
+    from constellation.board import dependencies as board_dependencies
     from tests.ui.test_board import FakeBoard, N
     board = FakeBoard([N("application:pay")])
     app = create_app()
-    app.dependency_overrides[tasks_router.get_board] = lambda: board
+    app.dependency_overrides[board_dependencies.get_board] = lambda: board
     html = TestClient(app).get("/board").text
     assert "No tasks yet" in html and 'class="col panel' not in html
 
 
 def test_d71_wide_pages_use_main_class_not_has_selector():
     app = create_app()
-    from constellation.api.routers import tasks as tasks_router
+    from constellation.board import dependencies as board_dependencies
     from tests.ui.test_board import FakeBoard, NODES
-    app.dependency_overrides[tasks_router.get_board] = lambda: FakeBoard([n.model_copy(deep=True) for n in NODES])
+    app.dependency_overrides[board_dependencies.get_board] = lambda: FakeBoard([n.model_copy(deep=True) for n in NODES])
     c = TestClient(app)
     for path in ("/board", "/graph", "/chat"):
         assert '<main class="wide">' in c.get(path).text, path

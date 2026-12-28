@@ -12,11 +12,14 @@ from fastapi.testclient import TestClient
 
 from constellation.agents.builtin import ensure_builtins
 from constellation.agents.models import AgentDef
-from constellation.agents.runner import AgentDisabled, AgentNotFound, run_agent
+from constellation.agents.exceptions import AgentDisabled, AgentNotFound
+from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
-from constellation.api.routers import agents as agents_router
+from constellation.agents import dependencies as agent_dependencies
+from constellation.agents import routes as agent_routes
+from constellation.harness import dependencies as harness_dependencies
 from constellation.graph.migrate import run_migrations
-from constellation.harness.base import RunRequest, RunResult
+from constellation.harness.models import RunRequest, RunResult
 
 DB_URL = os.environ.get(
     "AGENTS_TEST_DATABASE_URL",
@@ -136,10 +139,10 @@ def test_no_schedule_field():
 @pytest.fixture
 def client(store):
     app = FastAPI()
-    app.include_router(agents_router.router)
+    app.include_router(agent_routes.router)
     runtime = FakeRuntime()
-    app.dependency_overrides[agents_router.get_agent_store] = lambda: store
-    app.dependency_overrides[agents_router.get_harness_runtime] = lambda: runtime
+    app.dependency_overrides[agent_dependencies.get_agent_store] = lambda: store
+    app.dependency_overrides[harness_dependencies.get_harness_runtime] = lambda: runtime
     test_client = TestClient(app)
     test_client.runtime = runtime
     return test_client
@@ -171,9 +174,9 @@ def test_api_instruction_alias(client):
 def test_api_disabled_and_no_runtime(store):
     store.save_def(agent_def("off", enabled=False))
     app = FastAPI()
-    app.include_router(agents_router.router)
-    app.dependency_overrides[agents_router.get_agent_store] = lambda: store
+    app.include_router(agent_routes.router)
+    app.dependency_overrides[agent_dependencies.get_agent_store] = lambda: store
     test_client = TestClient(app)
     assert test_client.post("/api/agents/off/run", json={"instruction": "x"}).status_code == 503
-    app.dependency_overrides[agents_router.get_harness_runtime] = lambda: FakeRuntime()
+    app.dependency_overrides[harness_dependencies.get_harness_runtime] = lambda: FakeRuntime()
     assert test_client.post("/api/agents/off/run", json={"instruction": "x"}).status_code == 409

@@ -30,7 +30,7 @@ def live(tmp_path_factory):
     import uvicorn
 
     from constellation.api.app import create_app
-    from constellation.api.routers import agents
+    from constellation.agents import dependencies as agent_dependencies
     from constellation.tools.scripted import ScriptedRuntime
 
     name = f"constellation_ui_{os.getpid()}_{uuid.uuid4().hex[:6]}"
@@ -44,7 +44,7 @@ def live(tmp_path_factory):
     os.environ.update(DATABASE_URL=url, CONSTELLATION_DATA_DIR=str(tmp_path_factory.mktemp("data")),
                       CONSTELLATION_PUBLIC_URL="http://constellation.test",
                       CONSTELLATION_REPOS_ROOT=str(ROOT / "fixtures"))
-    agents._default_store = None
+    agent_dependencies._default_store = None
     server = None
     try:
         app = create_app()
@@ -68,7 +68,7 @@ def live(tmp_path_factory):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
-        agents._default_store = None
+        agent_dependencies._default_store = None
         time.sleep(0.5)
         shots.drop_db(name)
 

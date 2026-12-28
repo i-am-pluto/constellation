@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
@@ -12,10 +12,6 @@ from constellation.redaction import scrub_obj
 
 MAX_TOOL_RESULT_CHARS = 4000
 TRUNCATION_MARKER = "...[truncated]"
-
-
-class TranscriptSink(Protocol):
-    def append(self, role: str, content: dict[str, Any]) -> None: ...
 
 
 class NullSink:

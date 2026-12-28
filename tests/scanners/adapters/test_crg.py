@@ -9,7 +9,7 @@ from pathlib import Path
 from constellation.graph.models import SOURCE_RE
 from constellation.scanners.adapters.crg import CrgScanner
 from constellation.scanners.adapters.scanner import scanners
-from constellation.scanners.base import RepoContext
+from constellation.scanners.models import RepoContext
 from constellation.scanners.registry import discover
 
 SCHEMA = """

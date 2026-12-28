@@ -7,9 +7,9 @@ import re
 from pathlib import PurePosixPath
 
 from constellation.graph.models import EdgeType, NodeType
-from constellation.scanners.configs.common import (
-    EXPLICIT, WEAK_EXPLICIT, Builder, ConfigScanner, application_for, dir_of, slug,
-)
+from constellation.scanners.configs.builder import EXPLICIT, WEAK_EXPLICIT, Builder, application_for
+from constellation.scanners.configs.config_scanner import ConfigScanner
+from constellation.scanners.configs.naming import dir_of, slug
 
 
 def _logical_lines(text: str) -> list[str]:

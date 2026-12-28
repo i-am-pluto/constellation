@@ -2,7 +2,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from constellation.loops.schedule import Schedule, next_run
+from constellation.loops.models import Schedule
+from constellation.loops.schedule import next_run
 
 T = datetime(2026, 12, 25, 9, 30, tzinfo=timezone.utc)  # a Friday
 

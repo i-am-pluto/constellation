@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import agents
+from constellation.agents import dependencies as agent_dependencies
 from constellation.tools.scripted import ScriptedRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,7 +41,7 @@ def empty_db(db_url):
     with psycopg.connect(db_url, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE")
         c.execute("CREATE SCHEMA public")
-    agents._default_store = None
+    agent_dependencies._default_store = None
     return db_url
 
 
@@ -75,7 +75,7 @@ def fresh_app(monkeypatch, db_url, *, ready=True, scripts=()):
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "http://constellation.test")
     for var in CRED_VARS:
         monkeypatch.delenv(var, raising=False)
-    agents._default_store = None
+    agent_dependencies._default_store = None
     app = create_app()
     runtime = ScriptedRuntime(app.state.run_tokens, app.state.tool_services,
                               scripts=[list(s) for s in scripts], ready=ready)

@@ -8,7 +8,7 @@ from pathlib import Path
 import claude_agent_sdk as sdk
 import pytest
 
-from constellation.harness.base import RunEvent, RunRequest
+from constellation.harness.models import RunEvent, RunRequest
 from constellation.harness.claude_sdk import ClaudeSDKRuntime
 from constellation.harness.model_access import model_access
 

@@ -18,7 +18,8 @@ from constellation.graph.store import PostgresGraphStore
 from constellation.questions.service import QuestionService
 from constellation.chat.proposals import ProposalService
 from constellation.tools.run_tokens import RunTokens
-from constellation.tools.server import ToolServices, mount_tools
+from constellation.tools.models import ToolServices
+from constellation.tools.server import mount_tools
 
 DB_URL = os.environ.get("GRAPH_TEST_DATABASE_URL",
                         "postgresql://postgres:constellation_test@127.0.0.1:55442/constellation_test")

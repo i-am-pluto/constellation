@@ -5,7 +5,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.api.routers import tasks as tasks_router
+from constellation.board import routes as board_routes
+from constellation.graph import dependencies as graph_dependencies
 from constellation.graph.migrate import run_migrations
 from constellation.graph.models import Node, NodeType
 from constellation.graph.service import GraphService
@@ -45,6 +46,6 @@ def seeded(svc):
 @pytest.fixture
 def client(seeded):
     app = FastAPI()
-    app.include_router(tasks_router.router)
-    app.dependency_overrides[tasks_router.get_graph_service] = lambda: seeded
+    app.include_router(board_routes.router)
+    app.dependency_overrides[graph_dependencies.get_graph_service] = lambda: seeded
     return TestClient(app)

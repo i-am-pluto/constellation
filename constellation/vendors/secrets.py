@@ -12,12 +12,8 @@ import os
 
 from cryptography.fernet import Fernet, InvalidToken
 
-KEY_ENV = "CONSTELLATION_SECRET_KEY"
-
-
-class SecretKeyMissing(RuntimeError):
-    def __init__(self) -> None:
-        super().__init__(f"{KEY_ENV} is not set: vendor logins cannot be stored until it is")
+from constellation.vendors.exceptions import SecretKeyMissing
+from constellation.vendors.models import KEY_ENV
 
 
 def _fernet() -> Fernet:

@@ -10,13 +10,11 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from constellation.vendors.local_server.exceptions import GitLabError
+
 TIMEOUT_S = 60
 # glab api flags that send a body or change the method: any of them turns a read into a write.
 WRITE_FLAGS = ("-X", "--method", "-f", "--raw-field", "-F", "--field", "--input")
-
-
-class GitLabError(RuntimeError):
-    pass
 
 
 def _iso(ts: datetime) -> str:

@@ -10,8 +10,9 @@ from constellation.connectors import catalog
 from constellation.graph.models import SOURCE_RE, Edge, Node, NodeType
 from constellation.graph.queries import low_confidence
 from constellation.questions.models import QuestionStatus
-from constellation.tools.catalog import (NUMBER, OBJECT, STRING, ToolCall, ToolDef, ToolFailure,
-                                         may_write_model_facts)
+from constellation.tools.catalog import NUMBER, OBJECT, STRING, may_write_model_facts
+from constellation.tools.models import ToolCall, ToolDef
+from constellation.tools.exceptions import ToolFailure
 
 MAX_LIST = 100
 MAX_SEARCH = 25

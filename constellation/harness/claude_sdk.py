@@ -18,8 +18,10 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ResultMessag
                               TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, query)
 
 from constellation.config import is_server_secret
-from constellation.harness.base import EventCallback, Readiness, RunRequest, RunResult, write_mcp_config
-from constellation.harness.model_access import ModelAccess, model_access
+from constellation.harness.ports import EventCallback
+from constellation.harness.models import ModelAccess, Readiness, RunRequest, RunResult
+from constellation.harness.mcp_config import write_mcp_config
+from constellation.harness.model_access import model_access
 from constellation.harness.stream import StreamMapper
 
 MODE = "claude-sdk"

@@ -10,17 +10,12 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from constellation.agents.store import AgentRun, AgentStore, agent_key
-from constellation.harness.base import EventCallback, HarnessRuntime, RunEvent, RunRequest, RunResult
+from constellation.agents.exceptions import AgentDisabled, AgentNotFound
+from constellation.agents.models import AgentRun
+from constellation.agents.store import AgentStore, agent_key
+from constellation.harness.ports import EventCallback, HarnessRuntime
+from constellation.harness.models import RunEvent, RunRequest, RunResult
 from constellation.harness.transcripts import PostgresTranscriptSink, truncate_text
-
-
-class AgentNotFound(LookupError):
-    pass
-
-
-class AgentDisabled(RuntimeError):
-    pass
 
 
 def _transcript_row(event: RunEvent) -> tuple[str, dict] | None:
@@ -39,17 +34,35 @@ def _transcript_row(event: RunEvent) -> tuple[str, dict] | None:
 
 async def run_agent(store: AgentStore, runtime: HarnessRuntime, key: str, request: RunRequest, *,
                     trigger: str = "manual", on_event: EventCallback | None = None) -> tuple[AgentRun, RunResult]:
-    agent_def = store.get_def(key)
-    if agent_def is None:
-        raise AgentNotFound(key)
-    if not agent_def.enabled:
-        raise AgentDisabled(key)
+    agent_def = _enabled_definition(store, key)
     request = request.model_copy(update={
         "system_prompt": request.system_prompt or agent_def.system_prompt,
         "max_turns": agent_def.max_turns, "max_budget_usd": agent_def.max_budget_usd,
         "model": request.model or agent_def.model})
     run = store.create_run(agent_key(agent_def), request.prompt[:2000], trigger)
-    sink = PostgresTranscriptSink(store.database_url, run.id)
+    result = await _run_recorded(store, runtime, run.id, request, on_event)
+    status, reason = _status_and_reason(agent_def, result)
+    finished = store.finish_run(
+        run.id, status=status, steps=result.turns, cost_usd=result.cost_usd,
+        outcome={"ok": result.ok, "output": result.output, "session_id": result.session_id,
+                 "error_code": result.error_code},
+        reason=reason)
+    return finished, result
+
+
+def _enabled_definition(store: AgentStore, key: str) -> Any:
+    agent_def = store.get_def(key)
+    if agent_def is None:
+        raise AgentNotFound(key)
+    if not agent_def.enabled:
+        raise AgentDisabled(key)
+    return agent_def
+
+
+async def _run_recorded(store: AgentStore, runtime: HarnessRuntime, run_id: str, request: RunRequest,
+                        on_event: EventCallback | None) -> RunResult:
+    """Run the request, writing its transcript. A cancelled run is closed as stopped and re-raised."""
+    sink = PostgresTranscriptSink(store.database_url, run_id)
     sink.append("user", {"text": request.prompt})
 
     async def record(event: RunEvent) -> None:
@@ -59,19 +72,12 @@ async def run_agent(store: AgentStore, runtime: HarnessRuntime, key: str, reques
             await on_event(event)
 
     try:
-        result = await runtime.run(request, record)
+        return await runtime.run(request, record)
     except asyncio.CancelledError:
-        store.finish_run(run.id, status="failed", steps=0, cost_usd=None, outcome={"ok": False}, reason="stopped")
+        store.finish_run(run_id, status="failed", steps=0, cost_usd=None, outcome={"ok": False}, reason="stopped")
         raise
     except Exception as exc:  # a runtime failure is recorded, not raised
-        result = RunResult(ok=False, error=f"{type(exc).__name__}: {exc}", error_code="harness_failed")
-    status, reason = _status_and_reason(agent_def, result)
-    finished = store.finish_run(
-        run.id, status=status, steps=result.turns, cost_usd=result.cost_usd,
-        outcome={"ok": result.ok, "output": result.output, "session_id": result.session_id,
-                 "error_code": result.error_code},
-        reason=reason)
-    return finished, result
+        return RunResult(ok=False, error=f"{type(exc).__name__}: {exc}", error_code="harness_failed")
 
 
 def _status_and_reason(agent_def: Any, result: RunResult) -> tuple[str, str | None]:

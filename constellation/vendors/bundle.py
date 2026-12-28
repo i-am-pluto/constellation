@@ -18,27 +18,15 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, Field
 
-from constellation.vendors.models import SkillInfo
+from constellation.vendors.exceptions import BundleError
+from constellation.vendors.models import PluginManifest, SkillInfo
 
 MAX_SKILL_BYTES = 256 * 1024
 PLUGIN_ROOT_VAR = "${CLAUDE_PLUGIN_ROOT}"
 PYTHON_VAR = "${CONSTELLATION_PYTHON}"
 GIT_SOURCE = re.compile(r"^(https://|ssh://|git@|file://)")
 FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(\n|\Z)", re.S)
-
-
-class BundleError(ValueError):
-    """The bundle cannot be used; the message says why in one sentence."""
-
-
-class PluginManifest(BaseModel):
-    name: str
-    description: str = ""
-    version: str | None = None
-    skills: list[SkillInfo] = Field(default_factory=list)
-    servers: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
 def _inside(root: Path, relative: str | Path) -> Path:
@@ -108,8 +96,8 @@ def _no_links_out(root: Path) -> None:
                 _inside(root, entry.relative_to(root))
 
 
-def read_plugin(path: Path) -> PluginManifest:
-    root = Path(path)
+def _read_manifest(root: Path) -> dict[str, Any]:
+    """plugin.json of a bundle that has no links out of it."""
     manifest_path = root / ".claude-plugin" / "plugin.json"
     if not manifest_path.is_file():
         raise BundleError(f"{root} has no .claude-plugin/plugin.json")
@@ -118,7 +106,10 @@ def read_plugin(path: Path) -> PluginManifest:
     manifest = _load_json(manifest_path, "plugin.json")
     if not isinstance(manifest, dict) or not manifest.get("name"):
         raise BundleError("plugin.json needs a name")
+    return manifest
 
+
+def _skills(root: Path, manifest: dict[str, Any]) -> list[SkillInfo]:
     skills_dir = manifest.get("skills", "skills")
     skills: list[SkillInfo] = []
     for folder in [skills_dir] if isinstance(skills_dir, str) else list(skills_dir):
@@ -126,7 +117,11 @@ def read_plugin(path: Path) -> PluginManifest:
         if base.is_dir():
             # Skills may be nested (skills/notion/<name>/SKILL.md), as Claude Code allows.
             skills += [_skill(root / Path(folder) / p.relative_to(base), root) for p in sorted(base.rglob("SKILL.md"))]
+    return skills
 
+
+def _declared_servers(root: Path, manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Servers inline in plugin.json (or the file it names), overridden by .mcp.json."""
     servers: dict[str, dict[str, Any]] = {}
     inline = manifest.get("mcpServers")
     if isinstance(inline, str):
@@ -136,6 +131,14 @@ def read_plugin(path: Path) -> PluginManifest:
     mcp_json = root / ".mcp.json"
     if mcp_json.is_file():
         servers.update(_servers(_load_json(_inside(root, ".mcp.json"), ".mcp.json"), root, ".mcp.json"))
+    return servers
+
+
+def read_plugin(path: Path) -> PluginManifest:
+    root = Path(path)
+    manifest = _read_manifest(root)
+    skills = _skills(root, manifest)
+    servers = _declared_servers(root, manifest)
     return PluginManifest(name=str(manifest["name"]), description=str(manifest.get("description") or ""),
                           version=manifest.get("version"), skills=skills, servers=servers)
 

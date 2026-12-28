@@ -4,8 +4,8 @@ import yaml
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.api.routers import backstage as router_mod
-from constellation.api.routers.graph import get_graph_service
+from constellation.scanners.backstage import routes as backstage_routes
+from constellation.graph.dependencies import get_graph_service
 from constellation.graph.models import Edge, EdgeType, Node, NodeType
 from constellation.scanners.backstage.generate import generate_catalog_info
 from constellation.scanners.backstage.parse import parse_catalog
@@ -104,7 +104,7 @@ def test_missing_owner_and_non_application():
 
 def client(tmp_path, root=True):
     app = FastAPI()
-    app.include_router(router_mod.router)
+    app.include_router(backstage_routes.router)
     app.dependency_overrides[get_graph_service] = lambda: graph()
     if root:
         app.state.backstage_repo_root = tmp_path

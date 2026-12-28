@@ -4,9 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import pages_jobs
-from constellation.onboarding.jobs import Job, Step
-from constellation.sessions.models import SessionEvent
+from constellation.sessions import dependencies as session_dependencies
+from constellation.sessions.models import Job, SessionEvent, Step
 
 T0 = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
 SKIP_MSG = "Set one of ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to enable layer 2."
@@ -54,9 +53,9 @@ def ev(seq, typ, payload):
 
 def client(jobs, transcripts=None):
     app = create_app()
-    app.dependency_overrides[pages_jobs.get_page_jobs] = lambda: jobs
+    app.dependency_overrides[session_dependencies.get_page_jobs] = lambda: jobs
     reader = None if transcripts is None else (lambda rid: transcripts.get(rid, []))
-    app.dependency_overrides[pages_jobs.get_transcript_reader] = lambda: reader
+    app.dependency_overrides[session_dependencies.get_transcript_reader] = lambda: reader
     return TestClient(app)
 
 

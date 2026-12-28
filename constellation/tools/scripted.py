@@ -18,8 +18,11 @@ import asyncio
 import json
 from typing import Any
 
-from constellation.harness.base import EventCallback, Readiness, RunEvent, RunRequest, RunResult
-from constellation.tools.catalog import ToolCall, ToolFailure, tools_for
+from constellation.harness.ports import EventCallback
+from constellation.harness.models import Readiness, RunEvent, RunRequest, RunResult
+from constellation.tools.models import RunContext, ToolCall
+from constellation.tools.exceptions import ToolFailure
+from constellation.tools.catalog import tools_for
 from constellation.tools.run_tokens import RunTokens
 
 Step = tuple[Any, ...]
@@ -51,17 +54,7 @@ class ScriptedRuntime:
                 await emit(RunEvent(kind="text_delta", data={"text": step[1]}))
             elif step[0] == "tool":
                 _, name, args = step
-                assert f"mcp__constellation__{name}" in request.allowed_tools, name
-                await emit(RunEvent(kind="tool_use", data={
-                    "id": f"t{n}", "name": f"mcp__constellation__{name}", "input": args}))
-                tool = next(t for t in tools_for(context) if t.name == name)
-                try:
-                    result, is_error = tool.handler(ToolCall(self.services, context, args)), False
-                except ToolFailure as exc:
-                    result, is_error = str(exc), True
-                self.tool_results.append(result)
-                await emit(RunEvent(kind="tool_result", data={
-                    "tool_use_id": f"t{n}", "is_error": is_error, "text": json.dumps(result)}))
+                await self._call_tool(request, context, f"t{n}", name, args, emit)
             elif step[0] == "sleep":
                 await asyncio.sleep(step[1])
             elif step[0] == "fail":
@@ -71,6 +64,20 @@ class ScriptedRuntime:
         if text:
             await emit(RunEvent(kind="text", data={"text": "".join(text)}))
         return RunResult(ok=True, output="".join(text), turns=1, session_id=request.session_id or "session-1")
+
+    async def _call_tool(self, request: RunRequest, context: RunContext, call_id: str, name: str,
+                         args: dict[str, Any], emit: EventCallback) -> None:
+        assert f"mcp__constellation__{name}" in request.allowed_tools, name
+        await emit(RunEvent(kind="tool_use", data={
+            "id": call_id, "name": f"mcp__constellation__{name}", "input": args}))
+        tool = next(t for t in tools_for(context) if t.name == name)
+        try:
+            result, is_error = tool.handler(ToolCall(self.services, context, args)), False
+        except ToolFailure as exc:
+            result, is_error = str(exc), True
+        self.tool_results.append(result)
+        await emit(RunEvent(kind="tool_result", data={
+            "tool_use_id": call_id, "is_error": is_error, "text": json.dumps(result)}))
 
 
 async def _noop(_event: RunEvent) -> None:

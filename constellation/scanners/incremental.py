@@ -9,66 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
 
-from constellation.scanners.base import RepoContext
+from constellation.scanners.models import ChangeSet, RepoContext
+from constellation.scanners.ports import ScanStateStore
 from constellation.scanners.walker import DEFAULT_MAX_FILE_BYTES, walk_repo
-
-
-@dataclass(frozen=True)
-class ChangeSet:
-    scan_id: str
-    added: list[str] = field(default_factory=list)
-    changed: list[str] = field(default_factory=list)
-    deleted: list[str] = field(default_factory=list)
-    first_scan: bool = False
-
-    @property
-    def touched(self) -> list[str]:
-        """Files to (re)parse: added + changed (deleted files no longer exist)."""
-        return sorted(self.added + self.changed)
-
-    @property
-    def empty(self) -> bool:
-        return not (self.added or self.changed or self.deleted)
-
-
-class ScanStateStore(Protocol):
-    def load(self, repo_id: str) -> dict[str, str]: ...
-    def replace(self, repo_id: str, scan_id: str, hashes: dict[str, str]) -> None: ...
-
-
-class MemoryScanStateStore:
-    def __init__(self) -> None:
-        self._data: dict[str, dict[str, str]] = {}
-
-    def load(self, repo_id: str) -> dict[str, str]:
-        return dict(self._data.get(repo_id, {}))
-
-    def replace(self, repo_id: str, scan_id: str, hashes: dict[str, str]) -> None:
-        self._data[repo_id] = dict(hashes)
-
-
-class PostgresScanStateStore:
-    """Backed by the scan_state table (migration 002). Takes an open psycopg 3 connection."""
-
-    def __init__(self, conn) -> None:
-        self._conn = conn
-
-    def load(self, repo_id: str) -> dict[str, str]:
-        with self._conn.cursor() as cur:
-            cur.execute("SELECT path, content_hash FROM scan_state WHERE repo_id = %s", (repo_id,))
-            return {p: h for p, h in cur.fetchall()}
-
-    def replace(self, repo_id: str, scan_id: str, hashes: dict[str, str]) -> None:
-        with self._conn.transaction(), self._conn.cursor() as cur:
-            cur.execute("DELETE FROM scan_state WHERE repo_id = %s", (repo_id,))
-            cur.executemany(
-                "INSERT INTO scan_state (repo_id, path, content_hash, scan_id) VALUES (%s, %s, %s, %s)",
-                [(repo_id, p, h, scan_id) for p, h in hashes.items()],
-            )
 
 
 def hash_file(path: Path) -> str:

@@ -14,11 +14,11 @@ from constellation.graph.migrate import run_migrations
 from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
 from constellation.tools.scripted import ScriptedRuntime
-from constellation.onboarding.jobs import JobStore
+from constellation.sessions.jobs import JobStore
 from constellation.questions.service import QuestionService
 from constellation.sessions.store import PostgresEventLog
 from constellation.tools.run_tokens import RunTokens
-from constellation.tools.server import ToolServices
+from constellation.tools.models import ToolServices
 from constellation.vendors.store import VendorStore
 
 DB_URL = os.environ.get("GRAPH_TEST_DATABASE_URL",

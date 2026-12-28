@@ -34,30 +34,6 @@ Settings read from the environment.
 ### Owns
 - env `DATABASE_URL`, `CONSTELLATION_BACKSTAGE_ROOT`, `CONSTELLATION_HOST`, `CONSTELLATION_PORT`, `CONSTELLATION_ORG_EMAIL_DOMAINS`, `CONSTELLATION_ALLOWED_HOSTS`, `CONSTELLATION_DATA_DIR`
 
-## directories
-
-Context directories: one repository that describes many applications.
-
-### Exposes
-- `CATALOG_ID` — the catalog id of the directory connector
-- `CATEGORY` — the vendor category `directory`
-- `add` — add or change a context directory
-- `check_location` — validate a directory URL or folder
-- `existing` — the directory of a name, or None
-- `node_id` — the connector node of a directory
-- `visible_to` — the directories an application may read
-
-### Uses
-- `config`: `data_dir`
-- `connectors`: `catalog.catalog_entry`
-- `graph`: `models.user_source`
-- `safe_files`: `validate_repo_url`
-- `vendors`: `service.add`, `service.slug`, `store.VendorNotFound`
-
-### Owns
-- files `<data dir>/directories/<id>/` (cloned directories)
-- env `CONSTELLATION_REPOS_ROOT`
-
 ## links
 
 How applications talk to each other, through `interface` nodes.

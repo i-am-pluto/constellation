@@ -14,13 +14,13 @@ from typing import Any
 from constellation.agents.models import AgentDef
 from constellation.agents.runner import run_agent
 from constellation.tools.assembly import run_assembly
-from constellation.harness.base import RunEvent, RunRequest
+from constellation.harness.models import RunRequest, RunResult
 from constellation.graph.privacy import GraphGrantStore
-from constellation.loops.store import Loop
+from constellation.loops.models import Loop
+from constellation.loops.tool_log import ToolLog
 from constellation.redaction import scrub, scrub_obj
 from constellation.sessions.models import EventType
-from constellation.tools.catalog import CONSTELLATION_SERVER_PREFIX, call_summary, short_tool_name
-from constellation.tools.run_tokens import RunContext
+from constellation.tools.models import RunContext
 from constellation.tools.server import run_access
 
 MAX_REPORT_CHARS = 40_000
@@ -41,6 +41,16 @@ propose_vendor_action; a person decides later.
 - Keep it short. Never repeat secrets or tokens."""
 
 
+def _judge(result: RunResult, outcomes: list[bool]) -> tuple[str, str]:
+    """The report's status and body; status comes from the tool calls, not from what the model says."""
+    if not result.ok:
+        raise RuntimeError(result.error or "the run failed")
+    body = (result.output or "").strip() or "The agent returned an empty report."
+    if not any(outcomes):
+        return "no_data", f"{NOTHING_READ}\n\n{body}"
+    return ("ok" if all(outcomes) else "partial"), body
+
+
 class LoopRunner:
     def __init__(self, *, graph: Any, loops: Any, runtime: Any, services: Any, tokens: Any, base_url: str,
                  agents: Any, events: Any) -> None:
@@ -56,52 +66,32 @@ class LoopRunner:
         return status
 
     async def _run_one(self, loop: Loop, app_id: str) -> str:
-        reads: list[str] = []
-        outcomes: list[bool] = []
+        log = ToolLog()
         run_id = None
         try:
-            application = self.graph.get_node(app_id)
-            if application is None:
-                raise ValueError(f"{app_id} is no longer in the graph")
-            agent = AgentDef(id=f"agent:{loop.id}", name=loop.name, system_prompt=PERSONA, max_turns=30,
-                             max_budget_usd=loop.max_budget_usd)
-            self.agents.save_def(agent)
-            run, result = await self._agent_run(loop, application, reads, outcomes)
+            run, result = await self._run_for_application(loop, app_id, log)
             run_id = run.id
-            if not result.ok:
-                raise RuntimeError(result.error or "the run failed")
-            body = (result.output or "").strip() or "The agent returned an empty report."
-            if not any(outcomes):
-                status, body = "no_data", f"{NOTHING_READ}\n\n{body}"
-            else:
-                status = "ok" if all(outcomes) else "partial"
+            status, body = _judge(result, log.outcomes)
         except Exception as exc:  # whatever went wrong is the report
             status, body = "failed", f"**The run failed:** {type(exc).__name__}: {exc}"
-        sources = "\n".join(reads) or "- none"
+        sources = "\n".join(log.reads) or "- none"
         markdown = scrub(f"{body[:MAX_REPORT_CHARS]}\n\n## Tool calls made\n\n{sources}")
         self.loops.add_report(loop.id, application_id=app_id, run_id=run_id, status=status, markdown=markdown)
         return status
 
-    async def _agent_run(self, loop: Loop, application: Any, reads: list[str], outcomes: list[bool]):
+    async def _run_for_application(self, loop: Loop, app_id: str, log: ToolLog):
+        application = self.graph.get_node(app_id)
+        if application is None:
+            raise ValueError(f"{app_id} is no longer in the graph")
+        agent = AgentDef(id=f"agent:{loop.id}", name=loop.name, system_prompt=PERSONA, max_turns=30,
+                         max_budget_usd=loop.max_budget_usd)
+        self.agents.save_def(agent)
+        return await self._agent_run(loop, application, log)
+
+    async def _agent_run(self, loop: Loop, application: Any, log: ToolLog):
         context = RunContext(run_id=uuid.uuid4().hex, chat_id=loop.chat_id, loop_id=loop.id,
                              application_id=application.id)
-        calls: dict[str, str] = {}
-
-        async def on_event(event: RunEvent) -> None:
-            data = event.data
-            name = str(data.get("name", ""))
-            if event.kind == "tool_use" and name.startswith("mcp__") and not name.startswith(CONSTELLATION_SERVER_PREFIX):
-                calls[str(data.get("id"))] = f"{short_tool_name(name)} {call_summary(data.get('input'))}".strip()
-            elif event.kind == "tool_result" and str(data.get("tool_use_id")) in calls:
-                failed = bool(data.get("is_error"))
-                outcomes.append(not failed)
-                reads.append(f"- {calls[str(data.get('tool_use_id'))]}: {'failed' if failed else 'ok'}")
-
-        prompt = f"Task: {loop.instruction}\n\nApplication: {application.name} ({application.id})"
-        previous = self.loops.previous_report(loop.id, application.id)
-        if previous is not None:
-            prompt += (f"\n\nThe previous report, from {previous.created_at:%Y-%m-%d %H:%M %Z}, for comparison:\n"
-                       f"<previous_report>\n{previous.markdown[:MAX_PREVIOUS_CHARS]}\n</previous_report>")
+        prompt = self._task_prompt(loop, application)
         with run_access(self.tokens, self.base_url, context) as constellation_server:
             assembly = await run_assembly(self.graph, self.services.vendors, context, constellation_server,
                                           granted=GraphGrantStore(self.graph).is_granted)
@@ -110,7 +100,15 @@ class LoopRunner:
                 mcp_servers=assembly.mcp_servers, plugin_dirs=assembly.plugin_dirs,
                 allowed_tools=assembly.allowed_tools, disallowed_tools=assembly.disallowed_tools)
             return await run_agent(self.agents, self.runtime, loop.id, request, trigger="schedule",
-                                   on_event=on_event)
+                                   on_event=log.on_event)
+
+    def _task_prompt(self, loop: Loop, application: Any) -> str:
+        prompt = f"Task: {loop.instruction}\n\nApplication: {application.name} ({application.id})"
+        previous = self.loops.previous_report(loop.id, application.id)
+        if previous is not None:
+            prompt += (f"\n\nThe previous report, from {previous.created_at:%Y-%m-%d %H:%M %Z}, for comparison:\n"
+                       f"<previous_report>\n{previous.markdown[:MAX_PREVIOUS_CHARS]}\n</previous_report>")
+        return prompt
 
     def _proposal_ids(self, loop: Loop) -> set[str]:
         return {p.id for p in self.services.proposals.list_for_chat(loop.chat_id)} if loop.chat_id else set()

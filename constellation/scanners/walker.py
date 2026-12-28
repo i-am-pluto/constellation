@@ -5,10 +5,9 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from constellation.scanners.base import RepoContext
+from constellation.scanners.models import FileEntry, RepoContext
 
 DEFAULT_MAX_FILE_BYTES = 1_000_000
 ALWAYS_SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv"}
@@ -19,13 +18,6 @@ _EXT_KIND = {
     ".tf": "terraform", ".tfvars": "terraform", ".sql": "sql", ".md": "markdown",
     ".json": "json", ".toml": "toml", ".sh": "shell",
 }
-
-
-@dataclass(frozen=True)
-class FileEntry:
-    path: str  # posix, relative to root
-    size: int
-    kind: str  # classification, see classify()
 
 
 def classify(rel_path: str) -> str:
@@ -79,31 +71,28 @@ class GitIgnore:
     def _compile(pat: str, anchored: bool) -> re.Pattern[str]:
         out, i = "", 0
         while i < len(pat):
-            c = pat[i]
-            if pat.startswith("**/", i):
-                out += "(?:.*/)?"
-                i += 3
-                continue
-            if pat.startswith("**", i):
-                out += ".*"
-                i += 2
-                continue
-            if c == "*":
-                out += "[^/]*"
-            elif c == "?":
-                out += "[^/]"
-            elif c == "[":
-                j = pat.find("]", i + 1)
-                if j == -1:
-                    out += re.escape(c)
-                else:
-                    out += "[" + pat[i + 1:j].replace("\\", "\\\\").replace("!", "^", 1) + "]"
-                    i = j
-            else:
-                out += re.escape(c)
-            i += 1
+            piece, i = GitIgnore._translate_at(pat, i)
+            out += piece
         prefix = "" if anchored else "(?:.*/)?"
         return re.compile(prefix + out + r"\Z")
+
+    @staticmethod
+    def _translate_at(pat: str, i: int) -> tuple[str, int]:
+        """(regex for the glob token at `i`, index after it)."""
+        if pat.startswith("**/", i):
+            return "(?:.*/)?", i + 3
+        if pat.startswith("**", i):
+            return ".*", i + 2
+        c = pat[i]
+        if c == "*":
+            return "[^/]*", i + 1
+        if c == "?":
+            return "[^/]", i + 1
+        if c == "[":
+            j = pat.find("]", i + 1)
+            if j != -1:
+                return "[" + pat[i + 1:j].replace("\\", "\\\\").replace("!", "^", 1) + "]", j + 1
+        return re.escape(c), i + 1
 
     def ignored(self, rel: str, is_dir: bool) -> bool:
         result = False
@@ -124,34 +113,33 @@ class GitIgnore:
 def walk_repo(root: Path | str, max_file_bytes: int = DEFAULT_MAX_FILE_BYTES) -> list[FileEntry]:
     """Return regular files (sorted by path) not ignored by .gitignore, within the size limit.
     Symlinks are not followed."""
-    root = Path(root)
-    ignore = GitIgnore()
     entries: list[FileEntry] = []
-
-    def visit(dir_rel: str) -> None:
-        d = root / dir_rel if dir_rel else root
-        gi = d / ".gitignore"
-        if gi.is_file():
-            ignore.add_file(dir_rel, gi.read_text(encoding="utf-8", errors="replace"))
-        for name in sorted(os.listdir(d)):
-            rel = f"{dir_rel}/{name}" if dir_rel else name
-            full = d / name
-            if full.is_symlink():
-                continue
-            if full.is_dir():
-                if name in ALWAYS_SKIP_DIRS or ignore.ignored(rel, True):
-                    continue
-                visit(rel)
-            elif full.is_file():
-                if ignore.ignored(rel, False):
-                    continue
-                size = full.stat().st_size
-                if size > max_file_bytes:
-                    continue
-                entries.append(FileEntry(rel, size, classify(rel)))
-
-    visit("")
+    _walk_dir(Path(root), "", GitIgnore(), max_file_bytes, entries)
     return entries
+
+
+def _walk_dir(root: Path, dir_rel: str, ignore: GitIgnore, max_file_bytes: int,
+              entries: list[FileEntry]) -> None:
+    d = root / dir_rel if dir_rel else root
+    gi = d / ".gitignore"
+    if gi.is_file():
+        ignore.add_file(dir_rel, gi.read_text(encoding="utf-8", errors="replace"))
+    for name in sorted(os.listdir(d)):
+        rel = f"{dir_rel}/{name}" if dir_rel else name
+        full = d / name
+        if full.is_symlink():
+            continue
+        if full.is_dir():
+            if name in ALWAYS_SKIP_DIRS or ignore.ignored(rel, True):
+                continue
+            _walk_dir(root, rel, ignore, max_file_bytes, entries)
+        elif full.is_file():
+            if ignore.ignored(rel, False):
+                continue
+            size = full.stat().st_size
+            if size > max_file_bytes:
+                continue
+            entries.append(FileEntry(rel, size, classify(rel)))
 
 
 def _git(root: Path, *args: str) -> str | None:

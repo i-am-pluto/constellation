@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from constellation.graph.models import EDGE_TYPE_REGISTRY, source_rank
+from constellation.graph.edge_type_registry import EDGE_TYPE_REGISTRY
+from constellation.graph.models import source_rank
 from constellation.scanners.docs.scanner import DocsScanner
 from constellation.scanners.registry import discover
 from constellation.scanners.walker import build_repo_context

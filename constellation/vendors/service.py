@@ -13,12 +13,11 @@ from urllib.parse import urlparse
 
 from constellation.config import data_dir
 from constellation.redaction import scrub
-from constellation.vendors import bundle
-from constellation.vendors import client as vendor_client
-from constellation.vendors.client import LoginExpired
-from constellation.vendors.inspect import NeedsLogin, list_tools, merge_inspection
+from constellation.vendors import bundle, client as vendor_client
+from constellation.vendors.exceptions import BundleError, LoginExpired, NeedsLogin, VendorExists
+from constellation.vendors.inspect import list_tools, merge_inspection
 from constellation.vendors.models import ToolAccess, Vendor, VendorKind, VendorTool
-from constellation.vendors.store import VendorExists, VendorStore
+from constellation.vendors.store import VendorStore
 
 INSPECT_TIMEOUT_S = 45
 
@@ -33,19 +32,19 @@ def vendors_dir() -> Path:
 
 def new_vendor(*, source: str, kind: VendorKind, name: str | None = None, categories: list[str] | None = None,
                ref: str | None = None, subdir: str | None = None, subtype: str | None = None) -> Vendor:
-    """Build a vendor from its source; a plugin is fetched and read now (raises bundle.BundleError).
+    """Build a vendor from its source; a plugin is fetched and read now (raises BundleError).
     `subtype` is the catalog id it was added from."""
     if kind == "mcp":
         parsed = urlparse(source)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise bundle.BundleError("an MCP vendor's source must be the server's http(s) URL")
+            raise BundleError("an MCP vendor's source must be the server's http(s) URL")
         vendor_id = slug(name or parsed.hostname or source)
         return Vendor(id=vendor_id, name=name or vendor_id, kind=kind, source=source, categories=categories or [],
                       subtype=subtype, servers={vendor_id: {"type": "http", "url": source}})
     fetched = bundle.fetch(source, vendors_dir() / ".staging", uuid.uuid4().hex, ref=ref, subdir=subdir)
     try:
         manifest = bundle.read_plugin(fetched)
-    except bundle.BundleError:
+    except BundleError:
         shutil.rmtree(fetched, ignore_errors=True)
         raise
     vendor_id = slug(name or manifest.name)
@@ -73,6 +72,18 @@ async def inspect(vendor: Vendor, prepare: Any = None, auth_for: Any = None) -> 
     """
     if vendor.status == "disabled":
         return vendor
+    found, status, error, login_kind = await _list_server_tools(vendor, prepare, auth_for)
+    update: dict[str, Any] = {"status": status, "error": error, "auth": login_kind,
+                              "checked_at": datetime.now(timezone.utc)}
+    if status == "ready":
+        tools, drift = merge_inspection(vendor.tools, found)
+        update |= {"tools": tools, "drift": drift}
+    return vendor.model_copy(update=update)
+
+
+async def _list_server_tools(vendor: Vendor, prepare: Any, auth_for: Any
+                             ) -> tuple[list[VendorTool], str, str | None, str]:
+    """(tools found, vendor status, error, login kind) after asking each server in turn."""
     found: list[VendorTool] = []
     status, error, login_kind = "ready", None, vendor.auth
     for server_name, server in vendor.servers.items():
@@ -88,12 +99,7 @@ async def inspect(vendor: Vendor, prepare: Any = None, auth_for: Any = None) -> 
         except Exception as exc:  # unreachable, bad config, server crash: shown on the vendor, not raised
             status, error = "error", scrub(f"{server_name}: {type(exc).__name__}: {exc}")[:500]
             break
-    update: dict[str, Any] = {"status": status, "error": error, "auth": login_kind,
-                              "checked_at": datetime.now(timezone.utc)}
-    if status == "ready":
-        tools, drift = merge_inspection(vendor.tools, found)
-        update |= {"tools": tools, "drift": drift}
-    return vendor.model_copy(update=update)
+    return found, status, error, login_kind
 
 
 def refetch(vendor: Vendor) -> Vendor:

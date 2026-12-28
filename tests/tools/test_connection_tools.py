@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from constellation.graph.models import Edge, Node
-from constellation.tools.catalog import ToolCall, ToolFailure
+from constellation.tools.models import RunContext, ToolCall
+from constellation.tools.exceptions import ToolFailure
 from constellation.tools.connection_tools import list_connections, load_connection, propose_vendor_action
-from constellation.tools.run_tokens import RunContext
 from constellation.vendors.models import Vendor, VendorTool
 from constellation.vendors.store import VendorStore
 

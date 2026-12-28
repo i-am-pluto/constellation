@@ -8,6 +8,7 @@ import subprocess
 from typing import Any
 
 from constellation.redaction import scrub
+from constellation.vendors.local_server.exceptions import KubectlError, ReadOnlyViolation
 
 READ_ONLY_VERBS = frozenset({"get", "describe", "logs", "top", "events"})
 # Flags that would change credentials or the target cluster; those come from the vendor's settings only.
@@ -16,14 +17,6 @@ BLOCKED_FLAGS = ("--token", "--kubeconfig", "--context", "--cluster", "--user", 
                  "--server", "-s", "--insecure-skip-tls-verify", "--certificate-authority", "--tls-server-name",
                  "--raw")  # --raw reads any API path, secrets included
 BLOCKED_KINDS = frozenset({"secret", "secrets"})  # never surface credentials
-
-
-class KubectlError(RuntimeError):
-    pass
-
-
-class ReadOnlyViolation(ValueError):
-    pass
 
 
 def run_command(argv: list[str], env: dict[str, str]) -> tuple[int, str, str]:

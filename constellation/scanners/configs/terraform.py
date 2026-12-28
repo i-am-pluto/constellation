@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import re
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from constellation.graph.models import EdgeType, NodeType
-from constellation.scanners.configs.common import EXPLICIT, HINT, Builder, ConfigScanner, dir_of, slug
+from constellation.scanners.configs.builder import EXPLICIT, HINT, Builder
+from constellation.scanners.configs.config_scanner import ConfigScanner
+from constellation.scanners.configs.naming import dir_of, slug
+from constellation.scanners.walker import walk_repo
 
 CLUSTER_TYPES = {"aws_eks_cluster": "eks", "google_container_cluster": "gke", "azurerm_kubernetes_cluster": "aks"}
 QUEUE_TYPES = {"aws_sqs_queue", "aws_sns_topic", "aws_mq_broker", "aws_msk_cluster", "google_pubsub_topic",
@@ -63,17 +66,24 @@ class TerraformScanner(ConfigScanner):
         return PurePosixPath(rel).suffix == ".tf"
 
     def scan(self, repo_ctx, changed_files=None):
-        # one Deployment per directory aggregates all its .tf files, so re-parse whole touched dirs
-        from pathlib import Path
-        from constellation.scanners.walker import walk_repo
+        b = Builder(self.name)
+        by_dir = self._collect_by_directory(repo_ctx, self._files_to_parse(repo_ctx, changed_files), b)
+        for d, agg in sorted(by_dir.items()):
+            self._add_deployment(repo_ctx, d, agg, b)
+        return b.result()
 
+    def _files_to_parse(self, repo_ctx, changed_files) -> list[str]:
+        """One Deployment per directory aggregates all its .tf files, so whole touched dirs are re-parsed."""
         all_tf = [e.path for e in walk_repo(repo_ctx.root) if self.matches(e.path)]
         if changed_files is not None:
             dirs = {dir_of(p) for p in changed_files if self.matches(p)}
             all_tf = [p for p in all_tf if dir_of(p) in dirs]
-        b = Builder(self.name)
+        return all_tf
+
+    def _collect_by_directory(self, repo_ctx, paths: list[str], b: Builder) -> dict[str, dict]:
+        """Resources and modules per directory; each is also recorded as a code fact."""
         by_dir: dict[str, dict] = {}
-        for rel in sorted(all_tf):
+        for rel in sorted(paths):
             text = (Path(repo_ctx.root) / rel).read_text(encoding="utf-8", errors="replace")
             info = parse_terraform(text)
             agg = by_dir.setdefault(dir_of(rel), {"resources": [], "modules": []})
@@ -83,21 +93,22 @@ class TerraformScanner(ConfigScanner):
                     fkind = "terraform_resource" if kind == "resources" else "terraform_module"
                     key = f"{item['type']}.{item['name']}" if kind == "resources" else item["name"]
                     b.fact(repo_ctx.repo_id, fkind, f"{dir_of(rel) or '.'}:{key}", rel, item, EXPLICIT)
-        for d, agg in sorted(by_dir.items()):
-            res = agg["resources"]
-            clusters = [r for r in res if r["type"] in CLUSTER_TYPES]
-            props = {
-                "kind": "terraform", "path": d or ".",
-                "modules": sorted({m["source"] or m["name"] for m in agg["modules"]}),
-                "clusters": sorted(r["name"] for r in clusters),
-                "queues": sorted(r["name"] for r in res if r["type"] in QUEUE_TYPES),
-                "buckets": sorted(r["name"] for r in res if r["type"] in BUCKET_TYPES),
-                "resource_count": len(res),
-            }
-            dep = b.node(NodeType.DEPLOYMENT, f"{slug(repo_ctx.name)}:tf:{slug(d)}",
-                         f"{repo_ctx.name} terraform {d or '.'}", props, EXPLICIT)
-            for sub in sorted({CLUSTER_TYPES[r["type"]] for r in clusters}):
-                b.edge(EdgeType.HOSTED_IN, dep, b.connector("runtime", sub, HINT), HINT)
-            if any(r["type"] in SEARCH_TYPES for r in res):
-                b.edge(EdgeType.LOGS_IN, dep, b.connector("logs", "opensearch", HINT), HINT)
-        return b.result()
+        return by_dir
+
+    def _add_deployment(self, repo_ctx, d: str, agg: dict, b: Builder) -> None:
+        res = agg["resources"]
+        clusters = [r for r in res if r["type"] in CLUSTER_TYPES]
+        props = {
+            "kind": "terraform", "path": d or ".",
+            "modules": sorted({m["source"] or m["name"] for m in agg["modules"]}),
+            "clusters": sorted(r["name"] for r in clusters),
+            "queues": sorted(r["name"] for r in res if r["type"] in QUEUE_TYPES),
+            "buckets": sorted(r["name"] for r in res if r["type"] in BUCKET_TYPES),
+            "resource_count": len(res),
+        }
+        dep = b.node(NodeType.DEPLOYMENT, f"{slug(repo_ctx.name)}:tf:{slug(d)}",
+                     f"{repo_ctx.name} terraform {d or '.'}", props, EXPLICIT)
+        for sub in sorted({CLUSTER_TYPES[r["type"]] for r in clusters}):
+            b.edge(EdgeType.HOSTED_IN, dep, b.connector("runtime", sub, HINT), HINT)
+        if any(r["type"] in SEARCH_TYPES for r in res):
+            b.edge(EdgeType.LOGS_IN, dep, b.connector("logs", "opensearch", HINT), HINT)

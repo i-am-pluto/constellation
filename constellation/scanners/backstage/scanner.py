@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from constellation.scanners.backstage.parse import SCANNER_NAME, parse_catalog
-from constellation.scanners.base import RepoContext, ScanResult, Scanner
+from constellation.scanners.models import RepoContext, ScanResult
+from constellation.scanners.ports import Scanner
 from constellation.scanners.walker import classify, walk_repo
 
 

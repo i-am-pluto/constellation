@@ -8,45 +8,11 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
-from constellation.loops.schedule import Schedule, next_run
+from constellation.loops.models import Loop, LoopSpec, Report
+from constellation.loops.schedule import next_run
 from constellation.redaction import new_id
-
-MAX_BUDGET_USD = 3.0  # per application and run: the same cap a chat turn has
-
-
-class LoopSpec(BaseModel):
-    """What a person accepts."""
-
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    name: str = Field(min_length=1, max_length=120)
-    instruction: str = Field(min_length=1, max_length=4000)
-    application_ids: list[str] = Field(min_length=1, max_length=20)
-    schedule: Schedule
-    max_budget_usd: float = Field(default=MAX_BUDGET_USD, gt=0, le=MAX_BUDGET_USD)
-
-
-class Loop(LoopSpec):
-    id: str
-    chat_id: str | None = None
-    enabled: bool = True
-    running: bool = False
-    next_run_at: datetime
-    last_run_at: datetime | None = None
-    last_status: str | None = None
-    created_at: datetime
-
-
-class Report(BaseModel):
-    id: str
-    loop_id: str
-    application_id: str | None = None
-    run_id: str | None = None
-    status: str  # ok | partial | no_data | failed
-    markdown: str
-    created_at: datetime
 
 
 def _now() -> datetime:

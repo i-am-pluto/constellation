@@ -10,9 +10,9 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from constellation.sessions import event_stream
 from constellation.api.app import create_app
-from constellation.api.routers import agents as agents_router
-from constellation.api.routers import sessions as sessions_router
+from constellation.agents import dependencies as agent_dependencies
 from constellation.graph.migrate import run_migrations
 from constellation.graph.models import Node, NodeType
 from constellation.tools.scripted import ScriptedRuntime
@@ -45,7 +45,7 @@ def env(db_url, monkeypatch):
         conn.execute(TRUNCATE)
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "http://constellation.test")
-    agents_router._default_store = None
+    agent_dependencies._default_store = None
     app = create_app()
     runtime = ScriptedRuntime(app.state.run_tokens, app.state.tool_services, scripts=[])
     app.state.harness_runtime = runtime
@@ -283,8 +283,8 @@ def test_answer_proposal_and_session_answer_route(env):
 
 
 def test_events_route_never_ends_for_chat_and_resume_returns_to_idle(env, monkeypatch):
-    monkeypatch.setattr(sessions_router, "HEARTBEAT_SECONDS", 0.05)
-    monkeypatch.setattr(sessions_router, "POLL_SECONDS", 0.02)
+    monkeypatch.setattr(event_stream, "HEARTBEAT_SECONDS", 0.05)
+    monkeypatch.setattr(event_stream, "POLL_SECONDS", 0.02)
     chat_id = env.client.post("/api/chat", json={}).json()["id"]
     send_and_wait(env, chat_id, "hi", [("delta", "done")])
     env.jobs.set_status(chat_id, "interrupted")  # unlike an onboarding job, a chat stream still never ends

@@ -9,7 +9,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from constellation.graph.models import Node, NodeType
-from constellation.onboarding.orchestrator import seed_graph
+from constellation.onboarding.seeding import seed_graph
 from tests.e2e.conftest import (APP_ID, CONN, EDGE_ID, FIXTURE, QUESTION_TEXT, fresh_app,
                                 onboarding_script)
 

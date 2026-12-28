@@ -3,12 +3,13 @@
 The model runtimes (Claude Code, Claude SDK) and their transcripts.
 
 ## Exposes
-- `base.EventCallback` — the type of a run event listener
-- `base.HarnessRuntime` — the interface every model runtime implements
-- `base.Readiness` — whether a runtime can run, and why not
-- `base.RunEvent` — one streamed event of a run
-- `base.RunRequest` — what one run is given: prompts, servers, tool permissions
-- `base.RunResult` — how a run ended
+- `dependencies.get_harness_runtime` — dependency: the harness runtime
+- `models.Readiness` — whether a runtime can run, and why not
+- `models.RunEvent` — one streamed event of a run
+- `models.RunRequest` — what one run is given: prompts, servers, tool permissions
+- `models.RunResult` — how a run ended
+- `ports.EventCallback` — the type of a run event listener
+- `ports.HarnessRuntime` — the interface every model runtime implements
 - `select.runtime_from_env` — the runtime named by `CONSTELLATION_HARNESS`
 - `transcripts.PostgresTranscriptSink` — records the transcript of a run
 - `transcripts.list_transcript` — the stored transcript of a run

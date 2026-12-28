@@ -28,9 +28,9 @@ def test_vendor_page_rejects_odd_ids():
 def test_vendors_script_uses_the_api_and_no_inner_html():
     from pathlib import Path
 
-    from constellation.api.routers import pages_vendors
+    from constellation.vendors import pages as vendor_pages
 
-    js = (Path(pages_vendors.__file__).resolve().parents[2] / "ui/static/vendors/vendors.js").read_text()
+    js = (Path(vendor_pages.__file__).resolve().parents[1] / "ui/static/vendors/vendors.js").read_text()
     for needle in ("/api/vendors", "/inspect", "/update", "/login", "/token", "/test", "tool_access"):
         assert needle in js, needle
     assert "innerHTML" not in js

@@ -11,8 +11,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.api.routers import oauth as oauth_router
-from constellation.api.routers import vendors as vendors_router
+from constellation.vendors import oauth_routes
+from constellation.vendors import dependencies as vendor_dependencies
+from constellation.vendors import routes as vendor_routes
 from constellation.vendors import client as vendor_client
 from constellation.vendors.store import VendorStore
 from tests.vendors.fake_oauth_server import FakeOAuthServer
@@ -36,9 +37,9 @@ def app_client(clean_vendors, tmp_path, monkeypatch):
     with psycopg.connect(clean_vendors, autocommit=True) as c:
         c.execute("TRUNCATE vendor_tokens")
     app = FastAPI()
-    app.include_router(vendors_router.router)
-    app.include_router(oauth_router.router)
-    app.dependency_overrides[vendors_router.get_vendor_store] = lambda: VendorStore(clean_vendors)
+    app.include_router(vendor_routes.router)
+    app.include_router(oauth_routes.router)
+    app.dependency_overrides[vendor_dependencies.get_vendor_store] = lambda: VendorStore(clean_vendors)
     with TestClient(app) as client:
         yield client
 

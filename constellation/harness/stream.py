@@ -11,7 +11,7 @@ import json
 from typing import Any
 
 from constellation.redaction import scrub
-from constellation.harness.base import RunEvent, RunResult
+from constellation.harness.models import RunEvent, RunResult
 
 MAX_TOOL_RESULT_CHARS = 4000
 # Result subtypes that mean a cap stopped the run rather than an error.
@@ -28,6 +28,22 @@ def _tool_result_text(content: Any) -> str:
     return text if len(text) <= MAX_TOOL_RESULT_CHARS else text[:MAX_TOOL_RESULT_CHARS] + "...[truncated]"
 
 
+def _delta_events(message: dict[str, Any]) -> list[RunEvent]:
+    event = message.get("event") or {}
+    delta = event.get("delta") or {}
+    if event.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+        return [RunEvent(kind="text_delta", data={"text": delta.get("text", "")})]
+    return []
+
+
+def _tool_result_events(message: dict[str, Any]) -> list[RunEvent]:
+    content = (message.get("message") or {}).get("content")
+    return [RunEvent(kind="tool_result", data={"tool_use_id": b.get("tool_use_id"),
+                                               "is_error": bool(b.get("is_error")),
+                                               "text": scrub(_tool_result_text(b.get("content")))})
+            for b in content or [] if isinstance(b, dict) and b.get("type") == "tool_result"]
+
+
 class StreamMapper:
     """Feed it each stream message with `events(message)`; read the outcome with `result()` at the end."""
 
@@ -40,37 +56,33 @@ class StreamMapper:
         kind = message.get("type")
         if message.get("session_id"):
             self.session_id = message["session_id"]
-        if kind == "system" and message.get("subtype") == "init":
-            return []
         if kind == "stream_event":
-            event = message.get("event") or {}
-            delta = event.get("delta") or {}
-            if event.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
-                return [RunEvent(kind="text_delta", data={"text": delta.get("text", "")})]
-            return []
+            return _delta_events(message)
         if kind == "assistant":
-            out = []
-            for block in (message.get("message") or {}).get("content") or []:
-                if block.get("type") == "text" and block.get("text"):
-                    self.text_blocks.append(block["text"])
-                    out.append(RunEvent(kind="text", data={"text": block["text"]}))
-                elif block.get("type") == "tool_use":
-                    out.append(RunEvent(kind="tool_use", data={"id": block.get("id"), "name": block.get("name"),
-                                                               "input": block.get("input") or {}}))
-            return out
+            return self._assistant_events(message)
         if kind == "user":
-            content = (message.get("message") or {}).get("content")
-            return [RunEvent(kind="tool_result", data={"tool_use_id": b.get("tool_use_id"),
-                                                       "is_error": bool(b.get("is_error")),
-                                                       "text": scrub(_tool_result_text(b.get("content")))})
-                    for b in content or [] if isinstance(b, dict) and b.get("type") == "tool_result"]
+            return _tool_result_events(message)
         if kind == "result":
-            self.final = message
-            return [RunEvent(kind="result", data={
-                "subtype": message.get("subtype"), "is_error": bool(message.get("is_error")),
-                "turns": message.get("num_turns", 0), "cost_usd": message.get("total_cost_usd"),
-                "text": message.get("result") or "", "session_id": self.session_id})]
+            return self._final_events(message)
         return []
+
+    def _assistant_events(self, message: dict[str, Any]) -> list[RunEvent]:
+        out = []
+        for block in (message.get("message") or {}).get("content") or []:
+            if block.get("type") == "text" and block.get("text"):
+                self.text_blocks.append(block["text"])
+                out.append(RunEvent(kind="text", data={"text": block["text"]}))
+            elif block.get("type") == "tool_use":
+                out.append(RunEvent(kind="tool_use", data={"id": block.get("id"), "name": block.get("name"),
+                                                           "input": block.get("input") or {}}))
+        return out
+
+    def _final_events(self, message: dict[str, Any]) -> list[RunEvent]:
+        self.final = message
+        return [RunEvent(kind="result", data={
+            "subtype": message.get("subtype"), "is_error": bool(message.get("is_error")),
+            "turns": message.get("num_turns", 0), "cost_usd": message.get("total_cost_usd"),
+            "text": message.get("result") or "", "session_id": self.session_id})]
 
     def result(self) -> RunResult:
         final = self.final

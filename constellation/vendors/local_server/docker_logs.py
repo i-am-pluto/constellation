@@ -9,15 +9,13 @@ import re
 import subprocess
 from typing import Any
 
+from constellation.vendors.local_server.exceptions import DockerError
+
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")  # never starts with "-", so it cannot become a flag
 SINCE = re.compile(r"(\d+[smh])+|\d{4}-\d{2}-\d{2}(T[0-9:.]+(Z|[+-]\d{2}:\d{2})?)?")
 MAX_LINES = 2000
 MAX_CHARS = 40_000
 SCAN_LINES = 20_000  # how far back a `contains` search looks
-
-
-class DockerError(RuntimeError):
-    pass
 
 
 def run_command(argv: list[str]) -> tuple[int, str]:

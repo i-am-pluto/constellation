@@ -13,8 +13,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import Iterator
 from typing import Any
 
 from fastapi import FastAPI
@@ -27,24 +26,14 @@ from starlette.routing import Route
 
 from constellation.redaction import scrub_obj
 
-from constellation.tools.catalog import ToolCall, ToolFailure, tools_for
-from constellation.tools.run_tokens import RunContext, RunTokens
+from constellation.tools.models import RunContext, ToolCall, ToolDef, ToolServices
+from constellation.tools.exceptions import ToolFailure
+from constellation.tools.catalog import tools_for
+from constellation.tools.run_tokens import RunTokens
 
 SERVER_NAME = "constellation"
 MCP_PATH = "/mcp"
 RUN_CONTEXT_KEY = "constellation_run_context"
-
-
-@dataclass
-class ToolServices:
-    """What the tools work with. `start_scan(path, name) -> job id` is set by the app when scanning is on."""
-
-    graph: Any
-    questions: Any
-    proposals: Any
-    start_scan: Callable[[str, str | None], str] | None = None
-    vendors: Any = None  # VendorStore, for the connection tools
-    loops: Any = None  # LoopStore, for the loop tools
 
 
 def constellation_mcp_config(base_url: str, token: str) -> dict[str, Any]:
@@ -70,30 +59,35 @@ def _run_context(ctx: Any) -> RunContext:
     return context
 
 
+def _describe(tool: ToolDef) -> types.Tool:
+    return types.Tool(name=tool.name, description=tool.description, input_schema=tool.input_schema,
+                      annotations=types.ToolAnnotations(read_only_hint=tool.read_only, destructive_hint=False))
+
+
+async def _run_tool(services: ToolServices, context: RunContext,
+                    params: types.CallToolRequestParams) -> types.CallToolResult:
+    tool = next((t for t in tools_for(context) if t.name == params.name), None)
+    if tool is None:
+        return _error(f"tool {params.name!r} is not available in this run")
+    try:
+        # Handlers use blocking database calls; keep them off the event loop.
+        result = await asyncio.to_thread(tool.handler, ToolCall(services, context, dict(params.arguments or {})))
+    except ToolFailure as exc:
+        return _error(str(exc))
+    except KeyError as exc:
+        return _error(f"missing argument {exc}")
+    except Exception as exc:  # a tool bug goes back to the model as an error, not a crashed run
+        return _error(f"{type(exc).__name__}: {exc}")
+    text = json.dumps(scrub_obj(to_jsonable_python(result, fallback=str)), default=str)
+    return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
+
+
 def build_server(services: ToolServices) -> Server:
     async def list_tools(ctx: Any, _params: Any) -> types.ListToolsResult:
-        return types.ListToolsResult(tools=[
-            types.Tool(name=t.name, description=t.description, input_schema=t.input_schema,
-                       annotations=types.ToolAnnotations(read_only_hint=t.read_only,
-                                                         destructive_hint=False))
-            for t in tools_for(_run_context(ctx))])
+        return types.ListToolsResult(tools=[_describe(t) for t in tools_for(_run_context(ctx))])
 
     async def call_tool(ctx: Any, params: types.CallToolRequestParams) -> types.CallToolResult:
-        context = _run_context(ctx)
-        tool = next((t for t in tools_for(context) if t.name == params.name), None)
-        if tool is None:
-            return _error(f"tool {params.name!r} is not available in this run")
-        try:
-            # Handlers use blocking database calls; keep them off the event loop.
-            result = await asyncio.to_thread(tool.handler, ToolCall(services, context, dict(params.arguments or {})))
-        except ToolFailure as exc:
-            return _error(str(exc))
-        except KeyError as exc:
-            return _error(f"missing argument {exc}")
-        except Exception as exc:  # a tool bug goes back to the model as an error, not a crashed run
-            return _error(f"{type(exc).__name__}: {exc}")
-        text = json.dumps(scrub_obj(to_jsonable_python(result, fallback=str)), default=str)
-        return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
+        return await _run_tool(services, _run_context(ctx), params)
 
     return Server(SERVER_NAME, on_list_tools=list_tools, on_call_tool=call_tool)
 

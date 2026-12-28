@@ -9,12 +9,10 @@ can act on; everything they return is redacted before it leaves the server.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
-from dataclasses import dataclass, field
 from typing import Any
 
 from constellation.redaction import scrub
-from constellation.tools.run_tokens import RunContext
+from constellation.tools.models import RunContext, ToolDef
 
 
 CONSTELLATION_SERVER = "constellation"  # the MCP server name of these tools in a run
@@ -37,34 +35,6 @@ def call_summary(tool_input: Any) -> str:
         return ""
     parts = [f"{k}={json.dumps(v)[:60]}" for k, v in list(tool_input.items())[:3]]
     return scrub(", ".join(parts))[:200]
-
-
-class ToolFailure(Exception):
-    """A tool could not do what was asked; the message goes back to the model as the tool's error."""
-
-
-@dataclass
-class ToolCall:
-    """What a handler receives: the shared services, who is calling, and the arguments."""
-
-    services: Any  # constellation.tools.server.ToolServices
-    context: RunContext
-    args: dict[str, Any]
-
-
-@dataclass(frozen=True)
-class ToolDef:
-    name: str
-    description: str
-    properties: dict[str, Any]
-    required: list[str]
-    read_only: bool
-    handler: Callable[[ToolCall], Any]
-    available: Callable[[RunContext], bool] = field(default=lambda context: True)
-
-    @property
-    def input_schema(self) -> dict[str, Any]:
-        return {"type": "object", "properties": self.properties, "required": self.required}
 
 
 STRING = {"type": "string"}

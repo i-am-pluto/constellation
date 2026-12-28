@@ -13,10 +13,10 @@ from fastapi.testclient import TestClient
 from constellation.agents.builtin import ensure_builtins
 from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
-from constellation.api.routers import agents as agents_router
-from constellation.api.routers import transcripts as transcripts_router
+from constellation.agents import dependencies as agent_dependencies
+from constellation.agents import routes as agent_routes
 from constellation.graph.migrate import run_migrations
-from constellation.harness.base import RunEvent, RunRequest, RunResult
+from constellation.harness.models import RunEvent, RunRequest, RunResult
 from constellation.harness.transcripts import (MAX_TOOL_RESULT_CHARS, PostgresTranscriptSink, TRUNCATION_MARKER,
                                                list_transcript)
 
@@ -66,9 +66,8 @@ class EventRuntime:
 @pytest.fixture
 def client(store):
     app = FastAPI()
-    app.include_router(agents_router.router)
-    app.include_router(transcripts_router.router)
-    app.dependency_overrides[agents_router.get_agent_store] = lambda: store
+    app.include_router(agent_routes.router)
+    app.dependency_overrides[agent_dependencies.get_agent_store] = lambda: store
     return TestClient(app)
 
 

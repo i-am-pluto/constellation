@@ -11,25 +11,26 @@ and the chat goes back to `idle` whatever happened.
 from __future__ import annotations
 
 import asyncio
-import json
 import uuid
-from dataclasses import dataclass
 from typing import Any
 
 from constellation.agents.models import AgentDef
 from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
 from constellation.chat import decisions
+from constellation.chat.exceptions import TurnInProgress
+from constellation.chat.models import Proposal, Turn
 from constellation.chat.prompt import system_prompt, turn_prompt
-from constellation.chat.proposals import Proposal
+from constellation.chat.turn_stream import TurnStream
 from constellation.tools.assembly import run_assembly
-from constellation.harness.base import HarnessRuntime, RunEvent, RunRequest, RunResult
+from constellation.harness.ports import HarnessRuntime
+from constellation.harness.models import RunRequest, RunResult
 from constellation.graph.privacy import GraphGrantStore
 from constellation.redaction import scrub, scrub_obj
 from constellation.sessions.models import EventType
-from constellation.tools.catalog import call_summary, short_tool_name
-from constellation.tools.run_tokens import RunContext, RunTokens
-from constellation.tools.server import ToolServices, run_access
+from constellation.tools.models import RunContext, ToolServices
+from constellation.tools.run_tokens import RunTokens
+from constellation.tools.server import run_access
 
 MODEL_ID = "claude"  # in the source of facts a model writes: model:claude:<how>
 MAX_REPLY_CHARS = 8000
@@ -52,15 +53,6 @@ CHAT_AGENT = AgentDef(id="agent:chat", name="Chat", description="Answers questio
 # What the claude CLI reports when --resume names a session it no longer has.
 SESSION_NOT_FOUND = "No conversation found"
 
-class TurnInProgress(Exception):
-    pass
-
-
-@dataclass
-class Turn:
-    n: int
-    text: str
-
 
 class ChatRunner:
     def __init__(self, *, graph: Any, jobs: Any, events: Any, runtime: HarnessRuntime, services: ToolServices,
@@ -74,18 +66,24 @@ class ChatRunner:
         job = self.jobs.get(chat_id)
         if job is None:
             raise KeyError(chat_id)
-        try:
-            if job.status == "interrupted":
-                self.jobs.set_status(chat_id, "idle")
-            self.jobs.set_status(chat_id, "running")
-        except ValueError:  # already running, or another request won the race
-            raise TurnInProgress(chat_id) from None
-        n = sum(1 for e in self.events.list_after(chat_id, 0)
-                if e.type == EventType.TURN and e.payload["state"] == "start") + 1
+        self._claim(chat_id, job.status)
+        n = self._next_turn_number(chat_id)
         stored = self.events.append(chat_id, EventType.USER_MESSAGE, {"text": text})
         if job.params.get("title", UNTITLED) == UNTITLED:
             self.jobs.update_params(chat_id, title=title_from(stored.payload["text"]))
         return Turn(n=n, text=stored.payload["text"])
+
+    def _claim(self, chat_id: str, status: str) -> None:
+        try:
+            if status == "interrupted":
+                self.jobs.set_status(chat_id, "idle")
+            self.jobs.set_status(chat_id, "running")
+        except ValueError:  # already running, or another request won the race
+            raise TurnInProgress(chat_id) from None
+
+    def _next_turn_number(self, chat_id: str) -> int:
+        return sum(1 for e in self.events.list_after(chat_id, 0)
+                   if e.type == EventType.TURN and e.payload["state"] == "start") + 1
 
     # ------------------------------------------------------------------ the turn
     async def run_turn(self, chat_id: str, turn: Turn) -> None:
@@ -97,12 +95,9 @@ class ChatRunner:
                 self._emit(chat_id, EventType.MESSAGE, {"role": "agent", "text": scrub(readiness.message),
                                                         "code": "harness_not_ready"})
                 return
-            await self._run(chat_id, turn, decided)
+            await self._answer(chat_id, turn, decided)
         except asyncio.CancelledError:  # the person pressed Stop: keep what was already written
-            written = "".join(e.payload["text"] for e in self._this_turn(chat_id)
-                              if e.type == EventType.MESSAGE_DELTA)
-            self._emit(chat_id, EventType.MESSAGE, {"role": "agent", "code": "stopped",
-                                                    "text": written[:MAX_REPLY_CHARS] or "Stopped."})
+            self._keep_stopped_reply(chat_id)
             raise
         except Exception as exc:
             self._emit(chat_id, EventType.ERROR, {"code": "turn_failed",
@@ -110,14 +105,29 @@ class ChatRunner:
         finally:
             self._finish(chat_id, turn)
 
-    async def _run(self, chat_id: str, turn: Turn, decided: list[dict[str, Any]]) -> None:
+    def _keep_stopped_reply(self, chat_id: str) -> None:
+        written = "".join(e.payload["text"] for e in self._this_turn(chat_id)
+                          if e.type == EventType.MESSAGE_DELTA)
+        self._emit(chat_id, EventType.MESSAGE, {"role": "agent", "code": "stopped",
+                                                "text": written[:MAX_REPLY_CHARS] or "Stopped."})
+
+    async def _answer(self, chat_id: str, turn: Turn, decided: list[dict[str, Any]]) -> None:
         job = self.jobs.get(chat_id)
         application = self.graph.get_node(job.subject_id) if job.subject_id else None
         context = RunContext(run_id=uuid.uuid4().hex, chat_id=chat_id, application_id=job.subject_id,
                              model_id=MODEL_ID)
         self.agents.insert_def_if_absent(CHAT_AGENT)
-        stream = _TurnStream(self, chat_id)
+        stream = TurnStream(self.events, self.services.proposals, chat_id)
         session_id = job.params.get("harness_session_id")
+        result = await self._run_in_session(context, application, turn, decided, session_id, stream)
+        stream.emit_new_proposals()
+        if result.session_id and (result.ok or not session_id):  # a failed run never replaces a live session
+            self.jobs.update_params(chat_id, harness_session_id=result.session_id)
+        self._publish_result(chat_id, result, stream.focus)
+
+    async def _run_in_session(self, context: RunContext, application: Any, turn: Turn,
+                              decided: list[dict[str, Any]], session_id: str | None,
+                              stream: TurnStream) -> RunResult:
         with run_access(self.tokens, self.base_url, context) as constellation_server:
             assembly = await run_assembly(self.graph, self.services.vendors, context, constellation_server,
                                           granted=GraphGrantStore(self.graph).is_granted)
@@ -132,20 +142,20 @@ class ChatRunner:
                 # the session is gone (for example the harness's own files were cleared): start a new one
                 request = request.model_copy(update={"session_id": None, "resume": False})
                 result = await self._run_agent(request, stream)
-        stream.emit_new_proposals()
-        if result.session_id and (result.ok or not session_id):  # a failed run never replaces a live session
-            self.jobs.update_params(chat_id, harness_session_id=result.session_id)
+        return result
+
+    def _publish_result(self, chat_id: str, result: RunResult, focus: str | None) -> None:
         reply = scrub((result.output or "").strip())[:MAX_REPLY_CHARS]
         if reply:
             message: dict[str, Any] = {"role": "agent", "text": reply}
-            if stream.focus:
-                message["focus"] = stream.focus
+            if focus:
+                message["focus"] = focus
             self._emit(chat_id, EventType.MESSAGE, message)
         if not result.ok:
             self._emit(chat_id, EventType.ERROR, {"code": result.error_code or "turn_failed",
                                                   "message": scrub(result.error or "the run failed")[:300]})
 
-    async def _run_agent(self, request: RunRequest, stream: "_TurnStream") -> RunResult:
+    async def _run_agent(self, request: RunRequest, stream: TurnStream) -> RunResult:
         _, result = await run_agent(self.agents, self.runtime, "chat", request, trigger="chat",
                                     on_event=stream.on_event)
         return result
@@ -189,46 +199,3 @@ class ChatRunner:
             import logging
 
             logging.getLogger(__name__).exception("could not close chat turn %s", chat_id)
-
-
-class _TurnStream:
-    """Turns the harness's events into chat events while the run goes on."""
-
-    def __init__(self, runner: ChatRunner, chat_id: str) -> None:
-        self.runner, self.chat_id = runner, chat_id
-        self.tool_names: dict[str, str] = {}
-        self.shown_proposals = {p.id for p in runner.services.proposals.list_for_chat(chat_id)}
-        self.focus: str | None = None
-        self.produced_anything = False
-
-    async def on_event(self, event: RunEvent) -> None:
-        data = event.data
-        if event.kind == "text_delta" and data.get("text"):
-            self.produced_anything = True
-            self.runner._emit(self.chat_id, EventType.MESSAGE_DELTA, {"text": scrub(data["text"])})
-        elif event.kind == "tool_use":
-            self.produced_anything = True
-            name = short_tool_name(str(data.get("name", "")))
-            self.tool_names[str(data.get("id"))] = name
-            self.runner._emit(self.chat_id, EventType.TOOL, {"name": name, "summary": call_summary(data.get("input"))})
-        elif event.kind == "tool_result":
-            name = self.tool_names.get(str(data.get("tool_use_id")), "")
-            if name == "show_in_graph" and not data.get("is_error"):
-                self.focus = _first_shown(data.get("text")) or self.focus
-            self.emit_new_proposals()
-
-    def emit_new_proposals(self) -> None:
-        for proposal in self.runner.services.proposals.list_for_chat(self.chat_id):
-            if proposal.id not in self.shown_proposals:
-                self.shown_proposals.add(proposal.id)
-                self.runner._emit(self.chat_id, EventType.PROPOSAL, {
-                    "id": proposal.id, "kind": proposal.kind, "payload": scrub_obj(proposal.payload),
-                    "reason": scrub(proposal.reason)})
-
-
-def _first_shown(text: Any) -> str | None:
-    try:
-        shown = json.loads(text).get("show") or []
-    except (TypeError, ValueError, AttributeError):
-        return None
-    return shown[0] if shown else None

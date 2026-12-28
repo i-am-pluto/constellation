@@ -8,16 +8,16 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
 
-from constellation.api.routers import pages_chat
+from constellation.chat import pages as chat_pages
 
-UI = Path(pages_chat.__file__).resolve().parents[2] / "ui"
+UI = Path(chat_pages.__file__).resolve().parents[1] / "ui"
 TAILWIND = re.compile(r'class="[^"]*\b(flex-col|items-center|justify-between|text-sm|bg-white|p-4|px-3|py-2|mt-4|w-full)\b')
 
 
 def _client() -> TestClient:
     app = FastAPI()
     app.state.templates = Jinja2Templates(directory=str(UI / "templates"))
-    app.include_router(pages_chat.router)
+    app.include_router(chat_pages.router)
     app.mount("/static", StaticFiles(directory=str(UI / "static")), name="static")
     return TestClient(app)
 
@@ -53,7 +53,8 @@ def test_assets_linked_and_served():
 
 
 def test_script_contract():
-    js = (UI / "static/chat/chat.js").read_text()
+    scripts = sorted(p for p in (UI / "static/chat").glob("*.js") if p.name != "markdown.js")
+    js = "".join(p.read_text() for p in scripts)
     for needle in ("EventSource", "/api/sessions/", "/proposals/", "/api/chat", "/messages", "GraphView.mount",
                    "pane.focus", "pane.refresh", "user_message", "message_delta", "proposal_decided",
                    "turn_in_progress", "shiftKey", "/stop", "/api/chat/suggestions"):

@@ -32,8 +32,8 @@ def server(monkeypatch, request):
             c.execute("CREATE SCHEMA public")
     except psycopg.OperationalError as e:
         pytest.fail(f"test Postgres not reachable: {e}")  # skips count as failures
-    from constellation.api.routers import agents
-    agents._default_store = None
+    from constellation.agents import dependencies as agent_dependencies
+    agent_dependencies._default_store = None
     app = fresh_app(monkeypatch, DB_URL, scripts=[onboarding_script(ask=ask) for _ in range(2)])
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))

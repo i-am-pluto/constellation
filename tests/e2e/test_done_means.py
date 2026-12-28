@@ -51,19 +51,24 @@ def test_default_wiring_is_shared_and_lazy(empty_db, monkeypatch):
     from starlette.requests import Request
 
     from constellation.api import app as appmod
-    from constellation.api.routers import agents, graph, onboarding, questions
+    from constellation.chat import dependencies as chat_dependencies
+    from constellation.graph import dependencies as graph_dependencies
+    from constellation.harness import dependencies as harness_dependencies
+    from constellation.questions import dependencies as question_dependencies
+    from constellation.sessions import dependencies as session_dependencies
+    from constellation.tools import dependencies as tool_dependencies
 
     monkeypatch.setenv("DATABASE_URL", empty_db)
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "http://constellation.test")
     app = appmod.create_app()
-    assert app.dependency_overrides[questions.get_graph_service] is graph.get_graph_service
     req = Request({"type": "http", "app": app, "headers": []})
-    assert onboarding.get_event_log(req) is app.state.event_log
-    assert onboarding.get_session_jobs(req, events=app.state.event_log) is app.state.jobs
-    assert onboarding.get_tool_services(req, graph=app.state.graph_service) is app.state.tool_services
-    assert onboarding.get_run_tokens(req) is app.state.run_tokens
-    assert onboarding.get_question_service(req, graph=app.state.graph_service) is app.state.questions
-    assert agents.get_harness_runtime(req) is app.state.harness_runtime
+    assert graph_dependencies.get_graph_service(req) is app.state.graph_service
+    assert session_dependencies.get_event_log(req) is app.state.event_log
+    assert session_dependencies.get_session_jobs(req, events=app.state.event_log) is app.state.jobs
+    assert chat_dependencies.get_tool_services(req, graph=app.state.graph_service) is app.state.tool_services
+    assert tool_dependencies.get_run_tokens(req) is app.state.run_tokens
+    assert question_dependencies.get_question_service(req, graph=app.state.graph_service) is app.state.questions
+    assert harness_dependencies.get_harness_runtime(req) is app.state.harness_runtime
     assert app.state.graph_service.store.database_url == empty_db
 
 
@@ -155,10 +160,12 @@ def test_board_task_gets_concerns_edges(client, app):
 
 # ------------------------------------------------------------------ hygiene
 CORE = ["constellation/graph", "constellation/harness", "constellation/onboarding", "constellation/api/app.py",
-        "constellation/scanners/base.py", "constellation/scanners/registry.py", "constellation/scanners/importer.py",
+        "constellation/scanners/models.py", "constellation/scanners/ports.py",
+        "constellation/scanners/registry.py", "constellation/scanners/importer.py",
         "constellation/vendors/models.py", "constellation/vendors/service.py", "constellation/vendors/bundle.py",
         "constellation/vendors/inspect.py", "constellation/tools"]
-CORE_ROUTERS = ["graph.py", "tasks.py", "questions.py", "onboarding.py", "agents.py", "backstage.py"]
+CORE_ROUTERS = ["graph/routes.py", "board/routes.py", "questions/routes.py", "onboarding/routes.py",
+                "agents/routes.py", "scanners/backstage/routes.py"]
 VENDORS = re.compile(r"\b(jira|gitlab|slack|opensearch|kubectl|datadog|github|pagerduty|confluence)\b", re.I)
 ALLOWED_VENDOR_FILES = {"constellation/onboarding/orchestrator.py",
                         "constellation/onboarding/SKILL.md"}
@@ -179,7 +186,7 @@ def test_no_scheduler_imports():
 
 def test_no_vendor_names_in_core_modules():
     files = [f for rel in CORE for f in _py_files(rel)]
-    files += [ROOT / "constellation/api/routers" / n for n in CORE_ROUTERS]
+    files += [ROOT / "constellation" / n for n in CORE_ROUTERS]
     bad = {}
     for f in files:
         rel = str(f.relative_to(ROOT))

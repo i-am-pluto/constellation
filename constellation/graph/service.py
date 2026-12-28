@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, TypeVar
 
+from constellation.graph.exceptions import GraphValidationError
 from constellation.graph.models import (
     CodeFact,
     Edge,
@@ -25,14 +26,10 @@ from constellation.graph.models import (
     source_rank,
     user_source,
 )
-from constellation.graph.store import PostgresGraphStore, code_fact_id
+from constellation.graph.store import PostgresGraphStore
 
 RANK_USER = 3
 T = TypeVar("T", Node, Edge, CodeFact)
-
-
-class GraphValidationError(ValueError):
-    """A node or edge type is unknown, an edge endpoint is missing, or the edge type does not join those node types."""
 
 
 def _content(obj: Node | Edge | CodeFact) -> tuple:
@@ -219,18 +216,17 @@ class GraphService:
         if existing is None:
             return None
         if action == "reject":
-            if existing.tombstoned:
-                return existing
-            return put(existing.model_copy(update={
-                "tombstoned": True, "locked": True, "confidence": 1.0, "source": actor,
-                "last_verified_at": datetime.now(existing.last_verified_at.tzinfo)}),
-                actor=actor, action="reject")
+            return self._reject(existing, actor, put)
         upd: dict[str, Any] = {"confidence": 1.0, "source": actor, "locked": True, "tombstoned": False,
                                "last_verified_at": datetime.now(existing.last_verified_at.tzinfo)}
         if action == "edit":
             upd["props"] = dict(value or {})
         return put(existing.model_copy(update=upd), actor=actor)
 
-
-# code_fact_id re-exported for callers that need event target ids
-__all__ = ["GraphService", "GraphValidationError", "code_fact_id"]
+    def _reject(self, existing: Node | Edge, actor: str, put: Any) -> Node | Edge:
+        if existing.tombstoned:
+            return existing
+        return put(existing.model_copy(update={
+            "tombstoned": True, "locked": True, "confidence": 1.0, "source": actor,
+            "last_verified_at": datetime.now(existing.last_verified_at.tzinfo)}),
+            actor=actor, action="reject")

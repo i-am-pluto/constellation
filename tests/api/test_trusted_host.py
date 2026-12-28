@@ -34,7 +34,7 @@ def test_default_bind_is_loopback(monkeypatch):
 
 
 def test_harness_reaches_mcp_over_the_internal_url(monkeypatch):
-    from constellation.api.routers.onboarding import get_base_url
+    from constellation.tools.dependencies import get_base_url
 
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "https://box.tailnet.ts.net:8459")
     monkeypatch.delenv("CONSTELLATION_INTERNAL_URL", raising=False)

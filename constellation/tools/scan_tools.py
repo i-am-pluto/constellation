@@ -8,7 +8,9 @@ from typing import Any
 
 from constellation import links, safe_files
 from constellation.redaction import scrub, scrub_obj
-from constellation.tools.catalog import NUMBER, STRING, ToolCall, ToolDef, ToolFailure, has_repo, in_chat, talking
+from constellation.tools.catalog import NUMBER, STRING, has_repo, in_chat, talking
+from constellation.tools.models import ToolCall, ToolDef
+from constellation.tools.exceptions import ToolFailure
 
 MAX_FILE_CHARS = 20_000
 MAX_LISTED_FILES = 300

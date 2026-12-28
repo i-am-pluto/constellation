@@ -4,10 +4,6 @@
 {% block content %}
 <link rel="stylesheet" href="/static/graph/graph.css">
 <div id="graph-page" data-root="{{ root or focus or '' }}" data-focus="{{ focus or '' }}" data-depth="{{ depth }}"></div>
-<script src="/static/graph/vendor/cytoscape.min.js"></script>
-<script src="/static/graph/vendor/layout-base.js"></script>
-<script src="/static/graph/vendor/cose-base.js"></script>
-<script src="/static/graph/vendor/cytoscape-fcose.js"></script>
-<script src="/static/graph/graph_view.js"></script>
+{% include "_graph_scripts.html" %}
 <script src="/static/graph/graph_page.js"></script>
 {% endblock %}

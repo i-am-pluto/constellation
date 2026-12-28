@@ -7,9 +7,9 @@ from typing import Any
 from pathlib import PurePosixPath
 
 from constellation.graph.models import EdgeType, NodeType
-from constellation.scanners.configs.common import (
-    EXPLICIT, WEAK_EXPLICIT, Builder, ConfigScanner, application_for, load_yaml, slug,
-)
+from constellation.scanners.configs.builder import EXPLICIT, WEAK_EXPLICIT, Builder, application_for
+from constellation.scanners.configs.config_scanner import ConfigScanner, load_yaml
+from constellation.scanners.configs.naming import slug
 
 
 def _container_ports(svc: dict) -> list[str]:

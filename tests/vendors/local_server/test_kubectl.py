@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from constellation.vendors.local_server import kubectl
-from constellation.vendors.local_server.kubectl import KubectlError, ReadOnlyViolation
+from constellation.vendors.local_server.exceptions import KubectlError, ReadOnlyViolation
 
 FIX = Path(__file__).parent / "kubectl_fixtures"
 

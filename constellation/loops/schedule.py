@@ -3,33 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, tzinfo
-from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from constellation.loops.models import Schedule
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-
-
-class Schedule(BaseModel):
-    every: Literal["hours", "day", "week"]
-    hours: int | None = Field(default=None, ge=1, le=168)
-    at: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
-    weekday: Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"] | None = None
-
-    @model_validator(mode="after")
-    def _complete(self) -> "Schedule":
-        needed = {"hours": ("hours",), "day": ("at",), "week": ("at", "weekday")}[self.every]
-        missing = [name for name in needed if getattr(self, name) is None]
-        if missing:
-            raise ValueError(f"a schedule with every={self.every} also needs {', '.join(missing)}")
-        return self
-
-    def words(self) -> str:
-        if self.every == "hours":
-            return "every hour" if self.hours == 1 else f"every {self.hours} hours"
-        if self.every == "day":
-            return f"daily at {self.at}"
-        return f"weekly on {self.weekday} at {self.at}"
 
 
 def next_run(schedule: Schedule, after: datetime, tz: tzinfo | None = None) -> datetime:

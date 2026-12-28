@@ -77,12 +77,13 @@ def _insert_events(conn, job_id: str, events: list[tuple[str, dict]], warnings: 
 def seed(database_url: str) -> dict:
     """Populate `database_url` (already migrated by create_app). Returns ids plus any warnings."""
     from constellation.api.app import create_app
-    from constellation.onboarding.jobs import JobStore
-    from constellation.onboarding.orchestrator import Onboarding, seed_graph
+    from constellation.sessions.jobs import JobStore
+    from constellation.onboarding.orchestrator import Onboarding
+    from constellation.onboarding.seeding import seed_graph
     from constellation.questions.models import Answer
     from constellation.questions.service import QuestionService
     from constellation.scanners.registry import discover
-    from constellation.api.routers import agents
+    from constellation.agents import dependencies as agent_dependencies
     from constellation.graph.models import Edge, EdgeType, Node, NodeType
 
     os.environ["DATABASE_URL"] = database_url
@@ -93,10 +94,11 @@ def seed(database_url: str) -> dict:
     # Layer 1 through the real orchestrator code and importer (no model call, no layer 2).
     app_id, repo_id = seed_graph(graph, name=APP_NAME, user="local", path=str(SAMPLE), repo_url=None,
                                  aliases=[SAMPLE.name])
-    onboarding = Onboarding(graph=graph, agents=agents.get_agent_store(), runtime=None, jobs=JobStore(database_url),
+    onboarding = Onboarding(graph=graph, agents=agent_dependencies.get_agent_store(), runtime=None,
+                            jobs=JobStore(database_url),
                             services=app.state.tool_services, tokens=app.state.run_tokens,
                             base_url="http://constellation.local", scanners=discover())
-    counts, errors = onboarding._scan({"name": APP_NAME, "path": str(SAMPLE), "app_id": app_id, "repo_id": repo_id,
+    counts, errors = onboarding.scan_layer.scan({"name": APP_NAME, "path": str(SAMPLE), "app_id": app_id, "repo_id": repo_id,
                                        "aliases": [SAMPLE.name]})
     if errors:
         warnings.append(f"layer 1 errors: {errors}")

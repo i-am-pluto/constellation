@@ -4,7 +4,7 @@ import asyncio
 import os
 import sys
 
-from constellation.harness.base import RunRequest
+from constellation.harness.models import RunRequest
 from constellation.harness.claude_code import ClaudeCodeRuntime
 
 

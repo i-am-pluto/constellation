@@ -8,7 +8,7 @@ import psycopg
 import pytest
 
 from constellation.graph.migrate import run_migrations
-from constellation.onboarding.jobs import JobStore
+from constellation.sessions.jobs import JobStore
 from constellation.sessions.models import EventType, JobStatus, SessionEvent, can_move
 from constellation.sessions.store import PostgresEventLog
 

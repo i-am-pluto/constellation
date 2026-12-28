@@ -6,7 +6,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.api.routers import graph as graph_router
+from constellation.graph import dependencies as graph_dependencies
+from constellation.graph import routes as graph_routes
 from constellation.graph.migrate import run_migrations
 from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
@@ -29,13 +30,13 @@ def db_url():
 
 @pytest.fixture
 def client(db_url, monkeypatch):
-    monkeypatch.setenv(graph_router.AGENT_TOKEN_ENV, TOKEN)
+    monkeypatch.setenv(graph_dependencies.AGENT_TOKEN_ENV, TOKEN)
     with psycopg.connect(db_url, autocommit=True) as c:
         c.execute("TRUNCATE graph_events, code_facts, edges, nodes RESTART IDENTITY CASCADE")
     svc = GraphService(PostgresGraphStore(db_url))
     app = FastAPI()
-    app.include_router(graph_router.router)
-    app.dependency_overrides[graph_router.get_graph_service] = lambda: svc
+    app.include_router(graph_routes.router)
+    app.dependency_overrides[graph_dependencies.get_graph_service] = lambda: svc
     return TestClient(app)
 
 

@@ -5,7 +5,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.api.routers import questions as qrouter
+from constellation.graph import dependencies as graph_dependencies
+from constellation.questions import routes as question_routes
 from constellation.graph.migrate import run_migrations
 from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
@@ -41,6 +42,6 @@ def qs(svc):
 @pytest.fixture
 def client(svc):
     app = FastAPI()
-    app.include_router(qrouter.router)
-    app.dependency_overrides[qrouter.get_graph_service] = lambda: svc
+    app.include_router(question_routes.router)
+    app.dependency_overrides[graph_dependencies.get_graph_service] = lambda: svc
     return TestClient(app)

@@ -8,19 +8,12 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from constellation.vendors.exceptions import VendorExists, VendorNotFound
 from constellation.vendors.models import Vendor
 
 JSON_FIELDS = ("servers", "tools", "skills", "drift")
 COLUMNS = ("id", "name", "kind", "source", "ref", "subdir", "plugin_dir", "servers", "categories", "auth", "status",
            "tools", "skills", "drift", "error", "checked_at", "subtype")
-
-
-class VendorExists(Exception):
-    pass
-
-
-class VendorNotFound(LookupError):
-    pass
 
 
 class VendorStore:

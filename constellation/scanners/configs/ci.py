@@ -7,9 +7,9 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from constellation.graph.models import EdgeType, NodeType
-from constellation.scanners.configs.common import (
-    EXPLICIT, WEAK_EXPLICIT, Builder, ConfigScanner, application_for, load_yaml, slug,
-)
+from constellation.scanners.configs.builder import EXPLICIT, WEAK_EXPLICIT, Builder, application_for
+from constellation.scanners.configs.config_scanner import ConfigScanner, load_yaml
+from constellation.scanners.configs.naming import slug
 
 TEST_CMD = re.compile(
     r"\b(pytest|py\.test|tox|nox|npm\s+(?:run\s+)?test|yarn\s+test|pnpm\s+test|go\s+test|cargo\s+test|"

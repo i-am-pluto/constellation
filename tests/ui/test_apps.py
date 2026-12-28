@@ -4,10 +4,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.api.routers import graph as graph_router
-from constellation.api.routers import pages_apps
+from constellation.apps import dependencies as app_dependencies
+from constellation.graph import dependencies as graph_dependencies
 from constellation.graph.models import Edge, Node
-from constellation.onboarding.jobs import Job
+from constellation.sessions.models import Job
 
 
 class FakeService:
@@ -66,8 +66,8 @@ class BrokenService(FakeService):
 
 def client(nodes, edges, jobs=None, service=None):
     app = create_app()
-    app.dependency_overrides[graph_router.get_graph_service] = lambda: (service or FakeService(nodes, edges))
-    app.dependency_overrides[pages_apps.get_app_jobs] = lambda: jobs
+    app.dependency_overrides[graph_dependencies.get_graph_service] = lambda: (service or FakeService(nodes, edges))
+    app.dependency_overrides[app_dependencies.get_app_jobs] = lambda: jobs
     return TestClient(app)
 
 

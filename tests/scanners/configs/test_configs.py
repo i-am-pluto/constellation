@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from constellation.scanners.base import ScanResult
+from constellation.scanners.models import ScanResult
 from constellation.scanners.configs.scanner import scanners
 from constellation.scanners.registry import discover
 from constellation.scanners.walker import build_repo_context

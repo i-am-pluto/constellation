@@ -3,33 +3,17 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
 
-from constellation.agents.models import AgentDef
+from constellation.agents.models import AgentDef, AgentRun
 
 
 def agent_key(agent_def: AgentDef) -> str:
     return agent_def.id.removeprefix("agent:")
-
-
-class AgentRun(BaseModel):
-    id: str
-    agent_key: str
-    status: str  # running | succeeded | failed | capped
-    trigger: str = "manual"
-    instruction: str = ""
-    steps: int = 0
-    cost_usd: float | None = None
-    outcome: dict[str, Any] = Field(default_factory=dict)
-    reason: str | None = None
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
 
 
 class AgentStore:

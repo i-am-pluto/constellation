@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from constellation.graph.models import EDGE_TYPE_REGISTRY, EdgeType, NodeType
+from constellation.graph.edge_type_registry import EDGE_TYPE_REGISTRY
+from constellation.graph.models import EdgeType, NodeType
 from constellation.scanners.manifests.scanner import ManifestScanner, category_hint, external_host
 from constellation.scanners.registry import discover
 from constellation.scanners.walker import build_repo_context
