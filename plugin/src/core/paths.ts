@@ -28,6 +28,11 @@ export function resolveContextDir(opts: { flag?: string; cwd: string; env: NodeJ
   }
 }
 
+/** A repo path from workspace.yml: `~` is the home directory, anything relative is under the context repo. */
+export function repoPath(contextDir: string, path: string, env: NodeJS.ProcessEnv): string {
+  return resolve(contextDir, path === '~' || path.startsWith('~/') ? home(env) + path.slice(1) : path);
+}
+
 export function dbPath(contextDir: string, env: NodeJS.ProcessEnv): string {
   if (env.CSTL_DB) return env.CSTL_DB;
   const hash = createHash('sha256').update(realpathSync(contextDir)).digest('hex').slice(0, 12);

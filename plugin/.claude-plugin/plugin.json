@@ -1,0 +1,11 @@
+{
+  "name": "constellation",
+  "version": "0.1.0",
+  "description": "Which apps exist, who owns them and who calls whom, from a team context repo and the code graph.",
+  "mcpServers": {
+    "cstl": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/cli.js", "mcp"]
+    }
+  }
+}

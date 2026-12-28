@@ -1,0 +1,11 @@
+{
+  "name": "constellation",
+  "owner": { "name": "Constellation" },
+  "plugins": [
+    {
+      "name": "constellation",
+      "source": "./plugin",
+      "description": "Which apps exist, who owns them and who calls whom, from a team context repo and the code graph."
+    }
+  ]
+}

@@ -2,9 +2,9 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { accessSync, constants, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { delimiter, join, posix, resolve } from 'node:path';
+import { delimiter, join, posix } from 'node:path';
 import { loadContext } from '../core/files.ts';
+import { repoPath } from '../core/paths.ts';
 import { saveGraphLinks, type Core, type GraphLink } from '../core/query.ts';
 import { redactText } from '../core/redact.ts';
 import type { App } from '../core/schema.ts';
@@ -116,7 +116,7 @@ export function parseCrossLinks(stdout: string): RawLink[] {
   });
 }
 
-function appFor(apps: App[], repo: string, file: string | undefined): string {
+export function appFor(apps: App[], repo: string, file: string | undefined): string {
   const inRepo = apps.filter(a => a.repo === repo);
   let best: string | undefined;
   let length = -1;
@@ -156,7 +156,7 @@ export function toAppLinks(raw: RawLink[], contextDir: string, apps: App[]): Gra
 function repoDir(contextDir: string, key: string, path: string | undefined): string {
   if (!/^[A-Za-z0-9._-]+$/.test(key)) throw new Error('repo key may only use letters, digits, ".", "_" and "-"');
   if (!path) throw new Error(`no path for repo ${key}`);
-  const dir = resolve(contextDir, path === '~' || path.startsWith('~/') ? homedir() + path.slice(1) : path);
+  const dir = repoPath(contextDir, path, process.env);
   if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error(`no path for repo ${key}: ${dir} is not a directory`);
   }

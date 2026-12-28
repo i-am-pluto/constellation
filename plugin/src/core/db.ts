@@ -41,10 +41,10 @@ function isCurrent(db: DatabaseSync): boolean {
 }
 
 /** Opens the index, creating it, or rebuilding it when it was written by another schema version. */
-export function openDb(file: string): DatabaseSync {
+export function openDb(file: string, busyTimeoutMs = 5000): DatabaseSync {
   mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
-  db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL');
+  db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}; PRAGMA journal_mode = WAL`);
   if (!isCurrent(db)) {
     transaction(db, () => {
       if (isCurrent(db)) return; // another process got here first

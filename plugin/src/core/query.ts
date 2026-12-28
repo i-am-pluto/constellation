@@ -13,8 +13,8 @@ export interface LinkRow extends Origin {
 export type NotFound = { found: false; asked: string; suggestions: string[]; notes: string[] };
 export interface Hit { kind: 'app' | 'decision' | 'task'; ref: string; title: string; snippet: string }
 
-export function openCore(contextDir: string, env: NodeJS.ProcessEnv = process.env): Core {
-  return { db: openDb(dbPath(contextDir, env)), contextDir };
+export function openCore(contextDir: string, env: NodeJS.ProcessEnv = process.env, busyTimeoutMs?: number): Core {
+  return { db: openDb(dbPath(contextDir, env), busyTimeoutMs), contextDir };
 }
 
 function fingerprint(dir: string): string {

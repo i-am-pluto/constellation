@@ -5,9 +5,11 @@ import { getMeta } from './core/db.ts';
 import { loadContext } from './core/files.ts';
 import { configPath, resolveContextDir } from './core/paths.ts';
 import { appLinks, ensureFresh, getApp, listApps, openCore, reindex, search, type Core } from './core/query.ts';
+import { runTool, sessionHint } from './core/tools.ts';
 import { CBM_VERSION, cbmExec, indexGraph } from './graph/cbm.ts';
 import { parseDump, readDump } from './legacy/dump.ts';
 import { exportDump, writeExport } from './legacy/export.ts';
+import { serveMcp } from './mcp.ts';
 
 const USAGE = `usage: cstl <command> [--context <dir>]
   init <dir> [--force]   create a context repo and point this user at it
@@ -20,7 +22,11 @@ const USAGE = `usage: cstl <command> [--context <dir>]
   graph index [repo...]  index the code and store who calls whom
   graph status           code graph binary, last index and link count
   export-legacy --out <dir> [--container constellation-db-1] [--input dump.json] [--force]
-                         write the previous app's graph as context files`;
+                         write the previous app's graph as context files
+  mcp                    serve the tools over stdio (MCP)
+  tool <name> [--args <json>] [--cwd <dir>]
+                         run one tool
+  hint                   what a new session is told; never fails`;
 
 function init(target: string, force: boolean): void {
   const dir = resolve(target);
@@ -107,12 +113,23 @@ async function exportLegacy(out: string, container: string, input: string | unde
   print(counts);
 }
 
+/** Run by the session start hook, so it never fails and says nothing when something is wrong. */
+function hint(): void {
+  try {
+    const text = sessionHint({ cwd: process.cwd(), env: process.env });
+    if (text) console.log(text);
+  } catch {
+    // nothing to say
+  }
+}
+
 async function main(): Promise<void> {
+  if (process.argv[2] === 'hint') return hint();
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       context: { type: 'string' }, force: { type: 'boolean' }, direction: { type: 'string' },
-      out: { type: 'string' }, container: { type: 'string' }, input: { type: 'string' },
+      out: { type: 'string' }, container: { type: 'string' }, input: { type: 'string' }, args: { type: 'string' }, cwd: { type: 'string' },
     },
   });
   const [command, ...args] = positionals;
@@ -131,6 +148,10 @@ async function main(): Promise<void> {
   } else if (command === 'search' && args.length > 0) query(context, core => search(core, args.join(' ')));
   else if (command === 'graph' && args[0] === 'index') await graphIndex(context, args.slice(1));
   else if (command === 'graph' && args[0] === 'status' && args.length === 1) await graphStatus(context);
+  else if (command === 'mcp' && args.length === 0) await serveMcp(process.env);
+  else if (command === 'tool' && args.length === 1) {
+    print(runTool(args[0], JSON.parse(values.args ?? '{}'), { cwd: resolve(values.cwd ?? '.'), env: process.env }));
+  }
   else if (command === 'export-legacy' && args.length === 0 && values.out) {
     await exportLegacy(values.out, values.container ?? 'constellation-db-1', values.input, values.force ?? false);
   }
