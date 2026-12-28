@@ -168,3 +168,42 @@ test('CLI reports status without a binary', t => {
   assert.equal(index.status, 1);
   assert.match(index.stderr, /CSTL_CBM_BIN/);
 });
+
+test('a crashing, hung or garbage-printing binary keeps the previous links', async t => {
+  const { root, dir, core, env } = setup(t);
+  await indexGraph(core, replay(dir).exec);
+  const binary = (name: string, body: string) => {
+    const file = join(root, name);
+    writeFileSync(file, `#!/bin/sh\nif [ "$1" = --version ]; then echo "codebase-memory-mcp 0.13.0"; exit 0; fi\n${body}\n`,
+      { mode: 0o755 });
+    return file;
+  };
+  const crash = binary('crash', 'echo "token=hunter22abc" >&2; kill -SEGV $$');
+  const garbage = binary('garbage', 'echo "<html>token=hunter22abc"');
+
+  const hung = await indexGraph(core, await cbmExec({ PATH: process.env.PATH, CSTL_CBM_BIN: binary('hung', 'exec sleep 30') }, 300));
+  assert.deepEqual([hung.failed.length, hung.links], [2, 1]);
+
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  for (const bin of [crash, garbage]) {
+    const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args, '--context', dir],
+      { env: { ...env, CSTL_CBM_BIN: bin }, encoding: 'utf8' });
+    const indexed = run('graph', 'index');
+    assert.equal(indexed.status, 1);
+    assert.equal(JSON.parse(indexed.stdout).failed.length, 2);
+    assert.doesNotMatch(indexed.stdout + indexed.stderr, /hunter22/);
+    const callers = JSON.parse(run('links', 'orders', '--direction', 'in').stdout).links;
+    assert.deepEqual(callers.map((l: { from: string }) => l.from), ['web-checkout']);
+  }
+});
+
+test('a repo key that is a path is refused before the binary sees it as a repo', async t => {
+  const { dir, core } = setup(t);
+  writeFileSync(join(dir, 'workspace.yml'),
+    'repos:\n  ../../evil: { path: ../orders }\n  web-checkout: { path: ../web-checkout }\n');
+  const { exec, calls } = replay(dir);
+  const result = await indexGraph(core, exec);
+  assert.equal(result.failed[0].repo, '../../evil');
+  assert.ok(!calls.some(args => args.includes('--name') && args[args.indexOf('--name') + 1].includes('evil')));
+  assert.equal(result.links, 0);
+});

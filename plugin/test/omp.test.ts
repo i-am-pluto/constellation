@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,7 @@ function host(t: TestContext, extra: NodeJS.ProcessEnv = {}, exec?: ExtensionAPI
     registerTool: tool => void tools.set(tool.name, tool),
     on: (_event, handler) => void (hook = handler),
   });
-  return { tools, start: (reason = 'prompt') => hook({ reason }, { cwd: ctx }) };
+  return { root, tools, start: (reason = 'prompt', cwd = ctx) => hook({ reason }, { cwd }) };
 }
 
 test('tool answers', async t => {
@@ -65,4 +65,17 @@ test('a hung core does not hold up the host', async t => {
   const start = Date.now();
   assert.equal(await host(t, {}, () => new Promise(() => {})).start(), undefined);
   assert.ok(Date.now() - start < 2000);
+});
+
+test('nothing is injected outside the workspace, and no index is made', async t => {
+  const copy = mkdtempSync(join(tmpdir(), 'cstl-omp-ctx-'));
+  t.after(() => rmSync(copy, { recursive: true, force: true }));
+  const context = join(copy, 'ctx');
+  cpSync(ctx, context, { recursive: true });
+  mkdirSync(`${context}-old`);
+  for (const cwd of [copy, `${context}-old`]) {
+    const { root, start } = host(t, { CSTL_CONTEXT: context });
+    assert.equal(await start('prompt', cwd), undefined, cwd);
+    assert.equal(existsSync(join(root, 'index.db')), false);
+  }
 });

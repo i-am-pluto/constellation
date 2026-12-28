@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -128,4 +128,60 @@ test('a broken dump is refused without quoting it', t => {
   assert.equal(run.status, 1);
   assert.doesNotMatch(run.stdout + run.stderr, /hunter22/);
   assert.ok(!existsSync(join(out, 'ctx')));
+});
+
+test('a secret planted in any field reaches no file, file name, output or index', t => {
+  const out = mkdtempSync(join(tmpdir(), 'cstl-export-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const planted = dump();
+  const secret = 'ghp_PLANTED0123456789abcdefghij';
+  const gone = 'tombstoned-marker-value';
+  for (const record of [...planted.nodes, ...planted.edges] as unknown as Record<string, unknown>[]) {
+    if (record.tombstoned) {
+      record.props = { note: gone };
+      continue;
+    }
+    record.props = {
+      ...record.props as object, note: `see ${secret}`, nested: [{ client_secret: 'pa55word-plain' }],
+      url: 'postgres://svc:pa55word@db.example.com/x', [secret.toLowerCase()]: 'key only lowercased',
+    };
+    delete (record.props as Record<string, unknown>)[secret.toLowerCase()];
+    record.source = `${record.source} ${secret}`;
+    if ('name' in record) record.name = `${record.name} ${secret}`;
+    if ('connection_info' in record) record.connection_info = `API_KEY=pa55word ${secret}`;
+  }
+  const input = join(out, 'dump.json');
+  writeFileSync(input, JSON.stringify(planted));
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  const env = { PATH: process.env.PATH, HOME: out, CSTL_DB: join(out, 'index.db') };
+  const run = (...args: string[]) => {
+    const result = spawnSync(process.execPath, [cli, ...args], { env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout + result.stderr;
+  };
+  const exported = (name: string) => {
+    const target = join(out, name);
+    const printed = run('export-legacy', '--out', target, '--input', input);
+    const files = readdirSync(target, { recursive: true, withFileTypes: true }).filter(f => f.isFile())
+      .map(f => join(f.parentPath, f.name)).sort();
+    return { target, printed, files: files.map(f => [f.slice(target.length), readFileSync(f, 'utf8')]) };
+  };
+  const first = exported('one');
+  const printed = first.printed + run('apps', '--context', first.target);
+  const index = ['', '-wal'].filter(s => existsSync(env.CSTL_DB + s))
+    .map(s => readFileSync(env.CSTL_DB + s, 'latin1')).join('');
+  const everything = [printed, index, ...first.files.flat()].join('\n');
+  assert.doesNotMatch(everything, /ghp_PLANTED|pa55word/i);
+  assert.ok(!everything.includes(gone));
+  assert.deepEqual(exported('two').files, first.files, 'byte-identical');
+});
+
+test('a tombstoned repo, connector, party or document is absent even when live edges point at it', () => {
+  const stale = dump();
+  const dead = ['repository:shop', 'connector:loki', 'party:team', 'document:runbook'];
+  for (const n of stale.nodes) if (dead.includes(n.id)) n.tombstoned = true;
+  const { files, counts } = exportDump(stale);
+  const all = [...files.values()].join('\n');
+  assert.doesNotMatch(all, /\/src\/shop|Loki|Checkout Team|checkout-team|How to restart/);
+  assert.equal(counts.tombstoned, 6);
 });
