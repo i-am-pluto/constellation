@@ -1,0 +1,5 @@
+team: acme
+repos:
+  orders: { path: ../orders }
+  payments: { path: ../payments }
+  web-checkout: { path: ../web-checkout }
