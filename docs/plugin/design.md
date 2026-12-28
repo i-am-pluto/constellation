@@ -1,6 +1,6 @@
 # Constellation as a plugin for omp and Claude Code
 
-Status: approved, with edge skills added. Not built yet.
+Status: approved. Milestone 1 is built (`plugin/`).
 
 **One line:** Constellation keeps a team's system context (services, links, docs, logs, owners, decisions) up to
 date by itself and runs the team's SDLC loops. The coding agent stays omp or Claude Code.

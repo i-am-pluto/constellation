@@ -1,7 +1,7 @@
 # Constellation
 
-> **Status.** This app (Python, web UI, its own agent harness) is what runs today. It is due to be replaced by a
-> plugin for omp and Claude Code: design approved, not yet built. See [`docs/plugin/design.md`](docs/plugin/design.md)
+> **Status.** This app (Python, web UI, its own agent harness) is what runs today. It is being replaced by a
+> plugin for omp and Claude Code: milestone 1 of 7 is built, in [`plugin/`](plugin/README.md). See [`docs/plugin/design.md`](docs/plugin/design.md)
 > ([page](docs/plugin/design.html)) and [`docs/plugin/spike-results.md`](docs/plugin/spike-results.md).
 
 Constellation keeps a knowledge graph of your software estate (applications, repositories, deployments,
