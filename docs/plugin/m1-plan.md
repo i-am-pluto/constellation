@@ -107,7 +107,7 @@ function dbPath(contextDir: string, env: NodeJS.ProcessEnv): string
 - Context resolution order: `--context` flag, `CSTL_CONTEXT`, nearest ancestor of cwd holding `workspace.yml`, then `context` in `${XDG_CONFIG_HOME:-~/.config}/cstl/config.json`.
 - DB path: `CSTL_DB`, else `${XDG_DATA_HOME:-~/.local/share}/cstl/<first 12 hex of sha256(realpath(contextDir))>.db`.
 
-- [ ] **Step 1:** `package.json`: `name: "constellation"`, `type: "module"`, `engines.node: ">=24"`, `bin.cstl: "dist/cli.js"`, `omp.extensions: ["./dist/omp.js"]` (the file arrives in Task 6), scripts `build`, `test` (`node --test test/`), `typecheck` (`tsc --noEmit`). Run `npm install -D typescript @types/node esbuild yaml @modelcontextprotocol/sdk` and commit the lockfile.
+- [ ] **Step 1:** `package.json`: `name: "constellation"`, `type: "module"`, `engines.node: ">=24"`, `bin.cstl: "dist/cli.js"`, `omp.extensions: ["./dist/omp.js"]` (the file arrives in Task 6), scripts `build`, `test` (`node --test "test/**/*.test.ts"`), `typecheck` (`tsc --noEmit`). Run `npm install -D typescript @types/node esbuild yaml @modelcontextprotocol/sdk` and commit the lockfile.
 - [ ] **Step 2:** write the failing tests in `test/files.test.ts`:
   - `parses defaults`: a link written as `- to: payments` gives `{to:'payments', type:'calls', by:'person', status:'current', evidence:[], skills:[]}`.
   - `round trip`: `parseApp(renderApp(parseApp(orders)))` deep-equals the first parse, including edge skills and evidence.
