@@ -11,3 +11,4 @@ await build({
   // `yaml` is CommonJS under Node, so the ESM bundle needs a real `require`.
   banner: { js: "#!/usr/bin/env node\nimport { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);" },
 });
+await build({ ...common, entryPoints: ['src/omp/extension.ts'], outfile: join(outdir, 'omp.js') });
