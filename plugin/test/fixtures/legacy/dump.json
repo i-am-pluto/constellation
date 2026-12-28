@@ -1,0 +1,45 @@
+{
+  "edge_types": [
+    { "name": "logs_in", "category": "logs" },
+    { "name": "documented_in", "category": "docs" },
+    { "name": "alerts_to", "category": "alerts" },
+    { "name": "routes_to", "category": "" },
+    { "name": "concerns", "category": "" }
+  ],
+  "nodes": [
+    { "id": "application:orders", "type": "application", "name": "orders", "props": { "aliases": ["order-service"], "language": "python" }, "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "application:payments", "type": "application", "name": "payments", "props": {}, "confidence": 1, "source": "scanner:compose", "tombstoned": false },
+    { "id": "application:evil", "type": "application", "name": "../x", "props": {}, "confidence": 0.5, "source": "model:claude", "tombstoned": false },
+    { "id": "application:twin-a", "type": "application", "name": "Web App", "props": {}, "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "application:twin-b", "type": "application", "name": "web-app", "props": {}, "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "application:gone", "type": "application", "name": "gone-app", "props": {}, "confidence": 1, "source": "user:me", "tombstoned": true },
+    { "id": "repository:shop", "type": "repository", "name": "shop", "props": { "path": "/src/shop", "remote_url": "https://bob:pa55word@git.example.com/shop.git" }, "confidence": 1, "source": "scanner:git", "tombstoned": false },
+    { "id": "deployment:shop:orders", "type": "deployment", "name": "orders", "props": { "kind": "compose", "path": "compose.yml", "env": { "DB_PASSWORD": "s3cretpw", "API_TOKEN": "env:ORDERS_TOKEN" } }, "confidence": 1, "source": "scanner:compose", "tombstoned": false },
+    { "id": "party:team", "type": "party", "name": "Checkout Team", "props": {}, "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "document:runbook", "type": "document", "name": "runbook", "props": { "title": "Runbook", "path": "docs/runbook.md", "purpose": "How to restart" }, "confidence": 1, "source": "scanner:docs", "tombstoned": false },
+    { "id": "document:readme", "type": "document", "name": "README", "props": {}, "confidence": 1, "source": "scanner:docs", "tombstoned": false },
+    { "id": "connector:loki", "type": "connector", "name": "Loki", "props": { "account": "prod", "token": "ghp_0123456789abcdefghij0123" }, "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "connector:pager", "type": "connector", "name": "Pager", "props": {}, "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "interface:http:charges", "type": "interface", "name": "POST /v1/charges", "props": { "kind": "http" }, "confidence": 1, "source": "model:claude", "tombstoned": false },
+    { "id": "task:T-1", "type": "task", "name": "Add idempotency keys", "props": { "status": "open" }, "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "mystery:1", "type": "mystery", "name": "unknown thing", "props": {}, "confidence": 1, "source": "user:me", "tombstoned": false }
+  ],
+  "edges": [
+    { "id": "e01", "type": "contains", "src": "repository:shop", "dst": "application:orders", "props": {}, "connection_info": "", "confidence": 1, "source": "scanner:git", "tombstoned": false },
+    { "id": "e02", "type": "deployed_as", "src": "application:orders", "dst": "deployment:shop:orders", "props": {}, "connection_info": "", "confidence": 1, "source": "scanner:compose", "tombstoned": false },
+    { "id": "e03", "type": "owned_by", "src": "application:orders", "dst": "party:team", "props": {}, "connection_info": "", "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "e04", "type": "documented_in", "src": "application:orders", "dst": "document:runbook", "props": {}, "connection_info": "", "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "e05", "type": "documented_in", "src": "repository:shop", "dst": "document:readme", "props": {}, "connection_info": "", "confidence": 1, "source": "scanner:docs", "tombstoned": false },
+    { "id": "e06", "type": "logs_in", "src": "application:orders", "dst": "connector:loki", "props": {}, "connection_info": "Run logcli with LOKI_TOKEN=ghp_0123456789abcdefghij0123 and password: hunter22", "confidence": 0.9, "source": "model:claude", "tombstoned": false },
+    { "id": "e07", "type": "logs_in", "src": "repository:shop", "dst": "connector:loki", "props": { "index": "shop-*" }, "connection_info": "", "confidence": 1, "source": "scanner:x", "tombstoned": false },
+    { "id": "e08", "type": "alerts_to", "src": "deployment:shop:orders", "dst": "connector:pager", "props": { "connection_info": "page the on-call" }, "connection_info": "", "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "e09", "type": "depends_on", "src": "application:orders", "dst": "application:payments", "props": { "evidence": ["app.py:11"] }, "connection_info": "", "confidence": 1, "source": "scanner:x", "tombstoned": false },
+    { "id": "e10", "type": "called_by", "src": "application:orders", "dst": "application:evil", "props": {}, "connection_info": "", "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "e11", "type": "sends_to", "src": "application:orders", "dst": "interface:http:charges", "props": { "evidence": ["pay.py:4"] }, "connection_info": "posts the charge", "confidence": 0.7, "source": "model:claude", "tombstoned": false },
+    { "id": "e12", "type": "receives_from", "src": "application:payments", "dst": "interface:http:charges", "props": {}, "connection_info": "", "confidence": 0.9, "source": "user:me", "tombstoned": false },
+    { "id": "e13", "type": "concerns", "src": "task:T-1", "dst": "application:payments", "props": {}, "connection_info": "", "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "e14", "type": "routes_to", "src": "connector:pager", "dst": "connector:loki", "props": {}, "connection_info": "", "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "e15", "type": "depends_on", "src": "application:payments", "dst": "application:gone", "props": {}, "connection_info": "", "confidence": 1, "source": "user:me", "tombstoned": false },
+    { "id": "e16", "type": "depends_on", "src": "application:payments", "dst": "application:orders", "props": {}, "connection_info": "", "confidence": 1, "source": "user:me", "tombstoned": true }
+  ]
+}

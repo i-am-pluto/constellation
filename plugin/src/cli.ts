@@ -6,6 +6,8 @@ import { loadContext } from './core/files.ts';
 import { configPath, resolveContextDir } from './core/paths.ts';
 import { appLinks, ensureFresh, getApp, listApps, openCore, reindex, search, type Core } from './core/query.ts';
 import { CBM_VERSION, cbmExec, indexGraph } from './graph/cbm.ts';
+import { parseDump, readDump } from './legacy/dump.ts';
+import { exportDump, writeExport } from './legacy/export.ts';
 
 const USAGE = `usage: cstl <command> [--context <dir>]
   init <dir> [--force]   create a context repo and point this user at it
@@ -16,7 +18,9 @@ const USAGE = `usage: cstl <command> [--context <dir>]
   links <name> [--direction in|out|both]
   search <query>         search apps, decisions and tasks
   graph index [repo...]  index the code and store who calls whom
-  graph status           code graph binary, last index and link count`;
+  graph status           code graph binary, last index and link count
+  export-legacy --out <dir> [--container constellation-db-1] [--input dump.json] [--force]
+                         write the previous app's graph as context files`;
 
 function init(target: string, force: boolean): void {
   const dir = resolve(target);
@@ -96,10 +100,20 @@ async function graphStatus(flag: string | undefined): Promise<void> {
   });
 }
 
+async function exportLegacy(out: string, container: string, input: string | undefined, force: boolean): Promise<void> {
+  const dump = input ? parseDump(readFileSync(input, 'utf8')) : await readDump(container);
+  const { files, counts } = exportDump(dump);
+  writeExport(out, files, force);
+  print(counts);
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { context: { type: 'string' }, force: { type: 'boolean' }, direction: { type: 'string' } },
+    options: {
+      context: { type: 'string' }, force: { type: 'boolean' }, direction: { type: 'string' },
+      out: { type: 'string' }, container: { type: 'string' }, input: { type: 'string' },
+    },
   });
   const [command, ...args] = positionals;
   const { context } = values;
@@ -117,6 +131,9 @@ async function main(): Promise<void> {
   } else if (command === 'search' && args.length > 0) query(context, core => search(core, args.join(' ')));
   else if (command === 'graph' && args[0] === 'index') await graphIndex(context, args.slice(1));
   else if (command === 'graph' && args[0] === 'status' && args.length === 1) await graphStatus(context);
+  else if (command === 'export-legacy' && args.length === 0 && values.out) {
+    await exportLegacy(values.out, values.container ?? 'constellation-db-1', values.input, values.force ?? false);
+  }
   else {
     console.error(USAGE);
     process.exitCode = 1;
