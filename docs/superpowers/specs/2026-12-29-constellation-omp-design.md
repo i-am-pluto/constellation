@@ -1,6 +1,6 @@
 # Constellation as a plugin for omp and Claude Code
 
-Status: draft 2, awaiting approval. Replaces `OMP_HARNESS_PLAN.md`.
+Status: approved, with edge skills added. Replaces `OMP_HARNESS_PLAN.md`.
 
 **One line:** Constellation keeps a team's system context (services, links, docs, logs, owners, decisions) up to
 date by itself and runs the team's SDLC loops. The coding agent stays omp or Claude Code.
@@ -171,6 +171,44 @@ connections:
 refuses anything outside `read` unless a person approves. `mcp` calls are checked by the pre-tool hook against the
 same list. Secrets are only ever referenced by name.
 
+### Skills on edges
+
+Every edge, service to service or service to tool, carries a list of skills, one for each kind of interaction. An
+agent that crosses the edge gets the way of working for what it is doing, not one generic connector guide.
+
+```yaml
+# apps/orders.md
+links:
+  - to: payments
+    via: "HTTP POST /v1/charges"
+    skills:
+      - { do: call,   skill: charges-client,        when: "writing code that calls payments" }
+      - { do: change, skill: payments-contract,     when: "changing the request or response" }
+      - { do: debug,  skill: trace-checkout,        when: "a charge fails or times out" }
+      - { do: test,   skill: payments-sandbox,      when: "testing without the card processor" }
+connections:
+  - role: logs
+    use: opensearch
+    skills:
+      - { do: query,   skill: opensearch-errors,    when: "searching orders errors" }
+      - { do: triage,  skill: orders-log-triage,    when: "the hourly loop or an alert" }
+```
+
+```mermaid
+flowchart LR
+  ORD["orders"] -->|"call, change, debug, test"| PAY["payments"]
+  ORD -->|"query, triage"| LOG["OpenSearch"]
+  PAY -->|"consume, change, debug"| NOT["notifications"]
+```
+
+- Kinds are open text; `call`, `change`, `debug`, `test`, `query`, `triage`, `deploy` come with the plugin.
+- A skill is an ordinary `SKILL.md`. It is reused across edges. The plugin ships defaults by edge type and tool,
+  and a team skill of the same name replaces one. This replaces today's four connector skill layers.
+- The session brief lists only names and `when`. `load_edge(from, to, do)` returns the text on demand.
+- The distill step may draft or update a skill from work done, but a skill is instructions to an agent, so it is
+  **never applied without a person**, unlike evidenced facts.
+- A skill grants nothing: the `read` list and write approval still decide what runs.
+
 ## 6. Lifecycle
 
 ```mermaid
@@ -318,7 +356,7 @@ Each milestone ends in something you use. Python stays running until milestone 7
 | --- | --- | --- |
 | 0 | Spikes: plugin loads in both hosts; Node runs the TypeScript from the install path (else bundle); hook payloads give usage and transcript; graph tool on your real repos compared with today's scanners; headless run with an agent and a budget in each host | written results; any "no" changes the design |
 | 1 | core, file format, SQLite index, graph wrapper, both adapters, export of today's graph | both hosts answer "what calls orders?" |
-| 2 | setup and onboarding, link resolvers | the five-service fixture onboards with all six links |
+| 2 | setup and onboarding, link resolvers, default edge skills | the five-service fixture onboards with all six links, each with its skills |
 | 3 | brief, capture, distill, staleness, inbox | change a route, and the fact turns stale then updates |
 | 4 | connectors: mcp, cli, http, files | one real question crosses two log systems |
 | 5 | tasks, `/board`, cost ledger | a task shows its links and spend |
@@ -328,8 +366,8 @@ Each milestone ends in something you use. Python stays running until milestone 7
 Tests: the fixture above is the integration test for 1 to 4; adapters get one smoke test per host; the runner is
 tested with a fake host command so no model is spent.
 
-## 9. Open decisions
+## 9. Decisions
 
-1. One context repo per team (recommended: links cross repositories) or files inside each service repo.
-2. Auto-apply new evidenced facts (recommended) or queue every change.
-3. Is a board shared through git enough, or must several people claim tasks live?
+1. One context repo per team, because links cross repositories.
+2. New evidenced facts apply automatically; changed facts and all skills wait for a person.
+3. The board is shared through git; live claiming waits until it is needed.
