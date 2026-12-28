@@ -6,7 +6,7 @@ from __future__ import annotations
 import psycopg
 import pytest
 
-from constellation.graph.models import Edge, EdgeType, Node, NodeType
+from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
 
 pytestmark = pytest.mark.dev_ui
 USER = "user:test"

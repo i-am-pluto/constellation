@@ -11,8 +11,8 @@ from constellation.board.exceptions import InvalidTransition, StatusConflict, Ta
 from constellation.board.models import TaskStatus
 from constellation.board.schemas import TaskCreate, TaskMove
 from constellation.board.service import BoardService
-from constellation.graph.exceptions import GraphValidationError
-from constellation.graph.models import Node
+from constellation.graph.model.exceptions import GraphValidationError
+from constellation.graph.model.models import Node
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 

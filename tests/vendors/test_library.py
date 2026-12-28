@@ -8,10 +8,10 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from constellation.connectors import catalog
-from constellation.connectors.catalog import CATALOG, catalog_entry, subtype_names
-from constellation.graph.models import EdgeType, NodeType
-from constellation.vendors.bundle import read_plugin
+from constellation.harness.connectors import catalog
+from constellation.harness.connectors.catalog import CATALOG, catalog_entry, subtype_names
+from constellation.graph.model.models import EdgeType, NodeType
+from constellation.harness.vendors.bundle import read_plugin
 
 LOCAL = {e["id"]: Path(e["source"]) for e in CATALOG if not e["source"].startswith("https")}
 CATEGORIES = {"docs", "comms", "logs", "alerts", "tracking", "cost", "source", "runtime", "database", "interface",
@@ -25,7 +25,7 @@ def test_every_local_bundle_reads_and_runs_this_python():
         manifest = read_plugin(path)
         assert not manifest.skills, name  # the subtype SKILL.md is the only skill, read by assembly
         server = next(iter(manifest.servers.values()))
-        assert server["command"] == sys.executable and server["args"][:2] == ["-m", "constellation.vendors.local_server"]
+        assert server["command"] == sys.executable and server["args"][:2] == ["-m", "constellation.harness.vendors.local_server"]
 
 
 def test_catalog_pins_official_plugins():

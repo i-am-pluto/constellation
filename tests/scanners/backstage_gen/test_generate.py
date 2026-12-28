@@ -4,11 +4,11 @@ import yaml
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.scanners.backstage import routes as backstage_routes
-from constellation.graph.dependencies import get_graph_service
-from constellation.graph.models import Edge, EdgeType, Node, NodeType
-from constellation.scanners.backstage.generate import generate_catalog_info
-from constellation.scanners.backstage.parse import parse_catalog
+from constellation.graph.scanners.backstage import routes as backstage_routes
+from constellation.graph.model.dependencies import get_graph_service
+from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
+from constellation.graph.scanners.backstage.generate import generate_catalog_info
+from constellation.graph.scanners.backstage.parse import parse_catalog
 
 SRC = "scanner:test"
 

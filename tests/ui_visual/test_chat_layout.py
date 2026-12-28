@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from constellation.graph.models import Node, NodeType
+from constellation.graph.model.models import Node, NodeType
 
 pytestmark = pytest.mark.dev_ui
 USER = "user:test"

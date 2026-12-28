@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from constellation.config import get_settings
+from constellation.shared.config import get_settings
 
 
 def main(argv: list[str] | None = None) -> None:

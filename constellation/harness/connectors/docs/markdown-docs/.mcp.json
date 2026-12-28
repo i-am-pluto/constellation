@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "markdown-docs": {
+      "type": "stdio",
+      "command": "${CONSTELLATION_PYTHON}",
+      "args": ["-m", "constellation.harness.vendors.local_server", "markdown"]
+    }
+  }
+}

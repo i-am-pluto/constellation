@@ -1,8 +1,8 @@
 # Constellation style guide
 
 Quiet engineering tool. Light theme only, no web fonts, no network assets, no build step.
-One stylesheet: `constellation/ui/static/css/app.css` (CSS variables). Page CSS only where a task owns such a file.
-Tailwind utility classes are not used. Macros live in `constellation/ui/templates/_components.html`.
+One stylesheet: `constellation/ui/web/static/css/app.css` (CSS variables). Page CSS only where a task owns such a file.
+Tailwind utility classes are not used. Macros live in `constellation/ui/web/templates/_components.html`.
 
 ## Tokens
 | Token | Value | Use |

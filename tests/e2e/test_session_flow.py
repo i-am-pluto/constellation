@@ -8,8 +8,8 @@ import time
 import psycopg
 from fastapi.testclient import TestClient
 
-from constellation.graph.models import Node, NodeType
-from constellation.onboarding.seeding import seed_graph
+from constellation.graph.model.models import Node, NodeType
+from constellation.agents.onboarding.seeding import seed_graph
 from tests.e2e.conftest import (APP_ID, CONN, EDGE_ID, FIXTURE, QUESTION_TEXT, fresh_app,
                                 onboarding_script)
 

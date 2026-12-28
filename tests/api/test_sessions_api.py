@@ -16,13 +16,13 @@ from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
 from constellation.api.app import create_app
-from constellation.agents import dependencies as agent_dependencies
-from constellation.onboarding import dependencies as onboarding_dependencies
-from constellation.sessions import event_stream
-from constellation.graph.migrate import run_migrations
-from constellation.graph.models import Node, NodeType
-from constellation.tools.scripted import ScriptedRuntime
-from constellation.questions.models import QuestionStatus
+from constellation.agents.runs import dependencies as agent_dependencies
+from constellation.agents.onboarding import dependencies as onboarding_dependencies
+from constellation.agents.sessions import event_stream
+from constellation.graph.model.migrate import run_migrations
+from constellation.graph.model.models import Node, NodeType
+from constellation.agents.tools.scripted import ScriptedRuntime
+from constellation.agents.questions.models import QuestionStatus
 
 DB_URL = os.environ.get(
     "SESSIONS_API_TEST_DATABASE_URL",

@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from constellation.connectors.catalog import catalog_entry
-from constellation.vendors.local_server import docker_logs
-from constellation.vendors.local_server.server import FAMILIES
+from constellation.harness.connectors.catalog import catalog_entry
+from constellation.harness.vendors.local_server import docker_logs
+from constellation.harness.vendors.local_server.server import FAMILIES
 
 
 def fake(monkeypatch, output="", code=0):
@@ -55,7 +55,7 @@ def test_an_unreadable_container_is_an_error_not_empty_logs(monkeypatch):
 def test_secrets_are_redacted_and_timestamps_kept(monkeypatch):
     fake(monkeypatch, "2026-12-25T10:11:12.123456789Z login password=hunter2\n")
     wrapped = dict((n, fn) for n, fn, _ in FAMILIES["docker-logs"])["container_logs"]
-    from constellation.vendors.local_server.server import _scrubbed
+    from constellation.harness.vendors.local_server.server import _scrubbed
 
     line = _scrubbed(wrapped)("notes")["lines"][0]
     assert "hunter2" not in line and line.startswith("2026-12-25T10:11:12")

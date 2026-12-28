@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from constellation.harness.models import RunEvent, RunRequest
-from constellation.harness.claude_code import ClaudeCodeRuntime
+from constellation.harness.runtime.models import RunEvent, RunRequest
+from constellation.harness.runtime.claude_code import ClaudeCodeRuntime
 
 HERE = Path(__file__).parent
 FAKE = HERE / "fake_claude.py"

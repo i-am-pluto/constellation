@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from constellation.graph.models import EdgeType, source_rank
-from constellation.scanners.models import RepoContext
-from constellation.scanners.registry import discover
-from constellation.scanners.treesitter.extract import extract_file
-from constellation.scanners.treesitter.scanner import TreeSitterScanner
+from constellation.graph.model.models import EdgeType, source_rank
+from constellation.graph.scanners.models import RepoContext
+from constellation.graph.scanners.registry import discover
+from constellation.graph.scanners.treesitter.extract import extract_file
+from constellation.graph.scanners.treesitter.scanner import TreeSitterScanner
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -102,7 +102,7 @@ def test_idempotent(repo):
 
 
 def test_unsupported_grammar_skipped_with_note(repo, monkeypatch):
-    import constellation.scanners.treesitter.scanner as sc
+    import constellation.graph.scanners.treesitter.scanner as sc
     monkeypatch.setattr(sc, "language_available", lambda lang: lang != "tsx")
     s = TreeSitterScanner()
     res = s.scan(repo)

@@ -6,11 +6,11 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
-from constellation.graph.models import SOURCE_RE
-from constellation.scanners.adapters.crg import CrgScanner
-from constellation.scanners.adapters.scanner import scanners
-from constellation.scanners.models import RepoContext
-from constellation.scanners.registry import discover
+from constellation.graph.model.models import SOURCE_RE
+from constellation.graph.scanners.adapters.crg import CrgScanner
+from constellation.graph.scanners.adapters.scanner import scanners
+from constellation.graph.scanners.models import RepoContext
+from constellation.graph.scanners.registry import discover
 
 SCHEMA = """
 CREATE TABLE metadata(key TEXT, value TEXT);

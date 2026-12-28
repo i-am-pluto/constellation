@@ -12,10 +12,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from constellation.api.routers import ROUTERS
 from constellation.api.wiring import wire_runtime, wire_services
-from constellation.config import allowed_hosts, get_settings
-from constellation.ui import words
+from constellation.shared.config import allowed_hosts, get_settings
+from constellation.ui.web import words
 
-UI_DIR = Path(__file__).resolve().parent.parent / "ui"
+UI_DIR = Path(__file__).resolve().parent.parent / "ui" / "web"
 
 
 def create_app() -> FastAPI:

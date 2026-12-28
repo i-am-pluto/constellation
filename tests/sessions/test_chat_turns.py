@@ -7,10 +7,10 @@ import os
 import psycopg
 import pytest
 
-from constellation.graph.migrate import run_migrations
-from constellation.sessions.jobs import JobStore
-from constellation.sessions.models import EventType, JobStatus, SessionEvent, can_move
-from constellation.sessions.store import PostgresEventLog
+from constellation.graph.model.migrate import run_migrations
+from constellation.agents.sessions.jobs import JobStore
+from constellation.agents.sessions.models import EventType, JobStatus, SessionEvent, can_move
+from constellation.agents.sessions.store import PostgresEventLog
 
 DB_URL = os.environ.get(
     "SESSIONS_TEST_DATABASE_URL",

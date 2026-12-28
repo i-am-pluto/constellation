@@ -1,13 +1,10 @@
 # ui
 
-Templates, static files and the words pages use.
+What people see that belongs to no one feature: the shared look and the application pages.
+
+Parts, each with its own `MODULE.md`: `apps/`, `web/`.
 
 ## Exposes
-- `words.ago` — "5 minutes ago"
-- `words.sure` — a confidence in words
-
-## Uses
-- none
-
-## Owns
-- files `ui/templates/`, `ui/static/`
+- `apps.pages.router` — HTML pages
+- `web.words.ago` — "5 minutes ago"
+- `web.words.sure` — a confidence in words

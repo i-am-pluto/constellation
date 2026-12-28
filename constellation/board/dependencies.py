@@ -5,8 +5,8 @@ from __future__ import annotations
 from fastapi import Depends, Header
 
 from constellation.board.service import BoardService
-from constellation.graph.dependencies import get_graph_service
-from constellation.graph.service import GraphService
+from constellation.graph.model.dependencies import get_graph_service
+from constellation.graph.model.service import GraphService
 
 
 def get_board(graph: GraphService = Depends(get_graph_service)) -> BoardService:

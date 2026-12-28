@@ -9,9 +9,9 @@ import psycopg
 import pytest
 
 import constellation
-from constellation.graph.migrate import MIGRATIONS_DIR, discover, run_migrations
-from constellation.vendors import service
-from constellation.vendors.store import VendorStore
+from constellation.graph.model.migrate import MIGRATIONS_DIR, discover, run_migrations
+from constellation.harness.vendors import service
+from constellation.harness.vendors.store import VendorStore
 from tests.vendors.conftest import DB_URL
 
 SCHEMA = "migration_021"
@@ -51,6 +51,9 @@ def test_an_old_local_vendor_and_old_category_names_are_upgraded(schema_url, tmp
                   " 'user:t', now()),"
                   " ('connector:b', 'connector', 'b', '{\"category_hint\": \"communication\"}', 1, 'user:t', now())")
 
+        c.execute("UPDATE vendors SET servers = '{\"wiki\": {\"args\": [\"-m\", \"constellation.vendors.local_server\","
+                  " \"markdown\"]}}' WHERE id = 'wiki'")
+
     assert run_migrations(schema_url) == [name for version, name, _ in discover() if version >= 21]
     with psycopg.connect(schema_url, autocommit=True) as c:  # safe to run again
         c.execute((MIGRATIONS_DIR / "021_connector_layout.sql").read_text())
@@ -59,7 +62,8 @@ def test_an_old_local_vendor_and_old_category_names_are_upgraded(schema_url, tmp
 
     store = VendorStore(schema_url)
     wiki, notion, mine = store.get("wiki"), store.get("notion"), store.get("mine")
-    assert wiki.source == str(PACKAGE / "connectors" / "docs" / "markdown-docs")
+    assert wiki.source == str(PACKAGE / "harness" / "connectors" / "docs" / "markdown-docs")
+    assert wiki.servers["wiki"]["args"] == ["-m", "constellation.harness.vendors.local_server", "markdown"]
     assert wiki.subtype == "markdown-docs" and wiki.skills == []
     assert notion.subtype == "notion" and notion.source == NOTION and notion.skills
     assert mine.subtype is None and mine.source == "/srv/library/markdown-docs" and mine.skills

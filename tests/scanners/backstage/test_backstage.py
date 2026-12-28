@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from constellation.scanners.backstage.parse import parse_catalog
-from constellation.scanners.backstage.scanner import BackstageScanner
-from constellation.scanners.registry import discover
-from constellation.scanners.walker import build_repo_context
+from constellation.graph.scanners.backstage.parse import parse_catalog
+from constellation.graph.scanners.backstage.scanner import BackstageScanner
+from constellation.graph.scanners.registry import discover
+from constellation.graph.scanners.walker import build_repo_context
 
 CATALOG = """
 apiVersion: backstage.io/v1alpha1

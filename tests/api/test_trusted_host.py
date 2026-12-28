@@ -4,7 +4,7 @@ stops a DNS-rebinding page from talking to a Constellation served on the tailnet
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.config import Settings
+from constellation.shared.config import Settings
 
 
 def test_unknown_host_is_refused(monkeypatch):
@@ -34,7 +34,7 @@ def test_default_bind_is_loopback(monkeypatch):
 
 
 def test_harness_reaches_mcp_over_the_internal_url(monkeypatch):
-    from constellation.tools.dependencies import get_base_url
+    from constellation.agents.tools.dependencies import get_base_url
 
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "https://box.tailnet.ts.net:8459")
     monkeypatch.delenv("CONSTELLATION_INTERNAL_URL", raising=False)

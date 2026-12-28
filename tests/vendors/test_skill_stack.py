@@ -7,16 +7,16 @@ import asyncio
 import psycopg
 import pytest
 
-from constellation.connectors.assembly import connections_for, skill_stack
-from constellation.tools.assembly import run_assembly
-from constellation.graph.models import Edge, Node
-from constellation.graph.service import GraphService
-from constellation.graph.store import PostgresGraphStore
-from constellation.tools.models import RunContext
-from constellation.vendors import tokens
-from constellation.vendors.exceptions import LoginExpired
-from constellation.vendors.models import SkillInfo, StoredLogin, Vendor, VendorTool
-from constellation.vendors.store import VendorStore
+from constellation.harness.connectors.assembly import connections_for, skill_stack
+from constellation.agents.tools.assembly import run_assembly
+from constellation.graph.model.models import Edge, Node
+from constellation.graph.model.service import GraphService
+from constellation.graph.model.store import PostgresGraphStore
+from constellation.agents.tools.models import RunContext
+from constellation.harness.vendors import tokens
+from constellation.harness.vendors.exceptions import LoginExpired
+from constellation.harness.vendors.models import SkillInfo, StoredLogin, Vendor, VendorTool
+from constellation.harness.vendors.store import VendorStore
 
 APP = "application:pay"
 USER = "user:test"
@@ -146,8 +146,8 @@ def test_private_vendor_needs_grant(graph, clean_vendors):
 def test_unusable_login_skips_vendor_and_marks_needs_login(graph, clean_vendors, monkeypatch, failure):
     import pydantic
 
-    from constellation.vendors import client
-    from constellation.vendors.exceptions import SecretKeyMissing
+    from constellation.harness.vendors import client
+    from constellation.harness.vendors.exceptions import SecretKeyMissing
 
     class Refresh(pydantic.BaseModel):
         access_token: str

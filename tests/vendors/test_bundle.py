@@ -7,8 +7,8 @@ import subprocess
 
 import pytest
 
-from constellation.vendors.exceptions import BundleError
-from constellation.vendors.bundle import fetch, read_plugin
+from constellation.harness.vendors.exceptions import BundleError
+from constellation.harness.vendors.bundle import fetch, read_plugin
 from tests.vendors.conftest import echo_stdio, make_plugin
 
 

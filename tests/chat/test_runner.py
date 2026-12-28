@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from constellation.graph.models import Node
+from constellation.graph.model.models import Node
 
 USER = "user:test"
 

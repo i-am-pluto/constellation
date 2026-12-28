@@ -1,6 +1,6 @@
 import psycopg
 
-from constellation.graph.migrate import discover, run_migrations
+from constellation.graph.model.migrate import discover, run_migrations
 
 
 def test_runner_applies_all_numbered_files_and_is_idempotent(db_url):

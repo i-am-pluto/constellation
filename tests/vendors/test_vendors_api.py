@@ -6,9 +6,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.vendors import dependencies as vendor_dependencies
-from constellation.vendors import routes as vendor_routes
-from constellation.vendors.store import VendorStore
+from constellation.harness.vendors import dependencies as vendor_dependencies
+from constellation.harness.vendors import routes as vendor_routes
+from constellation.harness.vendors.store import VendorStore
 from tests.vendors.conftest import echo_stdio, make_plugin
 
 

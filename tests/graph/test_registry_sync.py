@@ -1,6 +1,6 @@
 import psycopg
 
-from constellation.graph.edge_type_registry import EDGE_TYPE_REGISTRY
+from constellation.graph.model.edge_type_registry import EDGE_TYPE_REGISTRY
 
 
 def test_db_registry_matches_python_registry(db_url):

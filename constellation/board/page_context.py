@@ -8,7 +8,7 @@ from typing import Any
 from constellation.board.models import BOARD_COLUMNS, TaskStatus
 from constellation.board.service import BoardService
 from constellation.board.transitions import TRANSITIONS
-from constellation.graph.models import NodeType
+from constellation.graph.model.models import NodeType
 
 COLUMN_TITLES = {"todo": "Todo", "approved": "Approved", "in_progress": "In progress", "mr_raised": "MR raised",
                  "testing": "Testing", "merged": "Merged", "uat": "UAT", "prod": "Prod", "rejected": "Rejected"}

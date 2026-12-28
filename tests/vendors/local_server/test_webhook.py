@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from constellation.vendors.local_server import webhook
-from constellation.vendors.local_server.exceptions import WebhookError
+from constellation.harness.vendors.local_server import webhook
+from constellation.harness.vendors.local_server.exceptions import WebhookError
 
 
 class Recorder:

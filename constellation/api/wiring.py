@@ -4,23 +4,23 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from constellation.agents.builtin import ensure_builtins
-from constellation.agents.store import AgentStore
-from constellation.chat.proposals import ProposalService
-from constellation.graph.migrate import run_migrations
-from constellation.graph.service import GraphService
-from constellation.graph.store import PostgresGraphStore
-from constellation.harness.select import runtime_from_env
-from constellation.loops.lifespan import schedule_loops
-from constellation.loops.store import LoopStore
-from constellation.onboarding.chat_scan import start_scan_callback
-from constellation.questions.service import QuestionService
-from constellation.sessions.jobs import JobStore
-from constellation.sessions.store import PostgresEventLog
-from constellation.tools.models import ToolServices
-from constellation.tools.run_tokens import RunTokens
-from constellation.tools.server import mount_tools
-from constellation.vendors.store import VendorStore
+from constellation.agents.runs.builtin import ensure_builtins
+from constellation.agents.runs.store import AgentStore
+from constellation.agents.chat.proposals import ProposalService
+from constellation.graph.model.migrate import run_migrations
+from constellation.graph.model.service import GraphService
+from constellation.graph.model.store import PostgresGraphStore
+from constellation.harness.runtime.select import runtime_from_env
+from constellation.agents.loops.lifespan import schedule_loops
+from constellation.agents.loops.store import LoopStore
+from constellation.agents.onboarding.chat_scan import start_scan_callback
+from constellation.agents.questions.service import QuestionService
+from constellation.agents.sessions.jobs import JobStore
+from constellation.agents.sessions.store import PostgresEventLog
+from constellation.agents.tools.models import ToolServices
+from constellation.agents.tools.run_tokens import RunTokens
+from constellation.agents.tools.server import mount_tools
+from constellation.harness.vendors.store import VendorStore
 
 
 def wire_runtime(app: FastAPI) -> None:

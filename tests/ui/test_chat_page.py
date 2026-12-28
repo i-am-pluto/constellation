@@ -8,9 +8,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
 
-from constellation.chat import pages as chat_pages
+from constellation.agents.chat import pages as chat_pages
 
-UI = Path(chat_pages.__file__).resolve().parents[1] / "ui"
+UI = Path(__file__).resolve().parents[2] / "constellation" / "ui" / "web"
 TAILWIND = re.compile(r'class="[^"]*\b(flex-col|items-center|justify-between|text-sm|bg-white|p-4|px-3|py-2|mt-4|w-full)\b')
 
 

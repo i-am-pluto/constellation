@@ -4,10 +4,10 @@ import psycopg
 import pytest
 from pydantic import ValidationError
 
-from constellation.graph.migrate import MIGRATIONS_DIR
-from constellation.sessions.jobs import JobStore
-from constellation.sessions.models import EventType
-from constellation.sessions.store import PostgresEventLog
+from constellation.graph.model.migrate import MIGRATIONS_DIR
+from constellation.agents.sessions.jobs import JobStore
+from constellation.agents.sessions.models import EventType
+from constellation.agents.sessions.store import PostgresEventLog
 
 
 @pytest.fixture

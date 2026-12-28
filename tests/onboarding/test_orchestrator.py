@@ -8,26 +8,26 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from constellation.agents.store import AgentStore
-from constellation.chat.proposals import ProposalService
-from constellation.graph.models import Edge, EdgeType, Node, NodeType
-from constellation.harness.models import Readiness, RunResult
-from constellation.tools.scripted import ScriptedRuntime
-from constellation.sessions.jobs import JobStore
-from constellation.onboarding.inference_layer import SKILL_PATH
-from constellation.onboarding.orchestrator import Onboarding
-from constellation.onboarding.seeding import seed_graph
-from constellation.questions.models import Answer, QuestionStatus
-from constellation.questions.service import QuestionService
-from constellation.scanners.ports import Scanner
-from constellation.scanners.registry import ScannerRegistry
-from constellation.sessions.models import EventType
-from constellation.sessions.recorder import GraphRecorder
-from constellation.sessions.store import PostgresEventLog
-from constellation.tools.run_tokens import RunTokens
-from constellation.tools.models import ToolServices
-from constellation.vendors.models import Vendor
-from constellation.vendors.store import VendorStore
+from constellation.agents.runs.store import AgentStore
+from constellation.agents.chat.proposals import ProposalService
+from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
+from constellation.harness.runtime.models import Readiness, RunResult
+from constellation.agents.tools.scripted import ScriptedRuntime
+from constellation.agents.sessions.jobs import JobStore
+from constellation.agents.onboarding.inference_layer import SKILL_PATH
+from constellation.agents.onboarding.orchestrator import Onboarding
+from constellation.agents.onboarding.seeding import seed_graph
+from constellation.agents.questions.models import Answer, QuestionStatus
+from constellation.agents.questions.service import QuestionService
+from constellation.graph.scanners.ports import Scanner
+from constellation.graph.scanners.registry import ScannerRegistry
+from constellation.agents.sessions.models import EventType
+from constellation.agents.sessions.recorder import GraphRecorder
+from constellation.agents.sessions.store import PostgresEventLog
+from constellation.agents.tools.run_tokens import RunTokens
+from constellation.agents.tools.models import ToolServices
+from constellation.harness.vendors.models import Vendor
+from constellation.harness.vendors.store import VendorStore
 
 
 @pytest.fixture
@@ -251,7 +251,7 @@ def test_layer3_failure_ends_partial(stack, repo, monkeypatch):
     def boom(graph, vendors, denied, app_id):
         raise RuntimeError("questions exploded")
 
-    monkeypatch.setattr("constellation.onboarding.question_layer.generate_questions", boom)
+    monkeypatch.setattr("constellation.agents.onboarding.question_layer.generate_questions", boom)
     asyncio.run(stack.onboarding(runtime).run(job.id))
     done = stack.jobs.get(job.id)
     assert done.status == "partial"
@@ -315,7 +315,7 @@ def test_resume_refused_when_not_interrupted(stack, repo):
 
 
 def test_private_sources_granted_at_start(stack, repo):
-    from constellation.graph.privacy import GraphGrantStore
+    from constellation.graph.model.privacy import GraphGrantStore
 
     job, app_id, _ = stack.job(repo, private_sources=["slack"])
     runtime = stack.runtime([[("delta", "ok")]])
@@ -327,7 +327,7 @@ def test_private_sources_granted_at_start(stack, repo):
 
 
 def test_unusable_private_vendor_creates_grant_question(stack, repo):
-    from constellation.graph.privacy import GraphGrantStore
+    from constellation.graph.model.privacy import GraphGrantStore
 
     stack.vendors.add(Vendor(id="slack", name="Slack", kind="mcp", source="https://x", status="ready",
                              categories=["comms"]))
@@ -350,7 +350,7 @@ def test_unusable_private_vendor_creates_grant_question(stack, repo):
 
 def test_a_model_fact_cannot_grant_a_private_vendor(stack, repo):
     """Only a person grants access to private sources: a model writing the grant flag must not count."""
-    from constellation.graph.privacy import GraphGrantStore
+    from constellation.graph.model.privacy import GraphGrantStore
 
     model = "model:claude:README.md"
     stack.svc.upsert_node(Node(id="party:user", type="party", name="user", confidence=0.9, source=model,
@@ -398,7 +398,7 @@ def test_recorder_cursor_reports_only_new_graph_events(stack):
 
 def test_scan_from_chat_cannot_repoint_an_existing_application(svc, tmp_path):
     """The chat agent picks start_scan's name: it must not re-point an onboarded app at another checkout."""
-    from constellation.onboarding.seeding import check_scan_target
+    from constellation.agents.onboarding.seeding import check_scan_target
 
     (tmp_path / "pulse").mkdir(); (tmp_path / "hub").mkdir()
     seed_graph(svc, name="hub", user="local", path=str(tmp_path / "hub"), repo_url=None, aliases=[])

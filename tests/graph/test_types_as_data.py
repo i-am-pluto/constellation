@@ -5,8 +5,8 @@ from __future__ import annotations
 import psycopg
 import pytest
 
-from constellation.graph.models import Edge, EdgeType, Node
-from constellation.graph.exceptions import GraphValidationError
+from constellation.graph.model.models import Edge, EdgeType, Node
+from constellation.graph.model.exceptions import GraphValidationError
 
 SCANNER = "scanner:test"
 

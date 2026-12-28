@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from constellation.graph.edge_type_registry import EDGE_TYPE_REGISTRY
-from constellation.graph.models import EdgeType, NodeType
-from constellation.scanners.manifests.scanner import ManifestScanner, category_hint, external_host
-from constellation.scanners.registry import discover
-from constellation.scanners.walker import build_repo_context
+from constellation.graph.model.edge_type_registry import EDGE_TYPE_REGISTRY
+from constellation.graph.model.models import EdgeType, NodeType
+from constellation.graph.scanners.manifests.scanner import ManifestScanner, category_hint, external_host
+from constellation.graph.scanners.registry import discover
+from constellation.graph.scanners.walker import build_repo_context
 
 
 def w(root: Path, rel: str, text: str) -> None:

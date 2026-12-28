@@ -13,10 +13,10 @@ from datetime import datetime, timezone
 from constellation.board.exceptions import InvalidTransition, StatusConflict, TaskNotFound
 from constellation.board.models import BOARD_COLUMNS, TaskProps, TaskStatus
 from constellation.board.transitions import TRANSITIONS
-from constellation.redaction import scrub
-from constellation.graph.models import Edge, EdgeType, Node, NodeType
-from constellation.graph.service import GraphService
-from constellation.graph.exceptions import GraphValidationError
+from constellation.shared.redaction import scrub
+from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
+from constellation.graph.model.service import GraphService
+from constellation.graph.model.exceptions import GraphValidationError
 
 EVIDENCE_MAX = 4000
 TITLE_MAX = 200

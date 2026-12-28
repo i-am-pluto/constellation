@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from constellation.scanners.models import ScanResult
-from constellation.scanners.configs.scanner import scanners
-from constellation.scanners.registry import discover
-from constellation.scanners.walker import build_repo_context
+from constellation.graph.scanners.models import ScanResult
+from constellation.graph.scanners.configs.scanner import scanners
+from constellation.graph.scanners.registry import discover
+from constellation.graph.scanners.walker import build_repo_context
 
 FILES = {
     "svc/Dockerfile": (

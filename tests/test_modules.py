@@ -1,7 +1,13 @@
 """Module boundaries, as declared in the MODULE.md files and enforced here.
 
 A module is a directory under ``constellation/`` or a single top-level ``.py``
-file there. Directories carry their own MODULE.md::
+file there. A directory with no code of its own, only sub-packages, is a group:
+its sub-packages are the modules, named ``group.part``. The group's MODULE.md
+lists under ``## Exposes`` (as ``part.symbol``) all that code outside the group
+may import; parts of one group use what each other expose. Modules, and the
+groups between themselves, are free of import cycles.
+
+Modules carry their own MODULE.md::
 
     ## Exposes
     - `store.VendorStore` — what it is
@@ -45,8 +51,28 @@ class Doc:
 # -- reading the code ---------------------------------------------------------
 
 
-def _module_dirs(root: Path) -> list[Path]:
-    return sorted(p for p in root.iterdir() if p.is_dir() and any(p.rglob("*.py")))
+def _code_dirs(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.iterdir() if p.is_dir() and any(p.rglob("*.py")))
+
+
+def groups(root: Path) -> set[str]:
+    return {p.name for p in _code_dirs(root)
+            if _code_dirs(p) and all(f.name == "__init__.py" for f in p.glob("*.py"))}
+
+
+def _module_dirs(root: Path) -> dict[str, Path]:
+    grouped = groups(root)
+    found: dict[str, Path] = {}
+    for directory in _code_dirs(root):
+        if directory.name in grouped:
+            found.update({f"{directory.name}.{p.name}": p for p in _code_dirs(directory)})
+        else:
+            found[directory.name] = directory
+    return found
+
+
+def _group_of(module: str) -> str:
+    return module.partition(".")[0]
 
 
 def _top_files(root: Path) -> list[Path]:
@@ -54,11 +80,12 @@ def _top_files(root: Path) -> list[Path]:
 
 
 def modules(root: Path) -> set[str]:
-    return {p.name for p in _module_dirs(root)} | {p.stem for p in _top_files(root)}
+    return set(_module_dirs(root)) | {p.stem for p in _top_files(root)}
 
 
 def _sources(root: Path):
     """``(module, dotted name, is package, path, tree)`` for every source file."""
+    grouped = groups(root)
     for path in sorted(root.rglob("*.py")):
         parts = list(path.relative_to(root).with_suffix("").parts)
         if parts == ["__init__"]:
@@ -66,7 +93,8 @@ def _sources(root: Path):
         package = parts[-1] == "__init__"
         if package:
             parts.pop()
-        yield parts[0], ".".join([root.name, *parts]), package, path, ast.parse(path.read_text(), str(path))
+        module = ".".join(parts[:2]) if parts[0] in grouped else parts[0]
+        yield module, ".".join([root.name, *parts]), package, path, ast.parse(path.read_text(), str(path))
 
 
 def _is_private(name: str) -> bool:
@@ -102,6 +130,7 @@ class Code:
 
     def __init__(self, root: Path):
         self.modules = modules(root)
+        self.groups = groups(root)
         files = list(_sources(root))
         self.dotted = {name for _, name, *_ in files} | {root.name}
         #: module -> target module -> symbol -> first place it is used
@@ -116,13 +145,14 @@ class Code:
     def _use(self, module: str, dotted: str, where: str) -> None:
         """Record that ``module`` uses the thing at ``constellation.<...>``."""
         parts = dotted.split(".")[1:]
-        if not parts or parts[0] == module or parts[0] not in self.modules:
+        depth = 2 if parts and parts[0] in self.groups else 1
+        target = ".".join(parts[:depth])
+        if target == module or target not in self.modules:
             return
-        target = parts[0]
         # A top-level file's symbols are bare; a directory's carry the submodule.
-        symbol = ".".join(parts[1:]) or "*"
+        symbol = ".".join(parts[depth:]) or "*"
         self.uses[module][target].setdefault(symbol, where)
-        for part in parts[1:]:
+        for part in parts[depth:]:
             if _is_private(part):
                 self.private.append(f"{where}: {module} reaches private `{target}.{symbol}`")
                 break
@@ -194,7 +224,7 @@ class Code:
 
 def table_names(root: Path) -> set[str]:
     found: set[str] = set()
-    for sql in (root / "graph" / "migrations").glob("*.sql"):
+    for sql in root.rglob("migrations/*.sql"):
         text = re.sub(r"--[^\n]*", "", sql.read_text())
         found |= set(re.findall(r"CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(\w+)", text, re.I))
     return found
@@ -237,11 +267,12 @@ def sql_references(root: Path, tables: set[str]):
 
 def read_docs(root: Path) -> dict[str, Doc]:
     docs: dict[str, Doc] = {}
-    for directory in _module_dirs(root):
+    named = {**_module_dirs(root), **{g: root / g for g in groups(root)}}
+    for name, directory in named.items():
         path = directory / "MODULE.md"
         if path.is_file():
-            docs[directory.name] = Doc()
-            _parse(path.read_text(), docs, directory.name)
+            docs[name] = Doc()
+            _parse(path.read_text(), docs, name)
     top = root / "MODULE.md"
     if top.is_file():
         _parse(top.read_text(), docs, None, {p.stem for p in _top_files(root)})
@@ -268,7 +299,7 @@ def _parse(text: str, docs: dict[str, Doc], module: str | None, top_files: set[s
         item, doc = line[2:], docs[module]
         if section == "Exposes" and (match := re.match(r"`([^`]+)`", item)):
             doc.exposes.add(match[1])
-        elif section == "Uses" and (match := re.match(r"`(\w+)`:(.*)", item)):
+        elif section == "Uses" and (match := re.match(r"`([\w.]+)`:(.*)", item)):
             doc.uses.setdefault(match[1], set()).update(re.findall(r"`([^`]+)`", match[2]))
         elif section == "Owns" and (match := re.match(r"tables? (.*)", item)):
             doc.tables.update(re.findall(r"`(\w+)`", match[1].split("—")[0]))
@@ -281,8 +312,10 @@ def missing_docs(root: Path) -> list[str]:
     docs = read_docs(root)
     errors = [f"{m}: no MODULE.md (or no section for it in {root.name}/MODULE.md)"
               for m in sorted(modules(root) - set(docs))]
+    errors += [f"{g}: group has no MODULE.md" for g in sorted(groups(root) - set(docs))]
     errors += [f"{m}: MODULE.md has no `{s}` section"
-               for m, doc in sorted(docs.items()) for s in SECTIONS if s not in doc.sections]
+               for m, doc in sorted(docs.items()) for s in (("Exposes",) if m in groups(root) else SECTIONS)
+               if s not in doc.sections]
     return errors
 
 
@@ -297,10 +330,35 @@ def undeclared_imports(root: Path) -> list[str]:
     ]
 
 
+def _outside_uses(code: Code):
+    """``(user, group, part, symbol, place)`` for every import that enters a group from outside it."""
+    for module, targets in sorted(code.uses.items()):
+        for target, symbols in sorted(targets.items()):
+            group, _, part = target.partition(".")
+            if part and group != _group_of(module):
+                for symbol, where in sorted(symbols.items()):
+                    yield module, group, part, symbol, where
+
+
+def group_violations(root: Path) -> list[str]:
+    docs, code = read_docs(root), Code(root)
+    errors, used = [], defaultdict(set)
+    for module, group, part, symbol, where in _outside_uses(code):
+        used[group].add(f"{part}.{symbol}")
+        if f"{part}.{symbol}" not in docs.get(group, Doc()).exposes:
+            errors.append(f"{where}: {module} imports `{part}.{symbol}` which {group}/MODULE.md does not expose")
+    for group in sorted(code.groups):
+        errors += [f"{group}: exposes `{s}` but nothing outside the group imports it"
+                   for s in sorted(docs.get(group, Doc()).exposes - used[group])]
+    return errors
+
+
 def stale_declarations(root: Path) -> list[str]:
     docs, code = read_docs(root), Code(root)
     errors: list[str] = []
     for module, doc in sorted(docs.items()):
+        if module in code.groups:
+            continue
         real = {(t, s) for t, symbols in code.uses.get(module, {}).items() for s in symbols}
         listed = {(t, s) for t, symbols in doc.uses.items() for s in symbols}
         errors += [f"{module}: uses `{t}.{s}` but does not list it under Uses" for t, s in sorted(real - listed)]
@@ -327,8 +385,15 @@ def private_access(root: Path) -> list[str]:
 
 
 def cycles(root: Path) -> list[str]:
-    """One line per strongly connected group of modules."""
+    """One line per strongly connected set of modules, then of groups."""
     graph = {m: set(targets) for m, targets in Code(root).uses.items()}
+    between: dict[str, set[str]] = defaultdict(set)
+    for module, targets in graph.items():
+        between[_group_of(module)] |= {_group_of(t) for t in targets} - {_group_of(module)}
+    return _cycles_in(graph) or _cycles_in(between)
+
+
+def _cycles_in(graph: dict[str, set[str]]) -> list[str]:
 
     def reachable(start: str) -> set[str]:
         seen: set[str] = set()
@@ -359,7 +424,7 @@ def _fail(errors: list[str]) -> None:
 def db_url():
     import psycopg
 
-    from constellation.graph.migrate import run_migrations
+    from constellation.graph.model.migrate import run_migrations
 
     url = os.environ.get("GRAPH_TEST_DATABASE_URL",
                          "postgresql://postgres:constellation_test@127.0.0.1:55433/constellation_test")
@@ -377,6 +442,10 @@ def test_every_module_has_a_module_doc():
 
 def test_imports_are_exposed_by_their_owner():
     _fail(undeclared_imports(ROOT))
+
+
+def test_groups_are_entered_only_through_what_they_expose():
+    _fail(group_violations(ROOT))
 
 
 def test_module_docs_match_the_code():
@@ -398,9 +467,9 @@ def test_module_imports_are_acyclic():
 def test_every_category_and_node_type_has_a_skill_and_subtypes_are_complete(db_url):
     import psycopg
 
-    from constellation.graph.models import NodeType
+    from constellation.graph.model.models import NodeType
 
-    connectors = ROOT / "connectors"
+    connectors = ROOT / "harness" / "connectors"
     with psycopg.connect(db_url) as conn:  # the categories are data: the migrations' edge types
         categories = {r[0] for r in conn.execute("SELECT category FROM edge_types WHERE category IS NOT NULL")}
     errors = [f"connectors/{c}/SKILL.md is missing" for c in sorted(categories)
@@ -505,6 +574,29 @@ def test_a_field_sharing_a_module_name_is_not_a_use(tmp_path):
         "b/use.py": "from pkg.a import catalog\nclass Body:\n    catalog: str | None = None\nY = catalog.X\n",
     })
     assert Code(root).uses["b"] == {"a": {"catalog.X": "pkg/b/use.py:4"}}
+
+
+def test_checker_guards_group_boundaries(tmp_path):
+    root = _package(tmp_path, {
+        "g/__init__.py": "",
+        "g/a/__init__.py": "",
+        "g/a/x.py": "X = 1\nY = 2\n",
+        "g/b/__init__.py": "",
+        "g/b/use.py": "from pkg.g.a.x import Y\nfrom pkg.h.c.z import Z\n",
+        "g/MODULE.md": "## Exposes\n- `a.x.Y` — only a sibling uses it\n",
+        "h/__init__.py": "",
+        "h/c/__init__.py": "",
+        "h/c/z.py": "Z = 1\n",
+        "h/d/__init__.py": "",
+        "h/d/use.py": "from pkg.g.a.x import X\n",
+    })
+    assert modules(root) == {"g.a", "g.b", "h.c", "h.d"}
+    assert group_violations(root) == [
+        "pkg/g/b/use.py:2: g.b imports `c.z.Z` which h/MODULE.md does not expose",
+        "pkg/h/d/use.py:1: h.d imports `a.x.X` which g/MODULE.md does not expose",
+        "g: exposes `a.x.Y` but nothing outside the group imports it",
+    ]
+    assert cycles(root) == ["import cycle among g, h: g -> h; h -> g"]
 
 
 def test_checker_reports_missing_module_docs(tmp_path):

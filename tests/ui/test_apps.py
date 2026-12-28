@@ -4,10 +4,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.apps import dependencies as app_dependencies
-from constellation.graph import dependencies as graph_dependencies
-from constellation.graph.models import Edge, Node
-from constellation.sessions.models import Job
+from constellation.ui.apps import dependencies as app_dependencies
+from constellation.graph.model import dependencies as graph_dependencies
+from constellation.graph.model.models import Edge, Node
+from constellation.agents.sessions.models import Job
 
 
 class FakeService:

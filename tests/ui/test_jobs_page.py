@@ -4,8 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.sessions import dependencies as session_dependencies
-from constellation.sessions.models import Job, SessionEvent, Step
+from constellation.agents.sessions import dependencies as session_dependencies
+from constellation.agents.sessions.models import Job, SessionEvent, Step
 
 T0 = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
 SKIP_MSG = "Set one of ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to enable layer 2."

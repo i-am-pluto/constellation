@@ -11,11 +11,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.vendors import oauth_routes
-from constellation.vendors import dependencies as vendor_dependencies
-from constellation.vendors import routes as vendor_routes
-from constellation.vendors import client as vendor_client
-from constellation.vendors.store import VendorStore
+from constellation.harness.vendors import oauth_routes
+from constellation.harness.vendors import dependencies as vendor_dependencies
+from constellation.harness.vendors import routes as vendor_routes
+from constellation.harness.vendors import client as vendor_client
+from constellation.harness.vendors.store import VendorStore
 from tests.vendors.fake_oauth_server import FakeOAuthServer
 
 PUBLIC = "http://127.0.0.1:7811"
@@ -123,7 +123,7 @@ def test_token_refused_without_secret_key(app_client, fake, monkeypatch):
 
 def test_client_metadata_document_for_https_public_url(app_client, monkeypatch):
     monkeypatch.setenv("CONSTELLATION_PUBLIC_URL", "https://constellation.example.ts.net:8459")
-    from constellation.vendors import oauth
+    from constellation.harness.vendors import oauth
 
     assert oauth.client_metadata_url() is None  # opt-in: a tailnet URL is not reachable by vendors
     monkeypatch.setenv("CONSTELLATION_OAUTH_CIMD", "1")

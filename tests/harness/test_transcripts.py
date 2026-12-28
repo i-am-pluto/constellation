@@ -10,14 +10,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.agents.builtin import ensure_builtins
-from constellation.agents.runner import run_agent
-from constellation.agents.store import AgentStore
-from constellation.agents import dependencies as agent_dependencies
-from constellation.agents import routes as agent_routes
-from constellation.graph.migrate import run_migrations
-from constellation.harness.models import RunEvent, RunRequest, RunResult
-from constellation.harness.transcripts import (MAX_TOOL_RESULT_CHARS, PostgresTranscriptSink, TRUNCATION_MARKER,
+from constellation.agents.runs.builtin import ensure_builtins
+from constellation.agents.runs.runner import run_agent
+from constellation.agents.runs.store import AgentStore
+from constellation.agents.runs import dependencies as agent_dependencies
+from constellation.agents.runs import routes as agent_routes
+from constellation.graph.model.migrate import run_migrations
+from constellation.harness.runtime.models import RunEvent, RunRequest, RunResult
+from constellation.harness.runtime.transcripts import (MAX_TOOL_RESULT_CHARS, PostgresTranscriptSink, TRUNCATION_MARKER,
                                                list_transcript)
 
 DB_URL = os.environ.get(

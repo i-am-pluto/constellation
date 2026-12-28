@@ -2,9 +2,9 @@
 
 import pytest
 
-from constellation.harness.claude_code import ClaudeCodeRuntime
-from constellation.harness.claude_sdk import ClaudeSDKRuntime
-from constellation.harness.select import runtime_from_env
+from constellation.harness.runtime.claude_code import ClaudeCodeRuntime
+from constellation.harness.runtime.claude_sdk import ClaudeSDKRuntime
+from constellation.harness.runtime.select import runtime_from_env
 
 
 def test_default_is_claude_code():

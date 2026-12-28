@@ -1,5 +1,5 @@
-from constellation.graph import queries
-from constellation.graph.models import Edge, EdgeType, Node, NodeType
+from constellation.graph.model import queries
+from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
 
 SC = "scanner:k8s"
 

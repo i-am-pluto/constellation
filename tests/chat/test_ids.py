@@ -2,8 +2,8 @@
 
 import uuid
 
-from constellation.redaction import new_id
-from constellation.redaction import scrub
+from constellation.shared.redaction import new_id
+from constellation.shared.redaction import scrub
 
 
 def test_an_all_digit_random_id_is_not_redacted(monkeypatch):

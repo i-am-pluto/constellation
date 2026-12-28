@@ -6,11 +6,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.graph import dependencies as graph_dependencies
-from constellation.graph import routes as graph_routes
-from constellation.graph.migrate import run_migrations
-from constellation.graph.service import GraphService
-from constellation.graph.store import PostgresGraphStore
+from constellation.graph.model import dependencies as graph_dependencies
+from constellation.graph.model import routes as graph_routes
+from constellation.graph.model.migrate import run_migrations
+from constellation.graph.model.service import GraphService
+from constellation.graph.model.store import PostgresGraphStore
 
 DB_URL = os.environ.get(
     "GRAPH_TEST_DATABASE_URL",

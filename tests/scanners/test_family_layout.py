@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from constellation.scanners.configs.scanner import scanners
-from constellation.scanners.docs.scanner import DocsScanner
-from constellation.scanners.walker import build_repo_context
+from constellation.graph.scanners.configs.scanner import scanners
+from constellation.graph.scanners.docs.scanner import DocsScanner
+from constellation.graph.scanners.walker import build_repo_context
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "family-app"
 

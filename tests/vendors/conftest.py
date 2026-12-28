@@ -10,7 +10,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from constellation.graph.migrate import run_migrations
+from constellation.graph.model.migrate import run_migrations
 
 DB_URL = os.environ.get("GRAPH_TEST_DATABASE_URL",
                         "postgresql://postgres:constellation_test@127.0.0.1:55442/constellation_test")

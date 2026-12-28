@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from constellation.ui.words import ago, sure
+from constellation.ui.web.words import ago, sure
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
 

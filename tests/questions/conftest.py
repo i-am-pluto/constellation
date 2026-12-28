@@ -5,12 +5,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from constellation.graph import dependencies as graph_dependencies
-from constellation.questions import routes as question_routes
-from constellation.graph.migrate import run_migrations
-from constellation.graph.service import GraphService
-from constellation.graph.store import PostgresGraphStore
-from constellation.questions.service import QuestionService
+from constellation.graph.model import dependencies as graph_dependencies
+from constellation.agents.questions import routes as question_routes
+from constellation.graph.model.migrate import run_migrations
+from constellation.graph.model.service import GraphService
+from constellation.graph.model.store import PostgresGraphStore
+from constellation.agents.questions.service import QuestionService
 
 DB_URL = os.environ.get(
     "QUESTIONS_TEST_DATABASE_URL",

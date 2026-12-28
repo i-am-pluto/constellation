@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from constellation.scanners.models import RepoContext, ScanResult
-from constellation.scanners.ports import Scanner
-from constellation.scanners.incremental import IncrementalCache
-from constellation.scanners.store import MemoryScanStateStore
-from constellation.scanners.registry import ScannerRegistry, discover
-from constellation.scanners.walker import build_repo_context, classify, walk_repo
+from constellation.graph.scanners.models import RepoContext, ScanResult
+from constellation.graph.scanners.ports import Scanner
+from constellation.graph.scanners.incremental import IncrementalCache
+from constellation.graph.scanners.store import MemoryScanStateStore
+from constellation.graph.scanners.registry import ScannerRegistry, discover
+from constellation.graph.scanners.walker import build_repo_context, classify, walk_repo
 
 
 @pytest.fixture
@@ -126,8 +126,8 @@ def test_discover_package(tmp_path, monkeypatch):
     for d in ("one", "empty"):
         (pkg / d / "__init__.py").write_text("")
     (pkg / "one" / "scanner.py").write_text(
-        "from constellation.scanners.models import ScanResult\n"
-        "from constellation.scanners.ports import Scanner\n"
+        "from constellation.graph.scanners.models import ScanResult\n"
+        "from constellation.graph.scanners.ports import Scanner\n"
         "class One(Scanner):\n"
         "    name='one'\n"
         "    def supports(self, c): return True\n"

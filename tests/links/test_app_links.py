@@ -6,14 +6,14 @@ import asyncio
 
 import pytest
 
-from constellation import links
-from constellation.graph.models import CodeFact, Edge, Node
-from constellation.tools.models import RunContext, ToolCall
-from constellation.tools.exceptions import ToolFailure
-from constellation.tools.catalog import tools_for
-from constellation.vendors.models import Vendor, VendorTool
-from constellation.connectors.assembly import skill_stack, connections_for
-from constellation.tools.assembly import run_assembly
+from constellation.graph.links import service as links
+from constellation.graph.model.models import CodeFact, Edge, Node
+from constellation.agents.tools.models import RunContext, ToolCall
+from constellation.agents.tools.exceptions import ToolFailure
+from constellation.agents.tools.catalog import tools_for
+from constellation.harness.vendors.models import Vendor, VendorTool
+from constellation.harness.connectors.assembly import skill_stack, connections_for
+from constellation.agents.tools.assembly import run_assembly
 from tests.chat.test_runner import new_chat, turn, events
 
 USER = "user:test"

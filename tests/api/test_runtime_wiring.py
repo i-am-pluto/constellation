@@ -12,18 +12,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.agents import dependencies as agent_dependencies
-from constellation.harness import dependencies as harness_dependencies
-from constellation.graph import dependencies as graph_dependencies
-from constellation.chat import dependencies as chat_dependencies
-from constellation.onboarding import dependencies as onboarding_dependencies
-from constellation.questions import dependencies as question_dependencies
-from constellation.sessions import dependencies as session_dependencies
-from constellation.onboarding import session_runner
-from constellation.tools import dependencies as tool_dependencies
-from constellation.graph.migrate import run_migrations
-from constellation.tools.scripted import ScriptedRuntime
-from constellation.scanners.registry import ScannerRegistry
+from constellation.agents.runs import dependencies as agent_dependencies
+from constellation.harness.runtime import dependencies as harness_dependencies
+from constellation.graph.model import dependencies as graph_dependencies
+from constellation.agents.chat import dependencies as chat_dependencies
+from constellation.agents.onboarding import dependencies as onboarding_dependencies
+from constellation.agents.questions import dependencies as question_dependencies
+from constellation.agents.sessions import dependencies as session_dependencies
+from constellation.agents.onboarding import session_runner
+from constellation.agents.tools import dependencies as tool_dependencies
+from constellation.graph.model.migrate import run_migrations
+from constellation.agents.tools.scripted import ScriptedRuntime
+from constellation.graph.scanners.registry import ScannerRegistry
 
 DB_URL = os.environ.get(
     "SESSIONS_API_TEST_DATABASE_URL",

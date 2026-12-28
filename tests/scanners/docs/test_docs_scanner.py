@@ -7,11 +7,11 @@ from datetime import datetime, timezone
 
 import pytest
 
-from constellation.graph.edge_type_registry import EDGE_TYPE_REGISTRY
-from constellation.graph.models import source_rank
-from constellation.scanners.docs.scanner import DocsScanner
-from constellation.scanners.registry import discover
-from constellation.scanners.walker import build_repo_context
+from constellation.graph.model.edge_type_registry import EDGE_TYPE_REGISTRY
+from constellation.graph.model.models import source_rank
+from constellation.graph.scanners.docs.scanner import DocsScanner
+from constellation.graph.scanners.registry import discover
+from constellation.graph.scanners.walker import build_repo_context
 
 
 def ts(y, m, d):

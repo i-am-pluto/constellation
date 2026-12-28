@@ -30,8 +30,8 @@ def live(tmp_path_factory):
     import uvicorn
 
     from constellation.api.app import create_app
-    from constellation.agents import dependencies as agent_dependencies
-    from constellation.tools.scripted import ScriptedRuntime
+    from constellation.agents.runs import dependencies as agent_dependencies
+    from constellation.agents.tools.scripted import ScriptedRuntime
 
     name = f"constellation_ui_{os.getpid()}_{uuid.uuid4().hex[:6]}"
     url = shots.db_url(shots.ADMIN_URL, name)

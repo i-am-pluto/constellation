@@ -7,15 +7,15 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.apps import dependencies as app_dependencies
-from constellation.apps import pages as app_pages
-from constellation.graph import dependencies as graph_dependencies
-from constellation.sessions import dependencies as session_dependencies
-from constellation.sessions.models import Job, SessionEvent, Step
+from constellation.ui.apps import dependencies as app_dependencies
+from constellation.ui.apps import pages as app_pages
+from constellation.graph.model import dependencies as graph_dependencies
+from constellation.agents.sessions import dependencies as session_dependencies
+from constellation.agents.sessions.models import Job, SessionEvent, Step
 
 from tests.ui.test_apps import FakeService, N as AppN
 
-UI = Path(app_pages.__file__).resolve().parents[1] / "ui"
+UI = Path(__file__).resolve().parents[2] / "constellation" / "ui" / "web"
 T0 = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
 
 

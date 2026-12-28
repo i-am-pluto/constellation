@@ -13,9 +13,9 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from constellation.vendors.exceptions import NeedsLogin
-from constellation.vendors.inspect import list_tools, merge_inspection
-from constellation.vendors.models import VendorTool
+from constellation.harness.vendors.exceptions import NeedsLogin
+from constellation.harness.vendors.inspect import list_tools, merge_inspection
+from constellation.harness.vendors.models import VendorTool
 from tests.vendors.conftest import echo_stdio
 
 
@@ -77,7 +77,7 @@ def test_stdio_vendor_does_not_inherit_server_secrets(monkeypatch):
         seen["env"] = params.env
         raise RuntimeError("stop here")
 
-    monkeypatch.setattr("constellation.vendors.inspect.stdio_client", fake_stdio_client)
+    monkeypatch.setattr("constellation.harness.vendors.inspect.stdio_client", fake_stdio_client)
     with pytest.raises(RuntimeError):
         asyncio.run(list_tools("echo", {**echo_stdio(), "env": {"TOKEN": "t"}}, {}))
     assert "CONSTELLATION_SECRET_KEY" not in seen["env"] and "DATABASE_URL" not in seen["env"]

@@ -5,7 +5,7 @@ from jinja2 import Environment, FileSystemLoader
 from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
-from constellation.graph import dependencies as graph_dependencies
+from constellation.graph.model import dependencies as graph_dependencies
 
 
 
@@ -26,7 +26,7 @@ def client():
     return TestClient(app)
 
 
-UI = Path(__file__).resolve().parents[2] / "constellation" / "ui"
+UI = Path(__file__).resolve().parents[2] / "constellation" / "ui" / "web"
 
 
 def test_apps_links_stylesheet_without_tailwind():

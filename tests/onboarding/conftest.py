@@ -7,9 +7,9 @@ import os
 import psycopg
 import pytest
 
-from constellation.graph.migrate import run_migrations
-from constellation.graph.service import GraphService
-from constellation.graph.store import PostgresGraphStore
+from constellation.graph.model.migrate import run_migrations
+from constellation.graph.model.service import GraphService
+from constellation.graph.model.store import PostgresGraphStore
 
 DB_URL = os.environ.get(
     "ONBOARDING_TEST_DATABASE_URL",

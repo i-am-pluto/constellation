@@ -14,7 +14,7 @@ changes for a person to accept. This file is the overview; where it and the code
   the tests and the acceptance run use) and `claude-sdk` (API credentials, for containers).
 - The only things that run unasked are loops a person accepted, and they read and report. No build step for the UI.
 
-## 2. The graph (`constellation/graph/`)
+## 2. The graph (`constellation/graph/model/`)
 
 - **Node types** and **edge types** are rows (`node_types`, `edge_types`, `edge_type_pairs`), readable at
   `GET /api/types`. Built in: application, repository, deployment, connector, party, task, document, interface; 19 edge
@@ -27,16 +27,16 @@ changes for a person to accept. This file is the overview; where it and the code
   tombstoned so a rescan does not bring it back; every change is appended to `graph_events`.
 - Search uses trigram indexes (`/api/search`); the UI never loads the whole graph, only neighbourhoods.
 
-- **Links between apps** (`constellation/links.py`): `sends_to` and `receives_from` meet at an `interface` node
+- **Links between apps** (`constellation/graph/links/service.py`): `sends_to` and `receives_from` meet at an `interface` node
   (HTTP, queue, topic, event, table, library), with `path:line` evidence. Scans link calls whose URL names another
   app; the agent finds the rest and proposes them. A run about an app may read the code of the apps one hop away
   (never secret files) and use their read tools.
 
-- **Directories** (`constellation/directories/`): a repository describing many applications, added as a vendor of
+- **Directories** (`constellation/harness/directories/`): a repository describing many applications, added as a vendor of
   category `directory` through the read-only context-repo connector. Every run can read it (or only apps with a
   `listed_in` edge); its `DIRECTORY.md`, or a guide saved on its node, says what is where.
 
-## 3. Vendors (`constellation/vendors/`)
+## 3. Vendors (`constellation/harness/vendors/`)
 
 A vendor is a Claude **MCP server** or a Claude **plugin** (skills plus `.mcp.json`), onboarded and maintained on
 the Connections page, from chat (catalog entries only), or at `/api/vendors`:
@@ -56,8 +56,8 @@ the Connections page, from chat (catalog entries only), or at `/api/vendors`:
 [node] -- skill -- connector category -- skill -- connector subtype -- skill -- actual connector
 ```
 
-When a run concerns an application, `run_assembly` (`constellation/tools/assembly.py`) walks its edges to
-connectors; `skill_stack` (`constellation/connectors/assembly.py`) gives the agent, per edge:
+When a run concerns an application, `run_assembly` (`constellation/agents/tools/assembly.py`) walks its edges to
+connectors; `skill_stack` (`constellation/harness/connectors/assembly.py`) gives the agent, per edge:
 
 1. the **node skill** (`connectors/nodes/<type>`: what the node the edge starts at is);
 2. the **category skill** (`connectors/<category>`: how to use any docs tool, any comms tool, ...). Category
@@ -73,7 +73,7 @@ matches that subtype or an alias; it is never linked without that answer.
 Only the read tools of those vendors are allowed; write tools can only be proposed (`propose_vendor_action`).
 Vendors in private categories (comms) are left out until a person grants them (a `grant:<vendor>` question).
 
-## 5. The harness (`constellation/harness/`, `constellation/tools/`)
+## 5. The harness (`constellation/harness/runtime/`, `constellation/agents/tools/`)
 
 - `HarnessRuntime.run(RunRequest, on_event)` streams `RunEvent`s (text deltas, tool use, results) and returns a
   `RunResult` with the session id for resuming.
@@ -84,11 +84,11 @@ Vendors in private categories (comms) are left out until a person grants them (a
 - In claude-code mode each run is isolated from the person's own Claude Code setup: no user settings, hooks,
   memory or MCP servers, the built-in file and shell tools are off, and the MCP config is a 0600 temp file.
 
-## 6. Onboarding (`constellation/onboarding/`)
+## 6. Onboarding (`constellation/agents/onboarding/`)
 
 A job in three layers, started from chat (`start_scan`) or `POST /api/sessions`:
 
-1. **Scanners** (`constellation/scanners/`): tree-sitter code facts, manifests, Dockerfile and compose (including
+1. **Scanners** (`constellation/graph/scanners/`): tree-sitter code facts, manifests, Dockerfile and compose (including
    external networks), CI, dependencies (with connector hints), docs (README, ADRs, runbooks, AGENTS.md and
    CLAUDE.md), CODEOWNERS, Backstage. Incremental by content hash.
 2. **The agent** reads the checkout through read-only repo tools and records model facts with how it knows them.
@@ -97,14 +97,14 @@ A job in three layers, started from chat (`start_scan`) or `POST /api/sessions`:
 
 Progress is an ordered event log streamed over SSE. A restart marks running jobs `interrupted`; they can resume.
 
-## 7. Chat (`constellation/chat/`)
+## 7. Chat (`constellation/agents/chat/`)
 
 A chat is a job of kind `chat`, `idle` between turns. Each turn resumes the same harness session, streams the
 reply (`message_delta`), shows tool calls, and leaves proposals as cards. Deciding a card applies it exactly
 once (compare-and-set on `status='pending'`; a second decision gets 409 `proposal_closed`), and the next turn is
 told what was decided. If the harness is not ready the chat says what to run (for example `claude auth login`).
 
-### Loops (`constellation/loops/`)
+### Loops (`constellation/agents/loops/`)
 
 A loop is a scheduled agent planned in chat (`propose_loop`; accepting the card creates it). A ticker in the
 service runs due loops one at a time, one agent run per application, through the same path, caps and grants as a
@@ -132,30 +132,40 @@ chat. A report's status comes from the tool calls made, so a run that read nothi
 
 ## 10. Layout
 
-Each directory below has a `MODULE.md` (`constellation/MODULE.md` covers the single files next to them): what it
-exposes to other modules, what it uses from them, and which tables, routes, files and env vars it owns.
+The package is grouped by owner. A module has a `MODULE.md`: what it exposes, what it uses, and which tables,
+routes, files and env vars it owns. A group (`graph`, `harness`, `agents`, `ui`) has no code of its own; its
+`MODULE.md` lists all that code outside the group may import. `constellation/MODULE.md` covers `__main__.py`.
 `tests/test_modules.py` holds the code to that: only exposed symbols are imported, the Uses lists match the code,
-only a table's owner has SQL for it, nothing private is reached across modules, and there are no import cycles.
+only a table's owner has SQL for it, nothing private is reached across modules, and neither modules nor groups
+import in a cycle. Dependencies go one way: shared, graph, harness, agents.
 
 ```
 constellation/
-  graph/       models (types as data), edge_type_registry, store (+ *_rows.py per table), service, queries, privacy, migrations/
-  connectors/  catalog, assembly; nodes/<type>/ and <category>/<subtype>/ skills, subtype.json and local bundles
-  vendors/     bundle, inspect, store, oauth, tokens, secrets, client, local_server/
-  harness/     ports (HarnessRuntime), claude_code, claude_sdk, select, transcripts, mcp_config
-  tools/       catalog of Constellation tools, MCP server at /mcp, run tokens, run assembly, scripted runtime
-  chat/        runner, turn_stream, prompt, proposals, decisions
-  onboarding/  orchestrator, seeding, one *_layer.py per layer, job_progress, start_session, chat_scan, SKILL.md
-  scanners/    code, config, docs, manifests, backstage, adapters
-  questions/   service, generation, answering, store, completeness spec
-  sessions/    jobs, job states, event log, event stream
-  loops/       schedule, store, runner, scheduler, lifespan
-  directories/ context directories
-  apps/        application pages
-  board/ agents/ ui/
-  api/         app (factory), wiring (shared services), routers (the list of routers)
-fixtures/      sample-app and family-app repositories used by tests
-docs/          model access, done check, CLI, plans
+  graph/        what we know
+    model/        types as data, edge_type_registry, store (+ *_rows.py per table), service, queries, privacy, migrations/
+    links/        links between applications
+    scanners/     code, config, docs, manifests, backstage, adapters
+  harness/      how we reach the model and outside tools
+    runtime/      ports (HarnessRuntime), claude_code, claude_sdk, select, transcripts, mcp_config
+    vendors/      bundle, inspect, store, oauth, tokens, secrets, client, local_server/
+    connectors/   catalog, assembly; nodes/<type>/ and <category>/<subtype>/ skills, subtype.json and local bundles
+    directories/  context directories
+  agents/       everything that runs the model
+    runs/         agent definitions and their capped runs
+    tools/        catalog of Constellation tools, MCP server at /mcp, run tokens, run assembly, scripted runtime
+    sessions/     jobs, job states, event log, event stream
+    chat/         runner, turn_stream, prompt, proposals, decisions
+    onboarding/   orchestrator, seeding, one *_layer.py per layer, job_progress, start_session, chat_scan, SKILL.md
+    loops/        schedule, store, runner, scheduler, lifespan
+    questions/    service, generation, answering, store, completeness spec
+  board/        tasks
+  ui/
+    web/          templates, static files, the words pages use
+    apps/         application pages
+  api/          app (factory), wiring (shared services), routers (the list of routers)
+  shared/       config, redaction, safe_files
+fixtures/       sample-app and family-app repositories used by tests
+docs/           model access, done check, CLI, plans
 ```
 
 A module's HTTP surface lives in the module, and a file's name says what is in it:

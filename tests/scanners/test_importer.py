@@ -3,15 +3,15 @@ import os
 import psycopg
 import pytest
 
-from constellation.graph.migrate import run_migrations
-from constellation.graph.models import CodeFact, Edge, EdgeType, Node, NodeType
-from constellation.graph.service import GraphService
-from constellation.graph.store import PostgresGraphStore
-from constellation.scanners.backstage.parse import app_id as backstage_app_id
-from constellation.scanners.models import RepoContext, ScanResult
-from constellation.scanners.configs.naming import slug as config_slug
-from constellation.scanners.docs.scanner import subject_of
-from constellation.scanners.importer import canonical_app_id, canonical_slug, import_scan
+from constellation.graph.model.migrate import run_migrations
+from constellation.graph.model.models import CodeFact, Edge, EdgeType, Node, NodeType
+from constellation.graph.model.service import GraphService
+from constellation.graph.model.store import PostgresGraphStore
+from constellation.graph.scanners.backstage.parse import app_id as backstage_app_id
+from constellation.graph.scanners.models import RepoContext, ScanResult
+from constellation.graph.scanners.configs.naming import slug as config_slug
+from constellation.graph.scanners.docs.scanner import subject_of
+from constellation.graph.scanners.importer import canonical_app_id, canonical_slug, import_scan
 
 DB_URL = os.environ.get(
     "T36_TEST_DATABASE_URL",

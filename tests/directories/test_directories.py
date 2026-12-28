@@ -6,12 +6,12 @@ import asyncio
 
 import pytest
 
-from constellation.directories import service as directories
-from constellation.graph.models import Node
-from constellation.tools.exceptions import ToolFailure
-from constellation.tools.models import RunContext
-from constellation.vendors.local_server import context_repo
-from constellation.tools.assembly import run_assembly
+from constellation.harness.directories import service as directories
+from constellation.graph.model.models import Node
+from constellation.agents.tools.exceptions import ToolFailure
+from constellation.agents.tools.models import RunContext
+from constellation.harness.vendors.local_server import context_repo
+from constellation.agents.tools.assembly import run_assembly
 from tests.chat.test_runner import events, new_chat, turn
 from tests.links.test_app_links import NOTES, PULSE, USER, call, seed
 

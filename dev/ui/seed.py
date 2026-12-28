@@ -15,7 +15,7 @@ import psycopg
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from constellation.redaction import scrub_obj
+from constellation.shared.redaction import scrub_obj
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "fixtures" / "sample-app"
@@ -77,14 +77,14 @@ def _insert_events(conn, job_id: str, events: list[tuple[str, dict]], warnings: 
 def seed(database_url: str) -> dict:
     """Populate `database_url` (already migrated by create_app). Returns ids plus any warnings."""
     from constellation.api.app import create_app
-    from constellation.sessions.jobs import JobStore
-    from constellation.onboarding.orchestrator import Onboarding
-    from constellation.onboarding.seeding import seed_graph
-    from constellation.questions.models import Answer
-    from constellation.questions.service import QuestionService
-    from constellation.scanners.registry import discover
-    from constellation.agents import dependencies as agent_dependencies
-    from constellation.graph.models import Edge, EdgeType, Node, NodeType
+    from constellation.agents.sessions.jobs import JobStore
+    from constellation.agents.onboarding.orchestrator import Onboarding
+    from constellation.agents.onboarding.seeding import seed_graph
+    from constellation.agents.questions.models import Answer
+    from constellation.agents.questions.service import QuestionService
+    from constellation.graph.scanners.registry import discover
+    from constellation.agents.runs import dependencies as agent_dependencies
+    from constellation.graph.model.models import Edge, EdgeType, Node, NodeType
 
     os.environ["DATABASE_URL"] = database_url
     app = create_app()  # runs migrations and builds app.state.graph_service on settings.database_url

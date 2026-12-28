@@ -4,7 +4,7 @@ import uuid
 import psycopg
 import pytest
 
-from constellation.graph.migrate import run_migrations
+from constellation.graph.model.migrate import run_migrations
 
 DB_URL = os.environ.get(
     "ONBOARDING_TEST_DATABASE_URL",

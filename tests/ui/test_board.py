@@ -8,7 +8,7 @@ from constellation.board.models import BOARD_COLUMNS, TaskStatus
 from constellation.board.transitions import TRANSITIONS
 from constellation.board.service import BoardService
 from constellation.board.exceptions import InvalidTransition, StatusConflict, TaskNotFound
-from constellation.graph.models import Node
+from constellation.graph.model.models import Node
 
 
 def N(i, **props):

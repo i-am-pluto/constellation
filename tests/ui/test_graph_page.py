@@ -7,9 +7,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
 
-from constellation.graph import pages as graph_pages
+from constellation.graph.model import pages as graph_pages
 
-UI = Path(graph_pages.__file__).resolve().parents[1] / "ui"
+UI = Path(__file__).resolve().parents[2] / "constellation" / "ui" / "web"
 
 
 def _client() -> TestClient:

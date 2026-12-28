@@ -4,12 +4,12 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 import pytest
 
-from constellation.agents.store import AgentStore
-from constellation.harness.models import RunEvent, RunResult
-from constellation.loops.runner import LoopRunner
-from constellation.loops.scheduler import Scheduler
-from constellation.loops.models import LoopSpec
-from constellation.loops.store import LoopStore
+from constellation.agents.runs.store import AgentStore
+from constellation.harness.runtime.models import RunEvent, RunResult
+from constellation.agents.loops.runner import LoopRunner
+from constellation.agents.loops.scheduler import Scheduler
+from constellation.agents.loops.models import LoopSpec
+from constellation.agents.loops.store import LoopStore
 
 NOW = datetime.now(timezone.utc)
 

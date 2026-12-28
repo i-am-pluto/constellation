@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "webhook": {
+      "type": "stdio",
+      "command": "${CONSTELLATION_PYTHON}",
+      "args": ["-m", "constellation.harness.vendors.local_server", "webhook"]
+    }
+  }
+}

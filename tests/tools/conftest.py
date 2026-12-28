@@ -12,14 +12,14 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
-from constellation.graph.migrate import run_migrations
-from constellation.graph.service import GraphService
-from constellation.graph.store import PostgresGraphStore
-from constellation.questions.service import QuestionService
-from constellation.chat.proposals import ProposalService
-from constellation.tools.run_tokens import RunTokens
-from constellation.tools.models import ToolServices
-from constellation.tools.server import mount_tools
+from constellation.graph.model.migrate import run_migrations
+from constellation.graph.model.service import GraphService
+from constellation.graph.model.store import PostgresGraphStore
+from constellation.agents.questions.service import QuestionService
+from constellation.agents.chat.proposals import ProposalService
+from constellation.agents.tools.run_tokens import RunTokens
+from constellation.agents.tools.models import ToolServices
+from constellation.agents.tools.server import mount_tools
 
 DB_URL = os.environ.get("GRAPH_TEST_DATABASE_URL",
                         "postgresql://postgres:constellation_test@127.0.0.1:55442/constellation_test")

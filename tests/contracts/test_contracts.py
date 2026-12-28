@@ -4,8 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import constellation
-from constellation.graph.edge_type_registry import EDGE_TYPE_REGISTRY
-from constellation.graph.models import (
+from constellation.graph.model.edge_type_registry import EDGE_TYPE_REGISTRY
+from constellation.graph.model.models import (
     CodeFact, Edge, EdgeType, Node, NodeType, edge_id, source_rank,
 )
 
