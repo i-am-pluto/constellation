@@ -1,0 +1,142 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  appLinks, ensureFresh, getApp, listApps, openCore, reindex, saveGraphLinks, search,
+  type Core, type GraphLink,
+} from '../src/core/query.ts';
+
+const fixture = fileURLToPath(new URL('./fixtures/ctx', import.meta.url));
+const BAD = '1 files have errors; run cstl check';
+const NO_GRAPH = 'code graph never indexed; run cstl graph index';
+const NOW = '2026-12-29T00:00:00Z';
+
+function setup(t: TestContext, prepare?: (dir: string) => void) {
+  const root = mkdtempSync(join(tmpdir(), 'cstl-query-'));
+  const dir = join(root, 'ctx');
+  cpSync(fixture, dir, { recursive: true });
+  prepare?.(dir);
+  const env = { PATH: process.env.PATH, HOME: root, CSTL_DB: join(root, 'db/index.db') };
+  const core = openCore(dir, env);
+  t.after(() => {
+    core.db.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  ensureFresh(core);
+  return { core, dir, env };
+}
+
+function links(core: Core, name: string, direction: 'in' | 'out' | 'both') {
+  const answer = appLinks(core, name, direction);
+  assert.ok(answer.found, `${name} not found`);
+  return answer;
+}
+
+const graph = (src: string, dst: string, line: number, type = 'calls'): GraphLink =>
+  ({ src, dst, type, via: 'POST /orders', evidence: [{ repo: src, path: 'app.py', line }] });
+
+test('who calls orders', t => {
+  const { core } = setup(t);
+  const { links: rows } = links(core, 'orders', 'in');
+  assert.deepEqual(rows.map(r => [r.from, r.to, r.type, r.origin]), [['web-checkout', 'orders', 'calls', 'file']]);
+  assert.deepEqual(links(core, 'orders', 'out').links.map(r => r.to), ['payments']);
+  assert.equal(links(core, 'orders', 'both').links.length, 2);
+});
+
+test('case and alias', t => {
+  const { core } = setup(t);
+  for (const name of ['Orders', 'order-service', 'ORDER-SERVICE']) {
+    const answer = getApp(core, name);
+    assert.ok(answer.found);
+    assert.equal(answer.app.name, 'orders');
+    assert.equal(links(core, name, 'in').app, 'orders');
+  }
+});
+
+test('a link written with an alias or capitals still reaches the app', t => {
+  const { core } = setup(t, dir => writeFileSync(join(dir, 'apps/mobile.md'),
+    '---\nname: mobile\nlinks:\n  - to: Order-Service\n---\n'));
+  assert.deepEqual(links(core, 'orders', 'in').links.map(r => r.from), ['mobile', 'web-checkout']);
+});
+
+test('unknown is not empty', t => {
+  const { core } = setup(t);
+  for (const answer of [appLinks(core, 'ordres', 'in'), getApp(core, 'ordres')]) {
+    assert.ok(!answer.found);
+    assert.equal(answer.asked, 'ordres');
+    assert.ok(answer.suggestions.includes('orders'));
+  }
+});
+
+test('edit is picked up', t => {
+  const { core, dir } = setup(t);
+  const file = join(dir, 'apps/payments.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('name: payments', 'name: payments\nlinks:\n  - to: orders'));
+  ensureFresh(core);
+  assert.deepEqual(links(core, 'orders', 'in').links.map(r => r.from), ['payments', 'web-checkout']);
+});
+
+test('bad file', t => {
+  const { core } = setup(t, dir => writeFileSync(join(dir, 'apps/broken.md'), '---\nname: [broken\n---\n'));
+  const answer = links(core, 'orders', 'in');
+  assert.equal(answer.links.length, 1);
+  assert.ok(answer.notes.includes(BAD));
+  assert.equal(listApps(core).apps.length, 3);
+  assert.ok(listApps(core).notes.includes(BAD));
+  const broken = appLinks(core, 'broken', 'in');
+  assert.ok(!broken.found && broken.notes.includes(BAD));
+});
+
+test('graph never indexed', t => {
+  const { core } = setup(t);
+  assert.ok(links(core, 'orders', 'in').notes.includes(NO_GRAPH));
+  saveGraphLinks(core, [], NOW);
+  assert.deepEqual(links(core, 'orders', 'in').notes, []);
+});
+
+test('graph and file link merge', t => {
+  const { core } = setup(t);
+  saveGraphLinks(core, [graph('web-checkout', 'orders', 7), graph('payments', 'orders', 3)], NOW);
+  appendFileSync(join(core.contextDir, 'apps/payments.md'), '\nedited\n');
+  ensureFresh(core);
+  reindex(core);
+  const rows = links(core, 'orders', 'in').links;
+  assert.deepEqual(rows.map(r => [r.from, r.origin, r.by, r.evidence.map(e => e.line)]),
+    [['payments', 'graph', 'scanner', [3]], ['web-checkout', 'file', 'person', [7]]]);
+});
+
+test('saving graph links replaces the earlier set', t => {
+  const { core } = setup(t);
+  saveGraphLinks(core, [graph('payments', 'orders', 3)], NOW);
+  saveGraphLinks(core, [], NOW);
+  assert.deepEqual(links(core, 'orders', 'in').links.map(r => r.from), ['web-checkout']);
+});
+
+test('hostile search', t => {
+  const { core } = setup(t);
+  for (const query of ['db', 'a-b', '"', 'OR', '%', '_', '\\', 'a"b"c', 'NEAR(', 'x\0yz', '', '   ']) {
+    assert.doesNotThrow(() => search(core, query), JSON.stringify(query));
+  }
+  assert.deepEqual(search(core, '%').hits, []);
+  assert.ok(search(core, 'pay').hits.some(h => h.kind === 'app' && h.ref === 'payments'));
+  assert.ok(search(core, 'OR').hits.some(h => h.ref === 'orders'), 'short words still match');
+});
+
+test('CLI prints JSON from a fresh index', t => {
+  const { dir, env } = setup(t);
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [cli, ...args, '--context', dir], { env, encoding: 'utf8' });
+  assert.equal(JSON.parse(run('links', 'orders', '--direction', 'in').stdout).links[0].from, 'web-checkout');
+  assert.equal(JSON.parse(run('search', 'card', 'processor').stdout).hits[0].ref, 'payments');
+  assert.equal(JSON.parse(run('app', 'ordres').stdout).found, false);
+  assert.equal(JSON.parse(run('apps').stdout).apps.length, 3);
+  assert.equal(JSON.parse(run('reindex').stdout).apps, 3);
+  const bad = run('links', 'orders', '--direction', 'sideways');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /in, out, both/);
+});
