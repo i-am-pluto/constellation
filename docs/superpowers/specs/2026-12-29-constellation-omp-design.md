@@ -64,6 +64,8 @@ flowchart TB
 ```
 
 - Everything with logic is in `core`. An adapter only maps host events to core calls, so a third host is small.
+- Source is TypeScript; the published plugin is compiled JavaScript, because Node will not run TypeScript from
+  `node_modules`. omp users install or link the plugin: `--plugin-dir` does not load its extension.
 - Setup is one command: `/constellation:setup` (or `cstl setup`, described in `SETUP.md`). It checks Node,
   fetches the pinned graph binary, finds repositories and already-configured MCP servers, and installs the runner
   only if asked.
@@ -118,8 +120,10 @@ Tested with v0.13.0 on a four-service fixture:
 | `orders` to `notifications`, Kafka topic | ❌ both sides seen (emit, consume), not linked |
 
 So it gives the facts and about one link in three on this sample. Our layer adds: env var to service resolution
-from deploy manifests and `.env.example`; topic and queue matching across repos; then an agent for the rest, which
-must cite `path:line`. This is one small fixture, not a benchmark: milestone 0 repeats it on real repositories and
+from deploy manifests and `.env.example`; topic and queue matching across repos; spawned commands, vendored
+libraries and shared databases; a small compose, Dockerfile and docs scanner; then an agent for the rest, which
+must cite `path:line`. On eight real repositories here the tool found no cross-repo links, because their links are
+of those last kinds (see `2026-12-29-milestone-0-results.md`). This is one small fixture, not a benchmark: milestone 0 repeats it on real repositories and
 compares with today's scanners.
 
 Rejected: GitNexus (noncommercial licence), repowise (AGPL). Graphify (Apache-2.0) is the fallback, untested.
@@ -343,7 +347,8 @@ stateDiagram-v2
   your machine.
 - **Unattended limits.** `report` and `propose` steps get no shell or edit tools, only `connector run`.
   `worktree` and `pr` steps are **not sandboxed**: they have your access.
-- **Cost.** Ledger from host usage records, per app, task and loop. Run and day caps stop loops; interactive
+- **Cost.** Ledger from host usage records (omp reports cost per message; Claude Code sessions need transcript
+  tokens priced by us), per app, task and loop. Run and day caps stop loops; interactive
   sessions only warn. On a subscription the figure is list-price equivalent. Unattended use of a subscription
   login may breach provider terms: use API keys for loops.
 - **Privacy.** Capture is opt-in per workspace, redacted before storage, and has an off switch per session.
