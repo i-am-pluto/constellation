@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Constellation plugin design</title>
 <style>:root{color-scheme:light}body{font:15px/1.55 system-ui,sans-serif;max-width:980px;margin:0 auto;padding:24px}table{border-collapse:collapse;display:block;overflow-x:auto}th,td{border:1px solid #8886;padding:5px 10px;text-align:left;vertical-align:top}pre{background:#8881;padding:12px;overflow-x:auto;border-radius:6px}pre.mermaid{background:none;text-align:center}h2{border-bottom:1px solid #8886;margin-top:2.2em}body{background:#fff;color:#1a1a1a}pre.mermaid svg{max-width:100%;height:auto}</style>
 <main><h1>Constellation as a plugin for omp and Claude Code</h1>
-<p>Status: approved. Milestone 1 is built (<code>plugin/</code>).</p>
+<p>Status: approved. Milestone 1 is built (<code>plugin/</code>). The old Python app is removed; it is at git tag <code>python-app</code>.</p>
 <p><strong>One line:</strong> Constellation keeps a team's system context (services, links, docs, logs, owners, decisions) up to
 date by itself and runs the team's SDLC loops. The coding agent stays omp or Claude Code.</p>
 <h2>1. Plugin compared with today's app</h2>
@@ -10,7 +10,7 @@ date by itself and runs the team's SDLC loops. The coding agent stays omp or Cla
 <thead>
 <tr>
 <th>Capability</th>
-<th>Today (Python app)</th>
+<th>Old Python app</th>
 <th>Plugin</th>
 </tr>
 </thead>
@@ -283,7 +283,7 @@ connections:
 <ul>
 <li>Kinds are open text; <code>call</code>, <code>change</code>, <code>debug</code>, <code>test</code>, <code>query</code>, <code>triage</code>, <code>deploy</code> come with the plugin.</li>
 <li>A skill is an ordinary <code>SKILL.md</code>. It is reused across edges. The plugin ships defaults by edge type and tool,
-and a team skill of the same name replaces one. This replaces today's four connector skill layers.</li>
+and a team skill of the same name replaces one. This replaces the old app's four connector skill layers.</li>
 <li>The session brief lists only names and <code>when</code>. <code>load_edge(from, to, do)</code> returns the text on demand.</li>
 <li>The distill step may draft or update a skill from work done, but a skill is instructions to an agent, so it is
 <strong>never applied without a person</strong>, unlike evidenced facts.</li>
@@ -379,7 +379,7 @@ login may breach provider terms: use API keys for loops.</li>
 <li><strong>Privacy.</strong> Capture is opt-in per workspace, redacted before storage, and has an off switch per session.</li>
 </ul>
 <h2>8. Plan</h2>
-<p>Each milestone ends in something you use. Python stays running until milestone 7.</p>
+<p>Each milestone ends in something you use. The old Python app was removed after milestone 1, ahead of the plan; until a milestone lands, its feature is missing.</p>
 <table>
 <thead>
 <tr>
@@ -425,8 +425,8 @@ login may breach provider terms: use API keys for loops.</li>
 </tr>
 <tr>
 <td>7</td>
-<td>cutover: retire the Python service, web UI, chat and harness</td>
-<td>nothing depends on it</td>
+<td>cutover: check nothing from the old app is missed (the app itself is already removed)</td>
+<td>feature check against tag <code>python-app</code></td>
 </tr>
 </tbody></table>
 <p>Tests: the fixture above is the integration test for 1 to 4; adapters get one smoke test per host; the runner is

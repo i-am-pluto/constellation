@@ -1,9 +1,0 @@
-{% extends "base.html" %}
-{% block title %}Graph{% endblock %}
-{% block main_class %}wide{% endblock %}
-{% block content %}
-<link rel="stylesheet" href="/static/graph/graph.css">
-<div id="graph-page" data-root="{{ root or focus or '' }}" data-focus="{{ focus or '' }}" data-depth="{{ depth }}"></div>
-{% include "_graph_scripts.html" %}
-<script src="/static/graph/graph_page.js"></script>
-{% endblock %}

@@ -1,5 +1,0 @@
-{
-  "name": "kubernetes",
-  "version": "1.0.0",
-  "description": "Read-only kubectl: workloads, pods, events, logs. Settings: KUBE_CONTEXT, optional AWS_PROFILE."
-}

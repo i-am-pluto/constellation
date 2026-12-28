@@ -1,6 +1,0 @@
-{# The shared GraphView and what it needs; graph_view.js is the entry point, so it comes last. #}
-{% for name in ["vendor/cytoscape.min", "vendor/layout-base", "vendor/cose-base", "vendor/cytoscape-fcose",
-                "graph_dom", "graph_api", "graph_style", "graph_skeleton", "graph_loading", "graph_type_filter",
-                "graph_search", "graph_details", "graph_editors", "graph_interaction", "graph_view"] %}
-<script src="/static/graph/{{ name }}.js"></script>
-{% endfor %}

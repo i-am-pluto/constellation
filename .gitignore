@@ -1,9 +1,1 @@
-__pycache__/
-*.pyc
-*.egg-info/
-.venv/
-.env
-.superpowers/
-data/
-.pytest_cache/
 node_modules/

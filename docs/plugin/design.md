@@ -1,6 +1,6 @@
 # Constellation as a plugin for omp and Claude Code
 
-Status: approved. Milestone 1 is built (`plugin/`).
+Status: approved. Milestone 1 is built (`plugin/`). The old Python app is removed; it is at git tag `python-app`.
 
 **One line:** Constellation keeps a team's system context (services, links, docs, logs, owners, decisions) up to
 date by itself and runs the team's SDLC loops. The coding agent stays omp or Claude Code.
@@ -9,7 +9,7 @@ date by itself and runs the team's SDLC loops. The coding agent stays omp or Cla
 
 ✅ works · 🟡 partly · ❌ no
 
-| Capability | Today (Python app) | Plugin |
+| Capability | Old Python app | Plugin |
 | --- | --- | --- |
 | Chat in your own terminal agent | ❌ its own web chat | ✅ omp or Claude Code |
 | Models, logins, MCP, subagents, approvals | 🟡 built and maintained by us | ✅ the host's |
@@ -206,7 +206,7 @@ flowchart LR
 
 - Kinds are open text; `call`, `change`, `debug`, `test`, `query`, `triage`, `deploy` come with the plugin.
 - A skill is an ordinary `SKILL.md`. It is reused across edges. The plugin ships defaults by edge type and tool,
-  and a team skill of the same name replaces one. This replaces today's four connector skill layers.
+  and a team skill of the same name replaces one. This replaces the old app's four connector skill layers.
 - The session brief lists only names and `when`. `load_edge(from, to, do)` returns the text on demand.
 - The distill step may draft or update a skill from work done, but a skill is instructions to an agent, so it is
   **never applied without a person**, unlike evidenced facts.
@@ -354,7 +354,7 @@ stateDiagram-v2
 
 ## 8. Plan
 
-Each milestone ends in something you use. Python stays running until milestone 7.
+Each milestone ends in something you use. The old Python app was removed after milestone 1, ahead of the plan; until a milestone lands, its feature is missing.
 
 | # | Build | Done when |
 | --- | --- | --- |
@@ -365,7 +365,7 @@ Each milestone ends in something you use. Python stays running until milestone 7
 | 4 | connectors: mcp, cli, http, files | one real question crosses two log systems |
 | 5 | tasks, `/board`, cost ledger | a task shows its links and spend |
 | 6 | runner, workflow files, shipped loops | drift and log-triage run unattended within budget; a killed run resumes |
-| 7 | cutover: retire the Python service, web UI, chat and harness | nothing depends on it |
+| 7 | cutover: check nothing from the old app is missed (the app itself is already removed) | feature check against tag `python-app` |
 
 Tests: the fixture above is the integration test for 1 to 4; adapters get one smoke test per host; the runner is
 tested with a fake host command so no model is spent.

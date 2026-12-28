@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "gitlab": {
-      "type": "stdio",
-      "command": "${CONSTELLATION_PYTHON}",
-      "args": ["-m", "constellation.integrations.vendors.local_server", "gitlab"]
-    }
-  }
-}

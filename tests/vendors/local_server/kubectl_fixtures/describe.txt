@@ -1,2 +1,0 @@
-Name: demo-api-1
-Namespace: demo

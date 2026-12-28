@@ -1,5 +1,0 @@
-{
-  "name": "webhook",
-  "version": "1.0.0",
-  "description": "Send messages to an incoming webhook (Slack, Teams, Mattermost compatible). Login: WEBHOOK_URL (https)."
-}
