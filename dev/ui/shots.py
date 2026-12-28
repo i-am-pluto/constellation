@@ -1,6 +1,6 @@
 """Open every page in Chromium and save full-page screenshots plus a manifest. Dev only.
 
-    python dev/ui/shots.py --mode empty|seeded --out docs/ui-review/<run>/
+    python dev/ui/shots.py --mode empty|seeded --out /tmp/ui-shots/<run>/
 
 Creates a throwaway database constellation_shots_<mode>_<pid> on the test Postgres, runs the app with uvicorn on a free
 port, and drops the database at the end. Exits 1 if any page returned 5xx.

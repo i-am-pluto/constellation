@@ -1,5 +1,5 @@
 """The browserless client dev/cs.py against the real app (uvicorn thread on an ephemeral port), with the scripted
-layer-2 runtime from tests/e2e/conftest.py. The gap flow mirrors docs/human-timing.md: find a gap, fix it,
+layer-2 runtime from tests/e2e/conftest.py. The gap flow: find a gap, fix it,
 see the gap count drop. No model is called."""
 import importlib.util
 import json
@@ -111,7 +111,7 @@ def test_start_watch_until_wait_answer_resume_exit_codes(server, capsys):
 
 @pytest.mark.parametrize("server", [False], indirect=True)
 def test_gap_flow_mirrors_human_timing(server, capsys):
-    """docs/human-timing.md steps: find an amber (gap) node, answer its question, see the gap count drop."""
+    """Find an amber (gap) node, answer its question, see the gap count drop."""
     app, _ = server
     job = start(capsys)
     code, out, _ = run(capsys, "watch", job, "--timeout", "60")

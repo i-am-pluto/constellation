@@ -6,7 +6,8 @@
 python3 dev/cs.py [--url URL] [--json] COMMAND ...
 ```
 
-Base URL: `--url`, else `$CONSTELLATION_URL`, else `http://127.0.0.1:8100`. Default output is compact text; `--json` prints full JSON. Text from models or repos is passed through the repo scrub rules before printing.
+Base URL: `--url`, else `$CONSTELLATION_URL`, else `http://127.0.0.1:8100` (the container default; a
+`dev/serve.sh` install listens on 7811). Default output is compact text; `--json` prints full JSON. Text from models or repos is passed through the repo scrub rules before printing.
 
 Exit codes: 0 ok, 1 failure, 2 usage, 3 waiting for the user (a question needs an answer).
 
@@ -29,7 +30,7 @@ Exit codes: 0 ok, 1 failure, 2 usage, 3 waiting for the user (a question needs a
 
 `--auto-accept` (verify only) accepts `confirm_fact` questions so an unattended run completes. Each such answer is printed with a `AUTO-ACCEPT (unattended ...)` label: it writes a locked user fact that no human reviewed, so use it on throwaway data only.
 
-Gap flow, browserless (same as `docs/human-timing.md`):
+Gap flow, browserless:
 
 ```
 dev/cs.py gaps application:sample-app           # find a gap: note the question id

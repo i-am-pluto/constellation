@@ -2,7 +2,8 @@
 
 Constellation is a **harness and a graph**. The graph holds your software estate as typed nodes and edges; the
 harness runs a Claude agent that reads the graph, reaches your outside tools through the edges, and proposes
-changes for a person to accept. This file is the overview; where it and the code disagree, the code wins.
+changes for a person to accept. This file is the overview of the code as it is; where they disagree, the code wins.
+The planned replacement is in `docs/plugin/design.md`.
 
 ## 1. Principles
 
@@ -36,13 +37,16 @@ changes for a person to accept. This file is the overview; where it and the code
   category `directory` through the read-only context-repo connector. Every run can read it (or only apps with a
   `listed_in` edge); its `DIRECTORY.md`, or a guide saved on its node, says what is where.
 
+**Board** (`constellation/board/`): tasks are graph nodes with guarded status moves (todo, approved, in progress,
+MR raised, testing, merged, UAT, prod, or rejected with a reason).
+
 ## 3. Vendors (`constellation/integrations/vendors/`)
 
 A vendor is a Claude **MCP server** or a Claude **plugin** (skills plus `.mcp.json`), onboarded and maintained on
 the Connections page, from chat (catalog entries only), or at `/api/vendors`:
 
 - **Add** from the catalog (`connectors/<category>/<subtype>/subtype.json`: bundled local servers such as markdown-docs, opensearch, gitlab, kubernetes, webhook,
-  and (and docker-logs); official plugins pinned to a commit: Notion, Slack, Atlassian, Sentry, PagerDuty, Datadog), a plugin
+  and docker-logs; official plugins pinned to a commit: Notion, Slack, Atlassian, Sentry, PagerDuty, Datadog), a plugin
   directory or git URL, or an MCP server URL. Bundles are validated (no path escapes, no oversized skills).
 - **Inspect** lists each server's tools and classifies them read or write from MCP `readOnlyHint`; a person can
   override; re-inspection keeps the override and reports drift.
@@ -117,9 +121,9 @@ chat. A report's status comes from the tool calls made, so a run that read nothi
   Stop, and starter questions from the graph. People see names and words; ids and numbers stay in the APIs.
 - Pages: Chat, Apps, Graph, Connections (`/vendors`) and Loops; Board and Jobs under More. Graph (one shared `GraphView`: fcose layout, expand on click, type chips,
   search, connection-info editor), htmx and plain JS; styles in
-  `ui/static/css/app.css`.
+  `ui/web/static/css/app.css`.
 - APIs: `/api/chat`, `/api/sessions`, `/api/graph`, `/api/nodes`, `/api/edges`, `/api/types`, `/api/search`,
-  `/api/vendors`, `/api/loops`, `/api/questions`, `/api/tasks`, `/api/agents`, `/mcp`, `/oauth/callback`, `/api/health`.
+  `/api/vendors`, `/api/directories`, `/api/backstage`, `/api/onboard`, `/api/jobs`, `/api/loops`, `/api/questions`, `/api/tasks`, `/api/agents`, `/mcp`, `/oauth/callback`, `/api/health`.
 
 ## 9. Running it
 
@@ -166,7 +170,7 @@ constellation/
   api/          app (factory), wiring (shared services), routers (the list of routers)
   shared/       config, redaction, safe_files
 fixtures/       sample-app and family-app repositories used by tests
-docs/           model access, done check, CLI, plans
+docs/           model access, CLI, style guide, the plugin design
 ```
 
 A module's HTTP surface lives in the module, and a file's name says what is in it:
@@ -188,5 +192,3 @@ Anything else gets a descriptive name; there is no `utils.py`, `helpers.py`, `co
 
 Methods: one job each; the name says what it does; reading a function body should read as steps at one level of
 abstraction. Target at most ~25 lines; extract well-named private functions rather than comments.
-
-Evidence of what works is in `docs/done-check.md`.

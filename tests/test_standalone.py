@@ -14,8 +14,6 @@ ROOT = Path(__file__).resolve().parent.parent
 COMPANY_WORDS = re.compile(r"ia55|devex|dabasp|radar|kerberos|krb5|chotu|arcesium|datarails|nexus\.", re.IGNORECASE)
 SHIPPED = ["constellation", "tests", "docs", "dev", "fixtures", "Dockerfile", "docker-compose.yml",
            ".env.example", "README.md", "DESIGN.md", "pyproject.toml"]
-# Planning notes describe the clean-up itself, so they may name what was removed.
-SKIPPED_DIRS = {ROOT / "docs" / "plans"}
 TEXT_SUFFIXES = {".py", ".md", ".json", ".yml", ".yaml", ".toml", ".sql", ".html", ".js", ".css", ".sh", ".txt", ""}
 
 
@@ -27,7 +25,7 @@ def shipped_text_files() -> list[Path]:
         for f in candidates:
             if not f.is_file() or f.suffix not in TEXT_SUFFIXES or "__pycache__" in f.parts:
                 continue
-            if any(f.is_relative_to(d) for d in SKIPPED_DIRS) or f == Path(__file__):
+            if f == Path(__file__):
                 continue
             files.append(f)
     return files

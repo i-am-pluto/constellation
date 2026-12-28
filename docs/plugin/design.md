@@ -1,6 +1,6 @@
 # Constellation as a plugin for omp and Claude Code
 
-Status: approved, with edge skills added. Replaces `OMP_HARNESS_PLAN.md`.
+Status: approved, with edge skills added. Not built yet.
 
 **One line:** Constellation keeps a team's system context (services, links, docs, logs, owners, decisions) up to
 date by itself and runs the team's SDLC loops. The coding agent stays omp or Claude Code.
@@ -123,8 +123,7 @@ So it gives the facts and about one link in three on this sample. Our layer adds
 from deploy manifests and `.env.example`; topic and queue matching across repos; spawned commands, vendored
 libraries and shared databases; a small compose, Dockerfile and docs scanner; then an agent for the rest, which
 must cite `path:line`. On eight real repositories here the tool found no cross-repo links, because their links are
-of those last kinds (see `2026-12-29-milestone-0-results.md`). This is one small fixture, not a benchmark: milestone 0 repeats it on real repositories and
-compares with today's scanners.
+of those last kinds (see `spike-results.md`). The fixture is small, not a benchmark, and no real HTTP or queue system has been tried.
 
 Rejected: GitNexus (noncommercial licence), repowise (AGPL). Graphify (Apache-2.0) is the fallback, untested.
 Risks: pre-1.0, a 336 MB binary; pinned version behind one module.

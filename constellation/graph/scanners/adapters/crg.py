@@ -1,7 +1,7 @@
 """Optional adapter for the `code-review-graph` CLI (CRG), exposed as a Scanner.
 
 Verified against a real run (code-review-graph 2.4.0.1, graph.db metadata schema_version "15"; see
-docs/code-graph-real-run.md and tests/scanners/adapters/fixtures/real/). Other schema versions
+tests/scanners/adapters/fixtures/real/). Other schema versions
 degrade to an empty result with a warning (safe fallback to tree-sitter) until they are checked.
 
 Rules honoured: never run install/init/uninstall (only `--version` and `build`); graph.db is built
