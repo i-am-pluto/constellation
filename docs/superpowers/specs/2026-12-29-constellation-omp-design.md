@@ -1,210 +1,335 @@
-# Constellation as an omp plugin: design
+# Constellation as a plugin for omp and Claude Code
 
-Status: draft, awaiting approval. Replaces `OMP_HARNESS_PLAN.md` (Python driving omp, the opposite direction).
+Status: draft 2, awaiting approval. Replaces `OMP_HARNESS_PLAN.md`.
 
-## 1. Intent
+**One line:** Constellation keeps a team's system context (services, links, docs, logs, owners, decisions) up to
+date by itself and runs the team's SDLC loops. The coding agent stays omp or Claude Code.
 
-Run the software development lifecycle of several teams, each with its own documentation habits and application
-demands, from the omp chat. omp supplies the harness, models, providers, MCP, plugins, skills, subagents and
-approvals. Constellation adds the graph, onboarding, a board, workflows and loops, and a cost ledger, in
-TypeScript.
+## 1. Plugin compared with today's app
 
-Goals
-- The omp chat is the primary interface. Data is shown as answers, terminal views, or files the user asks for.
-- Automated SDLC through workflows: some shipped, some written and managed by the user, some run unattended.
-- Board: a tracker now; later humans and agents work it together.
-- Costing: model spend per app, task, workflow and team, with caps.
+✅ works · 🟡 partly · ❌ no
 
-Non-goals (v1): web UI, webhooks, a hosted multi-user server, infrastructure or SaaS cost, cost estimation
-before a run, agents picking tasks up on their own.
-
-Anti-goals: a second agent stack; a second connector/login system beside omp's; an agent that pushes, merges,
-deploys or writes to an outside tool without a grant.
-
-## 2. Approaches
-
-| | What | Trade-off |
+| Capability | Today (Python app) | Plugin |
 | --- | --- | --- |
-| **A. Plugin (chosen, pending approval)** | An omp plugin plus one small runner process from the same package | Keeps omp updates. Limited to the extension API |
-| B. Fork omp | Constellation built into omp | Anything is possible; we own a fast-moving TS and Rust codebase and merge every release |
-| C. Plugin over today's Python app | Python keeps graph and scanners | Rejected by the user: rewrite in TypeScript |
+| Chat in your own terminal agent | ❌ its own web chat | ✅ omp or Claude Code |
+| Models, logins, MCP, subagents, approvals | 🟡 built and maintained by us | ✅ the host's |
+| Context injected into everyday coding | ❌ only inside Constellation | ✅ session hooks |
+| Context updated from everyday work | ❌ scans, onboarding, its own chat | ✅ capture and distill |
+| Code graph | 🟡 own scanners, 4.4k lines | ✅ dependency plus a small link layer |
+| Cross-service links | 🟡 HTTP calls, model fills gaps | 🟡 same need for a model, see section 4 |
+| Connectors | 🟡 own vendor store and OAuth | ✅ MCP, CLI, HTTP, files |
+| Onboarding | ✅ three layers | ✅ same layers, in chat |
+| Board | ✅ web page | 🟡 tracker in chat; no drag and drop |
+| Cost | 🟡 per agent run only | ✅ per app, task, loop |
+| Loops you own | 🟡 inside the web service | ✅ `cstl loop` runner you control |
+| Agent orchestration | 🟡 own harness | ✅ host subagents in a session, runner across sessions |
+| Web UI | ✅ | ❌ exported files instead |
+| Shared live view for many users | ✅ one server | ❌ shared through git, not live |
+| Webhooks, central audit | 🟡 possible to add | ❌ needs a server |
 
-Why A. What Constellation needs against what an extension can do (omp 19.8.15):
+The gain is that work is not done twice: the harness, chat, model handling, logins and connectors are deleted.
+The loss is a central, always-on, multi-user surface.
 
-| Need | omp mechanism |
-| --- | --- |
-| Graph, board, workflow tools for the model | `registerTool` |
-| `/board`, `/costs`, onboarding dialogs | `registerCommand`, `ctx.ui`, tool renderers |
-| Block or approve writes | `tool_call` hook, tool `approval` |
-| Capture spend | `message_end` usage; extensions are rebound in subagents |
-| Agents, skills, MCP servers | plugin `agents/`, `skills/`, `.mcp.json` |
-| Database, scheduler | omp embeds Bun 1.5.0: `Bun.SQL`, `Bun.cron` (checked); `BUN_BE_BUN=1 omp x.ts` runs a script with no other runtime |
-| Work while no omp session is open | **not available in an extension**: the runner (section 6) |
+## 2. Shape
 
-Fork only if a milestone 0 spike fails and no hook can be added upstream.
+```mermaid
+flowchart TB
+  subgraph hosts["Where people work"]
+    OMP["omp"]
+    CC["Claude Code"]
+  end
+  subgraph plugin["Constellation plugin (one repository)"]
+    A1["omp extension (thin)"]
+    A2["hooks.json and .mcp.json (thin)"]
+    SK["skills, agents, /setup"]
+    CORE["core: TypeScript CLI cstl plus MCP server"]
+    RUN["cstl loop: runner"]
+  end
+  subgraph data["Data"]
+    GIT[("team context repo: markdown in git")]
+    DB[("SQLite: index, runs, costs, queue")]
+    CBM["codebase-memory-mcp: code graph"]
+  end
+  OMP --> A1 --> CORE
+  CC --> A2 --> CORE
+  SK --> OMP
+  SK --> CC
+  RUN --> CORE
+  RUN -->|"claude -p"| CC
+  RUN -->|"omp headless"| OMP
+  CORE --> GIT
+  CORE --> DB
+  CORE --> CBM
+  DB -.rebuilt from.-> GIT
+```
 
-## 3. Parts
+- Everything with logic is in `core`. An adapter only maps host events to core calls, so a third host is small.
+- Setup is one command: `/constellation:setup` (or `cstl setup`, described in `SETUP.md`). It checks Node,
+  fetches the pinned graph binary, finds repositories and already-configured MCP servers, and installs the runner
+  only if asked.
+
+## 3. Store: SQLite, with git for what is shared
+
+| Data | Lives in | Why |
+| --- | --- | --- |
+| Apps, links, connectors, docs pointers, decisions, tasks | markdown with frontmatter in a team context repo | reviewable, diffable, shared by pull |
+| Search index of the above (FTS5 trigram) | SQLite | rebuildable at any time |
+| Runs, run steps, cost ledger, capture queue, local enablement | SQLite | per machine, never shared |
+| Code graph | codebase-memory-mcp's own SQLite | rebuildable |
+
+SQLite in WAL mode handles several sessions and the runner on one machine. It is built into Node 24 and omp's Bun
+(FTS5 trigram checked in both). No database server.
+
+What this costs: two people cannot atomically claim the same task, and team cost totals need each machine to commit
+a monthly summary (`cstl costs publish`). If either starts to hurt, a server store goes behind the same core
+interface. Today's 51 nodes are exported to files once.
 
 ```
-omp-constellation/            (this repository; the Python package goes at cutover)
-  package.json                omp.extensions -> src/extension/index.ts
-  src/core/                   graph, board, ledger, workflows, workspace; no omp imports
-  src/scanners/               deterministic repo scanners
-  src/extension/              tools, commands, hooks, renderers
-  src/runner/                 scheduler and run executor
-  agents/  skills/            node, category, subtype and onboarding skills
-  workflows/                  shipped workflow files
-  migrations/                 today's 001-023 SQL, unchanged, plus new ones
+acme-context/
+  workspace.yml            team, repos, tool conventions, budgets
+  apps/orders.md           facts, owners, links, connections
+  decisions/0007-idempotency-keys.md
+  tasks/T-142.md
+  workflows/incident-triage.yml
+  skills/                  team conventions
 ```
 
-`core` is the only code with SQL. `extension` and `runner` call it.
-
-## 4. Workspace (one per team)
-
-A workspace is a directory, meant to be committed to git:
-
-```
-.constellation/
-  workspace.yml   name, database URL env var, repo roots, people, where docs live, tool conventions, budgets
-  workflows/      the team's own workflows; same id as a shipped one overrides it
-  skills/         team conventions
-```
-
-- One Postgres database per workspace. No `workspace_id` column; teams cannot see each other's data. The first
-  workspace uses today's database (compose, port 55443) until cutover, then moves by dump and restore to the
-  shared `datastore` server (`datastore/apps.json`). New migrations only add, so the Python app keeps working
-  until then.
-- A session finds its workspace from cwd: the nearest `.constellation/`, else the registry
-  `~/.omp/agent/constellation.yml` (workspace path and repo roots). No match: tools are hidden and only
-  `/constellation init` is offered.
-- Secrets stay in the environment or omp's auth store, never in workspace files.
-
-## 5. Graph, onboarding, connectors, board
-
-**Graph.** Same tables, types-as-data, merge policy (user over scanner over model, tombstones, `graph_events`),
-trigram search and app-to-app links. Teams add node and edge types as rows. Tools: the current graph, scan and
-question tools under their current names.
-
-**Proposals stay.** As today, the model changes the graph or an outside tool only by proposal, stored in
-`proposals` and decided in chat or `/inbox`. The exceptions are scanner facts and onboarding's model facts, which
-`drift` and `onboard` may write at any autonomy level.
-
-**Onboarding**, two levels:
-1. Workspace (`/constellation init`): asks about team, repositories, documentation locations, tools in use and
-   budgets; writes `workspace.yml`.
-2. Application (shipped `onboard` workflow, also startable from chat): scanners, then an agent that records model
-   facts with `how`, then questions for gaps and low confidence. Resumable per step. Answers become locked facts.
-
-**Connectors.** omp MCP servers and plugins are the only connectors. A connector node names an omp MCP server (or
-CLI/skill); the edge keeps `connection_info`. `load_connection(app, edge)` returns the node, category and subtype
-skills plus that server name. Today's vendor store, OAuth, token encryption, inspection and local servers are
-deleted. The Python local servers are not ported: each is replaced by an omp built-in (GitHub, GitLab, file
-reading) or a third-party MCP server or CLI, added when a workspace needs it. At cutover each connector node's
-`vendor_id` is mapped to a server name by asking; here that is one vendor (Notion, never logged in). A context
-directory becomes a docs location in `workspace.yml`; existing `listed_in` edges stay.
-
-**Write policy** (`tool_call` hook). Every MCP call is read or write, from a per-server read list in
-`workspace.yml`; unlisted means write. When a server is added, the agent drafts the list (from `readOnlyHint` if
-milestone 0 finds it visible) and the user approves it. Interactive: a write asks. Unattended: a write is blocked
-unless the step grants that `server/tool`. Private categories (comms) need a workspace grant even to read.
-
-**Board.** Tasks stay `task` graph nodes with today's states, transitions, dedupe and compare-and-set moves.
-Add `assignee` (person or run id) so later collaboration needs no model change. v1: create, move, list, link to
-app, `/board` view. Nothing starts from the board on its own.
-
-## 6. Workflows, loops and the runner
-
-A workflow is a YAML file:
+A fact carries its origin and evidence:
 
 ```yaml
-id: docs-freshness
-scope: { apps: all }              # or names, or a graph filter such as owned_by
-triggers: [ { cron: "0 6 * * 1" } ]   # also: manual, new_commits, task_status
-autonomy: report                  # report | propose | worktree | pr
-budget: { run_usd: 1.5, day_usd: 5 }
-steps:
-  - id: check
-    agent: investigator           # any omp agent definition
-    role: smol                    # omp model role
-    prompt: Compare the docs for {{app}} with the code and list what is stale.
-    output: { stale: array }      # JSON schema; a step without valid output fails
-  - id: fix
-    when: check.stale.length > 0  # field comparisons only, no code
-    agent: implementer
-    gate: human                   # none | human | { command: "npm test" }
-    grants: []                    # MCP writes this step may make
+- fact: orders calls payments at POST /v1/charges
+  by: agent            # person > scanner > agent
+  evidence: [{ repo: orders, path: app.py, line: 11, hash: 9c1e... }]
+  status: current      # current | stale | disputed
 ```
 
-- **Shipped:** `onboard`, `drift` (rescan and report), `implement-task` (plan, approve, implement, test, review),
-  `review` (a branch or PR). **User's own:** hand-written, or asked for in chat (`propose_workflow` shows the
-  YAML, approval writes the file). Loops are workflows with a cron trigger.
-- **Autonomy** is the ceiling for a run. `report` reads only; `propose` leaves proposals; `worktree` edits in a
-  fresh git worktree; `pr` may push that branch and open a PR. No level merges or deploys.
-- **Local enablement.** Workflow files arrive by git, so no trigger, `worktree` or `pr` level, grant or command
-  gate takes effect until the user enables that file's hash on this machine. Any change disables it again. This
-  also decides which machine fires a cron when several share a database.
-- **Agents in steps.** A headless child is a main session, so the runner turns the agent definition into system
-  prompt, tool list and model flags.
-- **State** in Postgres: `runs`, `run_steps`. queued, running, waiting (gate), succeeded, failed, capped,
-  cancelled. A run records the workflow file's hash and content, so editing a file never changes a run in flight.
-- **Runner:** `runner` as a systemd user service. Each tick: fire due triggers, claim queued work
-  (`FOR UPDATE SKIP LOCKED`, lease with heartbeat; an expired lease is retried once), run one step as a headless
-  `omp --mode rpc` child in the repository or worktree. The child loads this same plugin and reads its run id,
-  grants and autonomy from the run row. Default concurrency 1 (this host has 3.5 GB). Missed cron firings run once.
-- **Foreground:** `/run <workflow>` enqueues and follows the same path. If no runner is up, the session says so
-  and offers to execute the run itself.
-- **Gates** show in the chat (`/inbox`, plus a notice at session start); approving resumes the run. A gate shows
-  the diff or output being approved.
-- **Autonomy enforcement** is the `tool_call` hook in the child. A shell command cannot be reliably classified, so
-  `report` and `propose` steps get no `bash`, `eval` or write tools at all. `worktree` and `pr` steps are not a
-  sandbox: omp has full host access. Stated limit; container isolation is later work.
+## 4. Graph: reuse, then add the missing layer
 
-## 7. Costing
+`codebase-memory-mcp` (MIT, one native binary, 165 grammars, SQLite, cross-repo links) replaces our scanners.
+We call its CLI and do not run its `install`, which edits agent configs.
 
-- `usage_ledger`: workspace-local rows of session, entry id (unique, so replays do not double count), time,
-  provider, model, input, output, cache read and write, cost, app, task, run, step.
-- Recorded from assistant `message_end` in every session with the plugin, including subagents and runner children,
-  plus the session's `model_usage` entries (compaction, titles, web search) read at turn end.
-- Attribution: run and step from the run row; app from cwd's repository node; task from `/task focus <id>`.
-  Unattributed spend is kept and shown as such.
-- Caps: a run or step over budget is aborted and marked `capped`; workflow day and workspace month budgets stop
-  new runs from starting. Interactive sessions only warn.
-- On a subscription login the figure is list-price equivalent, not a bill, and is labelled so.
+Tested with v0.13.0 on a four-service fixture:
 
-## 8. Showing data
+| Link | Found |
+| --- | --- |
+| routes in each service | ✅ |
+| `orders` to `inventory`, literal host URL | ✅ cross-repo edge |
+| `orders` to `payments`, base URL from an env var | ❌ call and env var seen, not linked |
+| `orders` to `notifications`, Kafka topic | ❌ both sides seen (emit, consume), not linked |
 
-Query tools return structured rows; the chat formats them as asked. `/board`, `/costs`, `/inbox`, `/graph <app>`
-are terminal views. `export` writes markdown, CSV, Mermaid or a self-contained HTML graph on request.
+So it gives the facts and about one link in three on this sample. Our layer adds: env var to service resolution
+from deploy manifests and `.env.example`; topic and queue matching across repos; then an agent for the rest, which
+must cite `path:line`. This is one small fixture, not a benchmark: milestone 0 repeats it on real repositories and
+compares with today's scanners.
 
-## 9. Milestones
+Rejected: GitNexus (noncommercial licence), repowise (AGPL). Graphify (Apache-2.0) is the fallback, untested.
+Risks: pre-1.0, a 336 MB binary; pinned version behind one module.
 
-Each ends usable and tested (`BUN_BE_BUN=1 omp test`).
+## 5. Worked example: a checkout platform
 
-0. **Spikes** (throwaway): linked plugin registers a tool and queries the database; `web-tree-sitter` loads from a
-   plugin; a headless child gets a run id, runs as a given agent definition and blocks an ungranted write;
-   subagent and side-call usage is captured; whether `tool_call` can see MCP `readOnlyHint`. Any other failure
-   comes back to this design.
-1. Core store and graph tools over the existing database, read and write.
-2. Scanners and both onboarding levels. Parity test: on every repository in the current graph, the TypeScript
-   scanners produce the same scanner nodes and edges as the Python ones; differences are listed and accepted.
-3. Board and cost ledger.
-4. Connectors and write policy.
-5. Workflow engine, runner, shipped workflows, `propose_workflow`.
-6. Cutover: move the database, stop and remove `constellation.service`, delete the Python package, update
-   `DESIGN.md`, README and any hub or brand registration. Dropped on purpose: web UI and web chat (history stays
-   in its tables), `dev/cs.py`, the Backstage export, the old loops (none exist here).
+Five services, each with a different habit.
 
-Python keeps running until milestone 6. Scanners and the engine are the two large pieces.
+```mermaid
+flowchart LR
+  WEB["web-checkout<br/>Next.js"] -->|HTTP| ORD["orders<br/>Python"]
+  ORD -->|"HTTP via PAYMENTS_URL"| PAY["payments<br/>Java"]
+  ORD -->|gRPC| INV["inventory<br/>Go"]
+  ORD -->|"Kafka order.created"| NOT["notifications<br/>Node"]
+  PAY -->|"Kafka payment.failed"| NOT
+  PAY -->|HTTPS| PSP["external card processor"]
+```
 
-## 10. Risks
+| Service | Docs | Logs | Runtime | Alerts and tickets | Connector style |
+| --- | --- | --- | --- | --- | --- |
+| web-checkout | README | Vercel | Vercel | GitHub issues | CLI (`vercel`, `gh`) |
+| orders | Confluence | OpenSearch | Kubernetes | Jira | remote MCP; HTTP API; CLI (`kubectl`) |
+| payments | Notion | Datadog | ECS | PagerDuty | remote MCP with OAuth |
+| inventory | markdown in repo | Loki | Argo CD | Slack channel | files; CLI (`logcli`, `argocd`) |
+| notifications | Google Drive | CloudWatch | Lambda | Slack channel | MCP; CLI (`aws`) |
 
-- omp updates itself on this host and the extension API moves. Import only from the package root; a smoke test
-  that loads the plugin and calls one tool; pin omp on machines that run unattended loops.
-- Unattended runs spend money and can use a subscription login in a way its provider's terms restrict. Loops need
-  an API key or the user's explicit acceptance.
-- Two sessions and the runner share one database: every state change is compare-and-set.
-- A scanner rewrite can lose facts silently; hence the parity test.
+Which vendors have a usable MCP server is checked at onboarding, not assumed.
 
-## 11. Left to the builder
+A connector is one record, whatever the style:
 
-Table columns, tool parameter shapes, command layout, the `when` expression grammar, renderer looks.
+```yaml
+# apps/orders.md
+connections:
+  - role: logs
+    kind: http                 # mcp | cli | http | files
+    use: opensearch
+    info: { index: "orders-*", correlate: trace_id }
+    auth: env:OPENSEARCH_TOKEN
+    read: ["GET /orders-*/_search"]
+  - role: runtime
+    kind: cli
+    use: kubectl
+    info: { context: prod-eu, namespace: checkout }
+    read: ["get", "describe", "logs"]
+```
+
+`cstl connector run` executes `cli` and `http` connectors from an argument list, never a shell string, and
+refuses anything outside `read` unless a person approves. `mcp` calls are checked by the pre-tool hook against the
+same list. Secrets are only ever referenced by name.
+
+## 6. Lifecycle
+
+```mermaid
+flowchart LR
+  S["1 Setup"] --> O["2 Onboard"] --> W["3 Daily work"] --> C["4 Capture context"] --> W
+  W --> D["5 Deliver a change"] --> P["6 Operate and loops"]
+  P --> C
+  P -->|"finding becomes task"| D
+  O --> R["7 Retire an app"]
+```
+
+### Onboarding
+
+```mermaid
+sequenceDiagram
+  actor U as You
+  participant H as omp or Claude Code
+  participant C as core
+  participant G as code graph
+  U->>H: /constellation:setup, then onboard orders
+  H->>C: register repo
+  C->>G: index, cross-repo link
+  G-->>C: routes, calls, env vars, topics
+  C->>C: resolve env vars and topics from manifests
+  C-->>H: known facts and gaps
+  H->>H: agent reads docs and config to fill gaps
+  H->>U: where are orders logs? confirm payments link?
+  U->>H: OpenSearch, orders-*
+  H->>C: write apps/orders.md with evidence
+  C-->>U: diff to review and commit
+```
+
+Onboarding is resumable: each step records what it finished. Answers are `by: person` and are never overwritten.
+
+### Daily work and automatic context
+
+```mermaid
+sequenceDiagram
+  participant H as host session
+  participant C as core
+  participant Q as queue (SQLite)
+  participant F as context repo
+  H->>C: session start in orders
+  C-->>H: short brief: links, owners, logs, stale facts, open tasks
+  H->>C: hooks record files touched, commands, connectors used, corrections
+  H->>C: session end or before compaction
+  C->>Q: redacted signals
+  Q->>C: distill with a small model
+  C->>C: checks: evidence exists, no secrets, no conflict
+  alt new fact with code evidence
+    C->>F: apply
+  else changes or contradicts a fact
+    C->>F: leave in inbox for a person
+  end
+```
+
+- The brief is capped (about 1.5k tokens) and built without a model call.
+- Staleness is deterministic: evidence hash differs, so the fact is `stale` and is not stated as true until
+  re-checked.
+- Only distilled facts reach git. Transcripts never do. People commit and merge as for any file.
+- What people say in chat ("we moved payments logs to Datadog") is a proposal, applied on their confirmation.
+
+### Delivering a change
+
+Task: "add idempotency keys to payment capture".
+
+```mermaid
+flowchart TB
+  T["task T-142"] --> I["impact from graph: orders, payments, notifications"]
+  I --> PL["plan per repo, contract first"]
+  PL --> G1{"person approves"}
+  G1 --> B["worktree per repo: implement"]
+  B --> TE["tests and contract check"]
+  TE -->|fail| B
+  TE --> RV["review agent"]
+  RV --> G2{"person approves"}
+  G2 --> PR["linked PRs with merge order"]
+  PR --> M["people merge; existing CI deploys"]
+  M --> OB["watch logs and alerts per connector"]
+  OB -->|regression| T2["new task"]
+  OB --> DONE["done: record decision"]
+```
+
+The plugin never merges or deploys.
+
+### Operating: loops
+
+A loop is a workflow file with a trigger. Shipped ones, which you may copy and override:
+
+| Loop | Trigger | Does | Autonomy |
+| --- | --- | --- | --- |
+| drift | new commits | re-index, mark stale, re-verify | report |
+| docs-freshness | weekly | compare Confluence, Notion and repo docs with code | propose |
+| log-triage | hourly | new error patterns per service become tasks | propose |
+| incident-context | on demand | alert, then recent changes, logs across callers, owner | report |
+| dependency-bump | weekly | update, test, open PR | pr |
+
+```yaml
+id: log-triage
+scope: { apps: [orders, payments] }
+triggers: [{ cron: "0 * * * *" }]
+host: claude            # claude | omp
+autonomy: propose       # report | propose | worktree | pr
+budget: { run_usd: 0.50, day_usd: 4 }
+steps:
+  - id: scan
+    agent: investigator
+    model: small
+    prompt: Find error patterns in {{app}} logs since {{last_run}} that have no task.
+    output: { findings: array }
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued
+  queued --> running
+  running --> waiting: gate
+  waiting --> running: approved
+  waiting --> cancelled: rejected
+  running --> succeeded
+  running --> failed
+  running --> capped: over budget
+  failed --> queued: retry once
+```
+
+## 7. Orchestration, cost, safety
+
+- **Two levels.** Inside a session the host's subagents do the parallel work, guided by our skills. Across time,
+  and across the two hosts, `cstl loop` owns it: triggers, queue, leases, gates, retries, budgets. You start,
+  stop, pause and inspect it (`cstl loop list|run|pause|logs|approve`). It is a systemd user service.
+- **Enablement.** A workflow that arrives by git does not run unattended until you enable that exact version on
+  your machine.
+- **Unattended limits.** `report` and `propose` steps get no shell or edit tools, only `connector run`.
+  `worktree` and `pr` steps are **not sandboxed**: they have your access.
+- **Cost.** Ledger from host usage records, per app, task and loop. Run and day caps stop loops; interactive
+  sessions only warn. On a subscription the figure is list-price equivalent. Unattended use of a subscription
+  login may breach provider terms: use API keys for loops.
+- **Privacy.** Capture is opt-in per workspace, redacted before storage, and has an off switch per session.
+
+## 8. Plan
+
+Each milestone ends in something you use. Python stays running until milestone 7.
+
+| # | Build | Done when |
+| --- | --- | --- |
+| 0 | Spikes: plugin loads in both hosts; Node runs the TypeScript from the install path (else bundle); hook payloads give usage and transcript; graph tool on your real repos compared with today's scanners; headless run with an agent and a budget in each host | written results; any "no" changes the design |
+| 1 | core, file format, SQLite index, graph wrapper, both adapters, export of today's graph | both hosts answer "what calls orders?" |
+| 2 | setup and onboarding, link resolvers | the five-service fixture onboards with all six links |
+| 3 | brief, capture, distill, staleness, inbox | change a route, and the fact turns stale then updates |
+| 4 | connectors: mcp, cli, http, files | one real question crosses two log systems |
+| 5 | tasks, `/board`, cost ledger | a task shows its links and spend |
+| 6 | runner, workflow files, shipped loops | drift and log-triage run unattended within budget; a killed run resumes |
+| 7 | cutover: retire the Python service, web UI, chat and harness | nothing depends on it |
+
+Tests: the fixture above is the integration test for 1 to 4; adapters get one smoke test per host; the runner is
+tested with a fake host command so no model is spent.
+
+## 9. Open decisions
+
+1. One context repo per team (recommended: links cross repositories) or files inside each service repo.
+2. Auto-apply new evidenced facts (recommended) or queue every change.
+3. Is a board shared through git enough, or must several people claim tasks live?
