@@ -22,14 +22,14 @@ from constellation.agents.store import AgentStore
 from constellation.chat import decisions
 from constellation.chat.prompt import system_prompt, turn_prompt
 from constellation.chat.proposals import Proposal
+from constellation.tools.assembly import run_assembly
 from constellation.harness.base import HarnessRuntime, RunEvent, RunRequest, RunResult
-from constellation.harness.privacy import GraphGrantStore
+from constellation.graph.privacy import GraphGrantStore
 from constellation.redaction import scrub, scrub_obj
 from constellation.sessions.models import EventType
-from constellation.tools.catalog import CONSTELLATION_SERVER_PREFIX
+from constellation.tools.catalog import call_summary, short_tool_name
 from constellation.tools.run_tokens import RunContext, RunTokens
 from constellation.tools.server import ToolServices, run_access
-from constellation.vendors.skill_stack import run_assembly
 
 MODEL_ID = "claude"  # in the source of facts a model writes: model:claude:<how>
 MAX_REPLY_CHARS = 8000
@@ -208,9 +208,9 @@ class _TurnStream:
             self.runner._emit(self.chat_id, EventType.MESSAGE_DELTA, {"text": scrub(data["text"])})
         elif event.kind == "tool_use":
             self.produced_anything = True
-            name = _short_tool_name(str(data.get("name", "")))
+            name = short_tool_name(str(data.get("name", "")))
             self.tool_names[str(data.get("id"))] = name
-            self.runner._emit(self.chat_id, EventType.TOOL, {"name": name, "summary": _summary(data.get("input"))})
+            self.runner._emit(self.chat_id, EventType.TOOL, {"name": name, "summary": call_summary(data.get("input"))})
         elif event.kind == "tool_result":
             name = self.tool_names.get(str(data.get("tool_use_id")), "")
             if name == "show_in_graph" and not data.get("is_error"):
@@ -224,24 +224,6 @@ class _TurnStream:
                 self.runner._emit(self.chat_id, EventType.PROPOSAL, {
                     "id": proposal.id, "kind": proposal.kind, "payload": scrub_obj(proposal.payload),
                     "reason": scrub(proposal.reason)})
-
-
-def _short_tool_name(name: str) -> str:
-    """mcp__constellation__search_graph -> search_graph; vendor tools keep their server: notion/search."""
-    if name.startswith(CONSTELLATION_SERVER_PREFIX):
-        return name.removeprefix(CONSTELLATION_SERVER_PREFIX)
-    if name.startswith("mcp__"):
-        server, _, tool = name.removeprefix("mcp__").partition("__")
-        return f"{server}/{tool}"
-    return name
-
-
-def _summary(tool_input: Any) -> str:
-    """One short line of what a tool was asked, never its output."""
-    if not isinstance(tool_input, dict) or not tool_input:
-        return ""
-    parts = [f"{k}={json.dumps(v)[:60]}" for k, v in list(tool_input.items())[:3]]
-    return scrub(", ".join(parts))[:200]
 
 
 def _first_shown(text: Any) -> str | None:

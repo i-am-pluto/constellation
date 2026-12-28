@@ -20,9 +20,10 @@ from constellation.api.routers.onboarding import (SessionRunner, get_event_log, 
                                                     get_question_service, get_session_jobs, get_session_runner)
 from constellation.graph.service import GraphService, GraphValidationError
 from constellation.onboarding.jobs import JobStore
-from constellation.onboarding.orchestrator import seed_graph, validate_repo_url
+from constellation.onboarding.orchestrator import seed_graph
 from constellation.questions.models import Answer, Question, QuestionStatus
 from constellation.questions.service import QuestionClosed, QuestionNotFound, QuestionService
+from constellation.safe_files import validate_repo_url
 from constellation.sessions.models import TERMINAL_STATES, JobStatus
 
 router = APIRouter(tags=["sessions"])

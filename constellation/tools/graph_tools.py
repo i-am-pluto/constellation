@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from constellation.redaction import scrub, scrub_obj
+from constellation.connectors import catalog
 from constellation.graph.models import SOURCE_RE, Edge, Node, NodeType
 from constellation.graph.queries import low_confidence
 from constellation.questions.models import QuestionStatus
@@ -56,7 +57,8 @@ def get_application(call: ToolCall) -> Any:
     return {"node": brief(node) | {"props": node.props}, "counts": counts,
             "neighbours": [{"edge": e.type, "edge_id": e.id, "direction": "out" if e.src == node.id else "in",
                             "id": other.id, "type": other.type, "name": other.name, "confidence": e.confidence}
-                           for e, other in neighbours[:MAX_LIST]]}
+                           for e, other in neighbours[:MAX_LIST]],
+            "skill": catalog.node_skill(node.type)}
 
 
 def search_graph(call: ToolCall) -> Any:
@@ -84,10 +86,13 @@ def explain(call: ToolCall) -> Any:
     if item is None:
         raise ToolFailure(f"nothing in the graph with id {target!r}")
     history = graph.events(target_id=target, limit=50)
-    return {"item": brief(item) | {"props": item.props, "kind": "node" if isinstance(item, Node) else "edge"},
-            "source_kind": source_kind(item.source),
-            "history": [{"at": e.at.isoformat(), "actor": e.actor, "source_kind": source_kind(e.actor),
-                         "action": e.action} for e in history]}
+    out = {"item": brief(item) | {"props": item.props, "kind": "node" if isinstance(item, Node) else "edge"},
+           "source_kind": source_kind(item.source),
+           "history": [{"at": e.at.isoformat(), "actor": e.actor, "source_kind": source_kind(e.actor),
+                        "action": e.action} for e in history]}
+    if isinstance(item, Node) and (skill := catalog.node_skill(item.type)):
+        out["skill"] = skill
+    return out
 
 
 def _open_questions(call: ToolCall, app_id: str | None) -> list[Any]:

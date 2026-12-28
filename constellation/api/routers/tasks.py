@@ -44,7 +44,7 @@ class TaskCreate(BaseModel):
     dedupe_key: str = Field(min_length=1)
     linked: list[str] = Field(default_factory=list)  # application / repository node ids
     evidence: str = ""
-    tracker_id: str | None = None  # task_tracking connector node id
+    tracker_id: str | None = None  # tracking connector node id
     external_ref: str | None = None
 
 

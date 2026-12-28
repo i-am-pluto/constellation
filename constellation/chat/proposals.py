@@ -7,7 +7,6 @@ once: `decide` moves it out of `pending` with a compare-and-set, so a second cli
 
 from __future__ import annotations
 
-import uuid
 from datetime import datetime
 from typing import Any, Literal
 
@@ -16,13 +15,10 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from constellation.redaction import new_id
+
 ProposalKind = Literal["graph_change", "answer", "vendor_write", "loop", "vendor", "link", "directory"]
 ProposalStatus = Literal["pending", "accepted", "rejected", "applied", "failed"]
-
-
-def new_id(prefix: str) -> str:
-    """A short id. The letter keeps a run of digits from reading as a phone number to the event log's redaction."""
-    return f"{prefix}x{uuid.uuid4().hex[:12]}"
 
 
 class Proposal(BaseModel):

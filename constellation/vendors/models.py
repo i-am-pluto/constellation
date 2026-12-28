@@ -48,6 +48,7 @@ class Vendor(BaseModel):
     plugin_dir: Path | None = None  # our copy of the plugin
     servers: dict[str, dict[str, Any]] = Field(default_factory=dict)  # MCP server configs by server name
     categories: list[str] = Field(default_factory=list)  # docs, comms, logs, ...: which edges it can serve
+    subtype: str | None = None  # the catalog id it was added from; none for an arbitrary URL or directory
     auth: Literal["oauth", "token", "none"] = "none"
     status: VendorStatus = "added"
     tools: list[VendorTool] = Field(default_factory=list)

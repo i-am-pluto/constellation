@@ -103,10 +103,10 @@ def seed(database_url: str) -> dict:
 
     # One low-confidence, model-sourced fact (what layer 2 would write), so there is a `confirm:` question.
     src = "model:claude:infer"
-    graph.upsert_node(Node(id="connector:logs_search-opensearch", type=NodeType.CONNECTOR, name="opensearch",
-                           props={"category": "logs_search", "subtype": "opensearch", "endpoint_ref": "OPENSEARCH_URL"},
+    graph.upsert_node(Node(id="connector:logs-opensearch", type=NodeType.CONNECTOR, name="opensearch",
+                           props={"category": "logs", "subtype": "opensearch", "endpoint_ref": "OPENSEARCH_URL"},
                            confidence=0.5, source=src), actor=src)
-    graph.upsert_edge(Edge(type=EdgeType.LOGS_IN, src=app_id, dst="connector:logs_search-opensearch", confidence=0.5,
+    graph.upsert_edge(Edge(type=EdgeType.LOGS_IN, src=app_id, dst="connector:logs-opensearch", confidence=0.5,
                            props={"index_pattern": "sample-*"}, source=src), actor=src)
 
     qs = QuestionService(graph)

@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from constellation.vendors.library import LOCAL_BUNDLES, LOCAL_CATEGORIES
+from constellation.connectors.catalog import catalog_entry
 from constellation.vendors.local_server import docker_logs
 from constellation.vendors.local_server.server import FAMILIES
 
@@ -19,7 +21,8 @@ def fake(monkeypatch, output="", code=0):
 def test_family_and_bundle_are_read_only_logs():
     assert {name for name, _, a in FAMILIES["docker-logs"] if a.read_only_hint} == {"docker_check", "list_containers",
                                                                                     "container_logs"}
-    assert LOCAL_CATEGORIES["docker-logs"] == ["logs"] and LOCAL_BUNDLES["docker-logs"].is_dir()
+    entry = catalog_entry("docker-logs")
+    assert entry["categories"] == ["logs"] and Path(entry["source"]).is_dir()
 
 
 def test_logs_filter_by_text_and_report_counts(monkeypatch):

@@ -11,7 +11,8 @@ from constellation.graph.models import CodeFact, Edge, Node
 from constellation.tools.catalog import ToolCall, ToolFailure, tools_for
 from constellation.tools.run_tokens import RunContext
 from constellation.vendors.models import Vendor, VendorTool
-from constellation.vendors.skill_stack import run_assembly, skill_stack, connections_for
+from constellation.connectors.assembly import skill_stack, connections_for
+from constellation.tools.assembly import run_assembly
 from tests.chat.test_runner import new_chat, turn, events
 
 USER = "user:test"

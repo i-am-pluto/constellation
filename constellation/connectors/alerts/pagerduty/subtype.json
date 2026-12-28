@@ -1,0 +1,10 @@
+{
+  "id": "pagerduty",
+  "name": "PagerDuty",
+  "categories": ["alerts"],
+  "aliases": [],
+  "source": "https://github.com/PagerDuty/claude-code-plugins.git",
+  "ref": "761cba75bd50fd561405c3b173ecf36084432089",
+  "subdir": null,
+  "notes": "Official PagerDuty plugins."
+}

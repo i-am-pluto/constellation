@@ -118,7 +118,7 @@ def seed_graph(client):
     node(client, "application:a")
     node(client, "application:b")
     node(client, "application:c")
-    node(client, "connector:logs", props={"category": "logs_search"})
+    node(client, "connector:logs", props={"category": "logs"})
     client.post("/api/edges", json={"type": "depends_on", "src": "application:a", "dst": "application:b"})
     client.post("/api/edges", json={"type": "depends_on", "src": "application:b", "dst": "application:c"})
     client.post("/api/edges", headers=AGENT, json={

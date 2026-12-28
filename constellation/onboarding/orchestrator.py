@@ -28,12 +28,14 @@ from constellation import links
 from constellation.agents.models import AgentDef
 from constellation.agents.runner import run_agent
 from constellation.agents.store import AgentStore
+from constellation.tools.assembly import run_assembly
 from constellation.graph.models import Edge, EdgeType, Node, NodeType, user_source
 from constellation.graph.service import GraphService
 from constellation.harness.base import HarnessRuntime, RunRequest
-from constellation.harness.privacy import GraphGrantStore
+from constellation.graph.privacy import GraphGrantStore
 from constellation.redaction import scrub
 from constellation.onboarding.jobs import Job, JobStore, Step
+from constellation.safe_files import validate_repo_url
 from constellation.questions.models import Question
 from constellation.questions.service import QuestionService
 from constellation.scanners.base import RepoContext
@@ -44,13 +46,11 @@ from constellation.sessions.models import EventType
 from constellation.sessions.recorder import GraphRecorder
 from constellation.tools.run_tokens import RunContext, RunTokens
 from constellation.tools.server import ToolServices, run_access
-from constellation.vendors.skill_stack import run_assembly
 
 SKILL_PATH = Path(__file__).parent / "SKILL.md"
 AGENT_KEY = "onboarding-flow"
 ADAPTER_PACKAGE = "constellation.scanners.adapters"
 MODEL_ID = "claude"  # in the source of facts the agent records: model:claude:<how>
-_URL_RE = re.compile(r"^(https://|ssh://|git@)[A-Za-z0-9_.@:/~+-]+$")
 
 ONBOARDING_FLOW = AgentDef(
     id=f"agent:{AGENT_KEY}",
@@ -68,12 +68,6 @@ ONBOARDING_FLOW = AgentDef(
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def validate_repo_url(url: str) -> str:
-    if not _URL_RE.match(url) or url.startswith("-"):
-        raise ValueError("repo_url must be an https://, ssh:// or git@ url")
-    return url
 
 
 def is_adapter(scanner: Any) -> bool:
@@ -384,12 +378,8 @@ class Onboarding:
         return "\n".join(lines)
 
     def _earlier_questions(self, job_id: str) -> list[str]:
-        with psycopg.connect(self.db_url) as conn:
-            rows = conn.execute(
-                "SELECT q.text, q.status, a.value FROM questions q LEFT JOIN answers a ON a.question_id = q.id"
-                " WHERE q.id LIKE %s ORDER BY q.created_at", (f"ask:{job_id}:%",)).fetchall()
-        return [f"- {text} ({status}{': ' + scrub(str(value)) if value is not None else ''})"
-                for text, status, value in rows]
+        return [f"- {q.text} ({q.status.value}{': ' + scrub(str(value)) if value is not None else ''})"
+                for q, value in QuestionService(self.graph).asked_in(job_id)]
 
     async def _poll_loop(self, job_id: str) -> None:
         while True:
@@ -418,13 +408,12 @@ class Onboarding:
         return True
 
     def _questions(self, denied: list[str], app_id: str) -> dict[str, Any]:
-        open_qs = QuestionService(self.graph).regenerate()
-        grants = [_grant_question(vendor_id, self._vendor_name(vendor_id)) for vendor_id in denied]
-        with psycopg.connect(self.db_url, autocommit=True) as conn:
-            for q in grants:
-                conn.execute("INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
-                             " VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
-                             (q.id, f"{app_id}/privacy", q.subject_id, q.text, Jsonb(q.proposed), q.confidence))
+        vendors = self.services.vendors.list() if self.services.vendors is not None else []
+        service = QuestionService(self.graph)
+        open_qs = service.regenerate(vendors)
+        grants = [_grant_question(vendor_id, f"{app_id}/privacy", self._vendor_name(vendor_id))
+                  for vendor_id in denied]
+        service.add_if_new(grants)
         groups: dict[str, int] = {}
         for q in open_qs:
             groups[q.group] = groups.get(q.group, 0) + 1
@@ -439,8 +428,8 @@ class Onboarding:
             return vendor_id
 
 
-def _grant_question(vendor_id: str, name: str | None = None) -> Question:
+def _grant_question(vendor_id: str, group: str, name: str | None = None) -> Question:
     label = name or vendor_id
-    return Question(id=f"grant:{vendor_id}", group="privacy", subject_id=vendor_id,
+    return Question(id=f"grant:{vendor_id}", group=group, subject_id=vendor_id,
                     text=f"May agents read conversations in {label} to learn about applications?",
                     proposed={"grant": vendor_id}, confidence=0.0)

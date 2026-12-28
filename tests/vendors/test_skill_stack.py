@@ -1,4 +1,4 @@
-"""The three layers on an edge (category skill, vendor skills, connection info) and how a run is assembled."""
+"""The four layers on an edge (node, category, subtype, connector) and how a run is assembled."""
 
 from __future__ import annotations
 
@@ -7,13 +7,14 @@ import asyncio
 import psycopg
 import pytest
 
+from constellation.connectors.assembly import connections_for, skill_stack
+from constellation.tools.assembly import run_assembly
 from constellation.graph.models import Edge, Node
 from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
 from constellation.tools.run_tokens import RunContext
 from constellation.vendors import tokens
 from constellation.vendors.models import SkillInfo, Vendor, VendorTool
-from constellation.vendors.skill_stack import connections_for, run_assembly, skill_stack
 from constellation.vendors.store import VendorStore
 
 APP = "application:pay"
@@ -53,13 +54,30 @@ def test_connections_for_application(graph):
     assert ref.connection_info.startswith("Space ENG")
 
 
-def test_stack_order_category_vendor_connection_info(graph):
+def test_stack_order_node_category_subtype_connector(graph):
     seed(graph)
     [ref] = connections_for(graph, APP)
-    text = skill_stack(ref, vendor())
-    category, vendor_part, info = text.index("# Docs"), text.index("notion:notion-search"), text.index("Space ENG")
-    assert category < vendor_part < info
+    text = skill_stack(ref, vendor().model_copy(update={"subtype": "notion"}))
+    positions = [text.index(part) for part in ("# Application", "# Docs", "# Notion", "notion:notion-search",
+                                               "## 4. Connector: notion eng", "Space ENG")]
+    assert positions == sorted(positions)
     assert "create-page" in text and "propose_vendor_action" in text  # write tools are named as proposals only
+    assert "Warning" not in text
+
+
+def test_a_vendor_for_another_category_is_named_not_blocked(graph):
+    seed(graph)
+    [ref] = connections_for(graph, APP)
+    text = skill_stack(ref, vendor().model_copy(update={"categories": ["logs"]}))
+    assert "Warning: Notion is set up for logs, not docs" in text
+    assert "mcp__notion__search" in text and "Space ENG" in text
+
+
+def test_the_run_prompt_of_an_application_carries_its_node_skill(graph, clean_vendors):
+    seed(graph)
+    assembly = asyncio.run(run_assembly(graph, VendorStore(clean_vendors),
+                                        RunContext(run_id="r", chat_id="c", application_id=APP)))
+    assert "# Application" in assembly.prompt_skill_index
 
 
 def test_stack_without_connection_info_says_so(graph):

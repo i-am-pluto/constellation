@@ -2,7 +2,7 @@
 
 import uuid
 
-from constellation.chat.proposals import new_id
+from constellation.redaction import new_id
 from constellation.redaction import scrub
 
 

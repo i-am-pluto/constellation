@@ -86,7 +86,7 @@ class BoardService:
         node = Node(id=tid, type=NodeType.TASK, name=props.title,
                     props=props.model_dump(mode="json"), confidence=1.0, source=actor)
         node = node.model_copy(update={"locked": True})
-        created = self._insert(node, actor)
+        created = self.graph.store.insert_node(node, actor=actor)
         if not created:  # lost a race with a concurrent creator
             return self.graph.store.get_node(tid, include_tombstoned=True), False  # type: ignore[return-value]
 
@@ -99,34 +99,16 @@ class BoardService:
                                         confidence=1.0, source=actor), actor=actor)
         return node, True
 
-    def _insert(self, node: Node, actor: str) -> bool:
-        store = self.graph.store
-        with store.connect() as conn:
-            row = conn.execute(
-                "INSERT INTO nodes (id,type,name,props,confidence,source,last_verified_at,locked,tombstoned)"
-                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING RETURNING id",
-                (node.id, node.type, node.name, _jsonb(node.props), node.confidence, node.source,
-                 node.last_verified_at, node.locked, node.tombstoned),
-            ).fetchone()
-            if row is None:
-                return False
-            store._event(conn, actor=actor, action="create", kind="node", target_id=node.id,
-                         before=None, after=_dump(node))
-        return True
-
     # ------------------------------------------------------------ move
 
     def move(self, tid: str, *, to: TaskStatus, expected: TaskStatus, reason: str | None = None,
              actor: str) -> Node:
         if to == TaskStatus.REJECTED and not (reason and reason.strip()):
             raise ValueError("rejecting a task requires a reason")
-        store = self.graph.store
-        with store.connect() as conn:
-            row = conn.execute("SELECT * FROM nodes WHERE id=%s AND type='task' AND NOT tombstoned FOR UPDATE",
-                               (tid,)).fetchone()
-            if row is None:
+
+        def moved(before: Node) -> Node:
+            if before.type != NodeType.TASK:
                 raise TaskNotFound(tid)
-            before = Node(**row)
             current = TaskStatus(before.props["status"])
             if current != expected:
                 raise StatusConflict(expected.value, current.value)
@@ -135,11 +117,11 @@ class BoardService:
             props = {**before.props, "status": to.value}
             if to == TaskStatus.REJECTED:
                 props["rejection_reason"] = _cap(reason or "", REASON_MAX)
-            after = before.model_copy(update={"props": props, "last_verified_at": datetime.now(timezone.utc)})
-            conn.execute("UPDATE nodes SET props=%s, last_verified_at=%s WHERE id=%s",
-                         (_jsonb(props), after.last_verified_at, tid))
-            store._event(conn, actor=actor, action="update", kind="node", target_id=tid,
-                         before=_dump(before), after=_dump(after))
+            return before.model_copy(update={"props": props, "last_verified_at": datetime.now(timezone.utc)})
+
+        after = self.graph.store.change_node(tid, moved, actor=actor)
+        if after is None:
+            raise TaskNotFound(tid)
         return after
 
     # ------------------------------------------------------------ read
@@ -161,15 +143,3 @@ class BoardService:
         for n in self.list(app=app):
             cols.setdefault(n.props.get("status", "todo"), []).append(n)
         return cols
-
-
-def _jsonb(v: Any) -> Any:
-    from psycopg.types.json import Jsonb
-
-    return Jsonb(v)
-
-
-def _dump(model: Node) -> dict[str, Any]:
-    import json
-
-    return json.loads(model.model_dump_json())

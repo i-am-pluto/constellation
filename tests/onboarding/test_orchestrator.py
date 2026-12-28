@@ -12,7 +12,7 @@ from constellation.agents.store import AgentStore
 from constellation.chat.proposals import ProposalService
 from constellation.graph.models import Edge, EdgeType, Node, NodeType
 from constellation.harness.base import Readiness, RunResult
-from constellation.harness.scripted import ScriptedRuntime
+from constellation.tools.scripted import ScriptedRuntime
 from constellation.onboarding.jobs import JobStore
 from constellation.onboarding.orchestrator import SKILL_PATH, Onboarding, seed_graph
 from constellation.questions.models import Answer, QuestionStatus
@@ -313,7 +313,7 @@ def test_resume_refused_when_not_interrupted(stack, repo):
 
 
 def test_private_sources_granted_at_start(stack, repo):
-    from constellation.harness.privacy import GraphGrantStore
+    from constellation.graph.privacy import GraphGrantStore
 
     job, app_id, _ = stack.job(repo, private_sources=["slack"])
     runtime = stack.runtime([[("delta", "ok")]])
@@ -325,7 +325,7 @@ def test_private_sources_granted_at_start(stack, repo):
 
 
 def test_unusable_private_vendor_creates_grant_question(stack, repo):
-    from constellation.harness.privacy import GraphGrantStore
+    from constellation.graph.privacy import GraphGrantStore
 
     stack.vendors.add(Vendor(id="slack", name="Slack", kind="mcp", source="https://x", status="ready",
                              categories=["comms"]))
@@ -348,7 +348,7 @@ def test_unusable_private_vendor_creates_grant_question(stack, repo):
 
 def test_a_model_fact_cannot_grant_a_private_vendor(stack, repo):
     """Only a person grants access to private sources: a model writing the grant flag must not count."""
-    from constellation.harness.privacy import GraphGrantStore
+    from constellation.graph.privacy import GraphGrantStore
 
     model = "model:claude:README.md"
     stack.svc.upsert_node(Node(id="party:user", type="party", name="user", confidence=0.9, source=model,

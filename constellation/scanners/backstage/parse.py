@@ -93,19 +93,19 @@ def connector_hints(annotations: dict[str, Any]) -> list[tuple[str, str, EdgeTyp
     for key, val in str_ann.items():
         k = key.lower()
         if k in ("github.com/project-slug", "gitlab.com/project-slug"):
-            hints.append(("source_control", k.split(".")[0], EdgeType.HOSTED_IN, {"project_slug": val}, "repo"))
+            hints.append(("source", k.split(".")[0], EdgeType.HOSTED_IN, {"project_slug": val}, "repo"))
         elif k in ("backstage.io/source-location", "backstage.io/managed-by-location"):
             url = _strip_creds(val.split(":", 1)[1] if val.startswith(("url:", "file:")) else val)
             host = (urlsplit(url).hostname or "").lower()
             sub = "github" if "github" in host else "gitlab" if "gitlab" in host else None
             if sub:
-                hints.append(("source_control", sub, EdgeType.HOSTED_IN, {"location": url}, "repo"))
+                hints.append(("source", sub, EdgeType.HOSTED_IN, {"location": url}, "repo"))
         elif k == "jira/project-key":
-            hints.append(("task_tracking", "jira", EdgeType.TRACKED_IN, {"project_key": val}, "app"))
+            hints.append(("tracking", "jira", EdgeType.TRACKED_IN, {"project_key": val}, "app"))
         elif k == "pagerduty.com/service-id":
-            hints.append(("alerting", "pagerduty", EdgeType.ALERTS_TO, {"service_id": val}, "app"))
+            hints.append(("alerts", "pagerduty", EdgeType.ALERTS_TO, {"service_id": val}, "app"))
         elif k.startswith("slack") and k.endswith(("/channel", "/channel-id", "/channel-name")):
-            hints.append(("communication", "slack", EdgeType.NOTIFIES_VIA, {"channel": val}, "app"))
+            hints.append(("comms", "slack", EdgeType.NOTIFIES_VIA, {"channel": val}, "app"))
     return hints
 
 

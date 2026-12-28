@@ -50,8 +50,8 @@ def graph():
         N("application:api/ledger-api", NodeType.APPLICATION), N("application:api/payments-rest", NodeType.APPLICATION),
         N("repository:demo", NodeType.REPOSITORY),
         N("party:team-a", NodeType.PARTY, kind="team"),
-        N("connector:jira", NodeType.CONNECTOR, 0.7, category="task_tracking", subtype="jira"),
-        N("connector:github", NodeType.CONNECTOR, 0.7, category="source_control", subtype="github"),
+        N("connector:jira", NodeType.CONNECTOR, 0.7, category="tracking", subtype="jira"),
+        N("connector:github", NodeType.CONNECTOR, 0.7, category="source", subtype="github"),
     ]
     a = "application:payments-api"
     edges = [

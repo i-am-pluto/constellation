@@ -21,7 +21,7 @@ from constellation.api.routers import onboarding as onboarding_router
 from constellation.api.routers import sessions as sessions_router
 from constellation.graph.migrate import run_migrations
 from constellation.graph.models import Node, NodeType
-from constellation.harness.scripted import ScriptedRuntime
+from constellation.tools.scripted import ScriptedRuntime
 from constellation.questions.models import QuestionStatus
 
 DB_URL = os.environ.get(

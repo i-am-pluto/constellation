@@ -1,0 +1,10 @@
+{
+  "id": "markdown-docs",
+  "name": "markdown-docs",
+  "categories": ["docs"],
+  "aliases": [],
+  "source": "local",
+  "ref": null,
+  "subdir": null,
+  "notes": "Runs on this machine; set its settings after adding."
+}

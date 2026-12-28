@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from constellation.config import data_dir
+from constellation.connectors import catalog
 from constellation.graph.models import user_source
-from constellation.vendors import library
+from constellation.safe_files import validate_repo_url
 from constellation.vendors import service as vendor_service
 from constellation.vendors.store import VendorNotFound
 
@@ -40,8 +41,6 @@ def existing(vendors: Any, name: str) -> Any:
 
 def check_location(location: str) -> tuple[str, bool]:
     """(location, whether it is a URL to clone). Raises ValueError for anything else."""
-    from constellation.onboarding.orchestrator import validate_repo_url
-
     if not os.path.isabs(location):
         return validate_repo_url(location), True
     root = Path(os.path.realpath(os.environ.get("CONSTELLATION_REPOS_ROOT") or "/repos"))
@@ -77,9 +76,9 @@ async def add(graph: Any, vendors: Any, name: str, location: str = "", *, app_id
         if is_url:
             env = {"CONTEXT_ROOT": await asyncio.to_thread(_clone, location, vendor_service.slug(name)),
                    "CONTEXT_PULL": "1"}
-        entry = library.catalog_entry(CATALOG_ID)
+        entry = catalog.catalog_entry(CATALOG_ID)
         vendor = await vendor_service.add(vendors, source=entry["source"], kind=entry["kind"], name=name,
-                                          categories=[CATEGORY])
+                                          categories=[CATEGORY], subtype=entry["id"])
         servers = {server: {**config, "env": {**(config.get("env") or {}), **env}}
                    for server, config in vendor.servers.items()}
         vendor = vendors.save(vendor.model_copy(update={"servers": servers}))

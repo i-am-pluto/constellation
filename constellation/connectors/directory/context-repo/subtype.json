@@ -1,0 +1,10 @@
+{
+  "id": "context-repo",
+  "name": "context-repo",
+  "categories": ["directory"],
+  "aliases": [],
+  "source": "local",
+  "ref": null,
+  "subdir": null,
+  "notes": "Runs on this machine; set its settings after adding."
+}

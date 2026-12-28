@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 import re
+import uuid
 from typing import Any
 
 from constellation.config import org_email_domains
+
+
+def new_id(prefix: str) -> str:
+    """A short id. The letter keeps a run of digits from reading as a phone number to this redaction."""
+    return f"{prefix}x{uuid.uuid4().hex[:12]}"
+
 
 _RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), "[REDACTED:key]"),

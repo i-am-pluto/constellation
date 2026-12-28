@@ -22,7 +22,7 @@ def edge(type_: EdgeType, src: str, dst: str, *, conf=0.95, source="scanner:t") 
 def seed(svc, *, with_owner=False, owner_conf=0.95):
     svc.upsert_node(node(NodeType.APPLICATION, "pay"), actor="scanner:t")
     svc.upsert_node(node(NodeType.PARTY, "team-a", kind="team"), actor="scanner:t")
-    svc.upsert_node(node(NodeType.CONNECTOR, "elk", category="logs_search", subtype="x"), actor="scanner:t")
+    svc.upsert_node(node(NodeType.CONNECTOR, "elk", category="logs", subtype="x"), actor="scanner:t")
     if with_owner:
         svc.upsert_edge(edge(EdgeType.OWNED_BY, APP, "party:team-a", conf=owner_conf), actor="scanner:t")
 
@@ -143,6 +143,47 @@ def test_router_flow(svc, qs, client):
     assert client.get("/api/questions", params={"group": f"{APP}/owners"}).json() == []
 
 
+def _vendor(vid, subtype):
+    from constellation.vendors.models import Vendor
+
+    return Vendor(id=vid, name=vid.title(), kind="plugin", source="/x", subtype=subtype)
+
+
+BIND = "bind:connector:search:os"
+
+
+def _search_cluster(svc, subtype="elasticsearch"):
+    svc.upsert_node(node(NodeType.CONNECTOR, "search", category="logs", subtype=subtype), actor="scanner:t")
+
+
+def test_one_matching_vendor_is_asked_and_accept_links_it(svc, qs):
+    _search_cluster(svc)  # an alias of the vendor's subtype
+    open_ = {q.id: q for q in qs.regenerate([_vendor("os", "opensearch"), _vendor("slack", "slack")])}
+    assert open_[BIND].text == "Is connector search your vendor Os?"
+    assert "vendor_id" not in svc.get_node("connector:search").props  # never linked without an answer
+    q, target = qs.answer(Answer(question_id=BIND, action="accept", answered_by="ann"))
+    assert q.status == QuestionStatus.ANSWERED and target.source == "user:ann"
+    assert svc.get_node("connector:search").props == {"category": "logs", "subtype": "elasticsearch",
+                                                       "vendor_id": "os"}
+
+
+@pytest.mark.parametrize("vendors", [[], [("slack", "slack")], [("os", "opensearch"), ("os2", "opensearch")],
+                                     [("mine", None)]])
+def test_no_binding_question_for_zero_or_two_matches(svc, qs, vendors):
+    _search_cluster(svc)
+    assert not [q for q in qs.regenerate([_vendor(*v) for v in vendors]) if q.id.startswith("bind:")]
+
+
+def test_rejected_binding_is_not_asked_again(svc, qs):
+    _search_cluster(svc, "opensearch")
+    vendors = [_vendor("os", "opensearch")]
+    qs.regenerate(vendors)
+    q, target = qs.answer(Answer(question_id=BIND, action="reject", answered_by="ann"))
+    assert q.status == QuestionStatus.DISMISSED and target is None
+    assert BIND not in {q.id for q in qs.regenerate(vendors)}
+    assert "vendor_id" not in svc.get_node("connector:search").props
+
+
 def _grant_q(db_url, source="slack"):
     import psycopg
     from psycopg.types.json import Jsonb
@@ -155,7 +196,7 @@ def _grant_q(db_url, source="slack"):
 
 
 def test_privacy_grant_accept_records_user_grant_reject_stays_denied(svc, qs, db_url):
-    from constellation.harness.privacy import GraphGrantStore
+    from constellation.graph.privacy import GraphGrantStore
     from constellation.questions.models import Answer, QuestionStatus
 
     store = GraphGrantStore(svc)

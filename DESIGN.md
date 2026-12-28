@@ -41,7 +41,7 @@ changes for a person to accept. This file is the overview; where it and the code
 A vendor is a Claude **MCP server** or a Claude **plugin** (skills plus `.mcp.json`), onboarded and maintained on
 the Connections page, from chat (catalog entries only), or at `/api/vendors`:
 
-- **Add** from the catalog (bundled local servers such as markdown-docs, opensearch, gitlab, kubernetes, webhook,
+- **Add** from the catalog (`connectors/<category>/<subtype>/subtype.json`: bundled local servers such as markdown-docs, opensearch, gitlab, kubernetes, webhook,
   and (and docker-logs); official plugins pinned to a commit: Notion, Slack, Atlassian, Sentry, PagerDuty, Datadog), a plugin
   directory or git URL, or an MCP server URL. Bundles are validated (no path escapes, no oversized skills).
 - **Inspect** lists each server's tools and classifies them read or write from MCP `readOnlyHint`; a person can
@@ -50,13 +50,25 @@ the Connections page, from chat (catalog entries only), or at `/api/vendors`:
   with `CONSTELLATION_SECRET_KEY` (Fernet) and never appear in logs, events or argv.
 - **Test** calls one read tool.
 
-## 4. The three-layer skill stack per edge
+## 4. The four-layer skill stack per edge
 
-When a run concerns an application, `run_assembly` walks its edges to connectors and gives the agent, per edge:
+```
+[node] -- skill -- connector category -- skill -- connector subtype -- skill -- actual connector
+```
 
-1. the **category skill** (generic: how to use any docs tool, any comms tool, ...);
-2. the **vendor's skills** from its plugin (for example the Notion or Atlassian skills), loaded as a plugin dir;
-3. the edge's **connection info**.
+When a run concerns an application, `run_assembly` (`constellation/tools/assembly.py`) walks its edges to
+connectors; `skill_stack` (`constellation/connectors/assembly.py`) gives the agent, per edge:
+
+1. the **node skill** (`connectors/nodes/<type>`: what the node the edge starts at is);
+2. the **category skill** (`connectors/<category>`: how to use any docs tool, any comms tool, ...). Category
+   names are the folder names and the values of `edge_types.category`;
+3. the **subtype skill** (`connectors/<category>/<subtype>`) and the vendor's own plugin skills (for example the
+   Notion or Atlassian ones), loaded as a plugin dir;
+4. the **actual connector**: the vendor, its status and tools, the account and the edge's connection info. A
+   vendor set up for other categories is named as such, not blocked.
+
+A connector naming a subtype but no vendor is asked about ("is it your vendor Y?") when exactly one added vendor
+matches that subtype or an alias; it is never linked without that answer.
 
 Only the read tools of those vendors are allowed; write tools can only be proposed (`propose_vendor_action`).
 Vendors in private categories (comms) are left out until a person grants them (a `grant:<vendor>` question).
@@ -120,12 +132,18 @@ chat. A report's status comes from the tool calls made, so a run that read nothi
 
 ## 10. Layout
 
+Each directory below has a `MODULE.md` (`constellation/MODULE.md` covers the single files next to them): what it
+exposes to other modules, what it uses from them, and which tables, routes, files and env vars it owns.
+`tests/test_modules.py` holds the code to that: only exposed symbols are imported, the Uses lists match the code,
+only a table's owner has SQL for it, nothing private is reached across modules, and there are no import cycles.
+
 ```
 constellation/
-  graph/       models (types as data), store, service, queries, migrations/
-  vendors/     bundle, inspect, store, oauth, tokens, secrets, client, skill_stack, library/ (catalog, category skills, local servers)
-  harness/     base (HarnessRuntime), claude_code, claude_sdk, scripted, select, transcripts, privacy (grants)
-  tools/       catalog of Constellation tools, MCP server at /mcp, run tokens
+  graph/       models (types as data), store, service, queries, privacy (grants), migrations/
+  connectors/  catalog, assembly; nodes/<type>/ and <category>/<subtype>/ skills, subtype.json and local bundles
+  vendors/     bundle, inspect, store, oauth, tokens, secrets, client, local_server/
+  harness/     base (HarnessRuntime), claude_code, claude_sdk, select, transcripts
+  tools/       catalog of Constellation tools, MCP server at /mcp, run tokens, run assembly, scripted runtime
   chat/        runner, prompt, proposals, decisions
   onboarding/  orchestrator, jobs, SKILL.md
   scanners/    code, config, docs, manifests, backstage, adapters

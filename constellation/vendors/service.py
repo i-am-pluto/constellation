@@ -32,15 +32,16 @@ def vendors_dir() -> Path:
 
 
 def new_vendor(*, source: str, kind: VendorKind, name: str | None = None, categories: list[str] | None = None,
-               ref: str | None = None, subdir: str | None = None) -> Vendor:
-    """Build a vendor from its source; a plugin is fetched and read now (raises bundle.BundleError)."""
+               ref: str | None = None, subdir: str | None = None, subtype: str | None = None) -> Vendor:
+    """Build a vendor from its source; a plugin is fetched and read now (raises bundle.BundleError).
+    `subtype` is the catalog id it was added from."""
     if kind == "mcp":
         parsed = urlparse(source)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise bundle.BundleError("an MCP vendor's source must be the server's http(s) URL")
         vendor_id = slug(name or parsed.hostname or source)
         return Vendor(id=vendor_id, name=name or vendor_id, kind=kind, source=source, categories=categories or [],
-                      servers={vendor_id: {"type": "http", "url": source}})
+                      subtype=subtype, servers={vendor_id: {"type": "http", "url": source}})
     fetched = bundle.fetch(source, vendors_dir() / ".staging", uuid.uuid4().hex, ref=ref, subdir=subdir)
     try:
         manifest = bundle.read_plugin(fetched)
@@ -49,7 +50,8 @@ def new_vendor(*, source: str, kind: VendorKind, name: str | None = None, catego
         raise
     vendor_id = slug(name or manifest.name)
     return Vendor(id=vendor_id, name=name or manifest.name, kind=kind, source=source, ref=ref, subdir=subdir,
-                  plugin_dir=fetched, servers=manifest.servers, skills=manifest.skills, categories=categories or [])
+                  plugin_dir=fetched, servers=manifest.servers, skills=manifest.skills, categories=categories or [],
+                  subtype=subtype)
 
 
 def place_plugin(vendor: Vendor) -> Vendor:

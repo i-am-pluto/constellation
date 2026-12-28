@@ -12,7 +12,7 @@ from constellation.vendors.models import Vendor
 
 JSON_FIELDS = ("servers", "tools", "skills", "drift")
 COLUMNS = ("id", "name", "kind", "source", "ref", "subdir", "plugin_dir", "servers", "categories", "auth", "status",
-           "tools", "skills", "drift", "error", "checked_at")
+           "tools", "skills", "drift", "error", "checked_at", "subtype")
 
 
 class VendorExists(Exception):

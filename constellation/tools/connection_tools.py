@@ -1,13 +1,13 @@
-"""Chat tools for an application's vendor connections: list them, load one edge's three layers, propose writes."""
+"""Chat tools for an application's vendor connections: list them, load one edge's four layers, propose writes."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from constellation.connectors.assembly import connections_for, skill_stack
 from constellation.redaction import scrub
 from constellation.tools.catalog import OBJECT, STRING, ToolCall, ToolDef, ToolFailure, in_chat
 from constellation.tools.proposal_tools import PENDING_NOTE
-from constellation.vendors.skill_stack import connections_for, skill_stack
 from constellation.vendors.store import VendorNotFound
 
 
@@ -75,8 +75,9 @@ def propose_vendor_action(call: ToolCall) -> Any:
 TOOLS = [
     ToolDef("list_connections", "An application's connections to vendors (docs, comms, logs, ...), with each "
             "vendor's status.", {"app_id": STRING}, [], True, list_connections),
-    ToolDef("load_connection", "Everything needed to use one connection: the category skill, the vendor's "
-            "skills and tools, and this edge's connection info. Call it before using a vendor for an application.",
+    ToolDef("load_connection", "Everything needed to use one connection: the node skill, the category skill, the "
+            "subtype and vendor skills, and the connector with its tools and this edge's connection info. Call it "
+            "before using a vendor for an application.",
             {"edge_id": STRING}, ["edge_id"], True, load_connection),
     ToolDef("propose_vendor_action", "Suggest calling one vendor write tool (post a message, create a page or "
             "ticket). A person accepts or rejects it in the chat; it returns at once.",

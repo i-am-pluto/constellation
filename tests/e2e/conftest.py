@@ -11,14 +11,14 @@ from fastapi.testclient import TestClient
 
 from constellation.api.app import create_app
 from constellation.api.routers import agents
-from constellation.harness.scripted import ScriptedRuntime
+from constellation.tools.scripted import ScriptedRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "fixtures" / "sample-app"
 DB_URL = os.environ.get("E2E_TEST_DATABASE_URL",
                         "postgresql://postgres:constellation_test@127.0.0.1:55443/constellation_test")
 APP_ID = "application:sample-app"
-CONN = "connector:logs_search-opensearch"
+CONN = "connector:logs-opensearch"
 EDGE_ID = f"logs_in:{APP_ID}>{CONN}"
 QUESTION_TEXT = "Does sample-app log to OpenSearch?"
 CRED_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK",
@@ -52,12 +52,12 @@ def onboarding_script(app_id=APP_ID, *, ask=True, question_text=QUESTION_TEXT):
         ("tool", "record_model_fact", {
             "kind": "node", "how": "infer", "confidence": 0.5,
             "spec": {"id": CONN, "type": "connector", "name": "opensearch",
-                     "props": {"category": "logs_search", "subtype": "opensearch",
+                     "props": {"category": "logs", "subtype": "opensearch",
                                "endpoint_ref": "OPENSEARCH_URL"}}}),
         ("tool", "record_model_fact", {
             "kind": "node", "how": "infer", "confidence": 0.5,
-            "spec": {"id": "connector:communication-slack", "type": "connector", "name": "slack",
-                     "props": {"category": "communication", "subtype": "slack",
+            "spec": {"id": "connector:comms-slack", "type": "connector", "name": "slack",
+                     "props": {"category": "comms", "subtype": "slack",
                                "endpoint_ref": "SLACK_TOKEN_REF"}}}),
         ("tool", "record_model_fact", {
             "kind": "edge", "how": "infer", "confidence": 0.5, "spec": edge}),

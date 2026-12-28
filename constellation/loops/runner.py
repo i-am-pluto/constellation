@@ -13,16 +13,15 @@ from typing import Any
 
 from constellation.agents.models import AgentDef
 from constellation.agents.runner import run_agent
-from constellation.chat.runner import _short_tool_name, _summary
+from constellation.tools.assembly import run_assembly
 from constellation.harness.base import RunEvent, RunRequest
-from constellation.harness.privacy import GraphGrantStore
+from constellation.graph.privacy import GraphGrantStore
 from constellation.loops.store import Loop
 from constellation.redaction import scrub, scrub_obj
 from constellation.sessions.models import EventType
-from constellation.tools.catalog import CONSTELLATION_SERVER_PREFIX
+from constellation.tools.catalog import CONSTELLATION_SERVER_PREFIX, call_summary, short_tool_name
 from constellation.tools.run_tokens import RunContext
 from constellation.tools.server import run_access
-from constellation.vendors.skill_stack import run_assembly
 
 MAX_REPORT_CHARS = 40_000
 MAX_PREVIOUS_CHARS = 8_000
@@ -92,7 +91,7 @@ class LoopRunner:
             data = event.data
             name = str(data.get("name", ""))
             if event.kind == "tool_use" and name.startswith("mcp__") and not name.startswith(CONSTELLATION_SERVER_PREFIX):
-                calls[str(data.get("id"))] = f"{_short_tool_name(name)} {_summary(data.get('input'))}".strip()
+                calls[str(data.get("id"))] = f"{short_tool_name(name)} {call_summary(data.get('input'))}".strip()
             elif event.kind == "tool_result" and str(data.get("tool_use_id")) in calls:
                 failed = bool(data.get("is_error"))
                 outcomes.append(not failed)

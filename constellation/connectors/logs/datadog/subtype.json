@@ -1,0 +1,10 @@
+{
+  "id": "datadog",
+  "name": "Datadog",
+  "categories": ["logs", "alerts"],
+  "aliases": [],
+  "source": "https://github.com/datadog-labs/claude-code-plugin.git",
+  "ref": "a1603119c813f528b2d925a0ccadd73bf930550b",
+  "subdir": null,
+  "notes": "Datadog Labs plugin."
+}

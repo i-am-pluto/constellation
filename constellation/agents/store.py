@@ -98,6 +98,12 @@ class AgentStore:
             ).fetchone()
         return AgentRun.model_validate(row)
 
+    def fail_running(self, *, trigger: str, reason: str) -> None:
+        """Close the runs of this trigger that are still marked running (cut off, for example by a restart)."""
+        with self._conn() as c:
+            c.execute("UPDATE agent_runs SET status = 'failed', reason = %s, finished_at = now()"
+                      " WHERE status = 'running' AND trigger = %s", (reason, trigger))
+
     def get_run(self, run_id: str) -> AgentRun | None:
         with self._conn() as c:
             row = c.execute("SELECT * FROM agent_runs WHERE id = %s", (run_id,)).fetchone()

@@ -112,7 +112,7 @@ def test_restart_keeps_question_answer_while_interrupted_then_resume(empty_db, m
         app_id, repo_id = seed_graph(graph, name="sample-app", user="alice", path=str(FIXTURE),
                                      repo_url=None, aliases=["sample-app"])
         graph.upsert_node(Node(id=CONN, type=NodeType.CONNECTOR, name="opensearch",
-                               props={"category": "logs_search", "subtype": "opensearch",
+                               props={"category": "logs", "subtype": "opensearch",
                                       "endpoint_ref": "OPENSEARCH_URL"},
                                confidence=0.5, source="model:claude:infer"), actor="model:claude:infer")
         params = {"name": "sample-app", "path": str(FIXTURE), "repo_url": None, "user": "alice",

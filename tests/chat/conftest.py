@@ -13,7 +13,7 @@ from constellation.chat.runner import ChatRunner
 from constellation.graph.migrate import run_migrations
 from constellation.graph.service import GraphService
 from constellation.graph.store import PostgresGraphStore
-from constellation.harness.scripted import ScriptedRuntime
+from constellation.tools.scripted import ScriptedRuntime
 from constellation.onboarding.jobs import JobStore
 from constellation.questions.service import QuestionService
 from constellation.sessions.store import PostgresEventLog

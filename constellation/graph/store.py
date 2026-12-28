@@ -6,7 +6,7 @@ Every write also appends a graph_events row in the same transaction, so the hist
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
@@ -71,6 +71,37 @@ class PostgresGraphStore:
         )
 
     # ------------------------------------------------------------ nodes
+
+    def insert_node(self, node: Node, *, actor: str) -> bool:
+        """Create the node only if its id is free (safe against a concurrent creator); False when it was not."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "INSERT INTO nodes (id,type,name,props,confidence,source,last_verified_at,locked,tombstoned)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING RETURNING id",
+                (node.id, node.type, node.name, Jsonb(node.props), node.confidence, node.source,
+                 node.last_verified_at, node.locked, node.tombstoned),
+            ).fetchone()
+            if row is None:
+                return False
+            self._event(conn, actor=actor, action="create", kind="node", target_id=node.id,
+                        before=None, after=_dump(node))
+        return True
+
+    def change_node(self, node_id: str, change: Callable[[Node], Node], *, actor: str) -> Node | None:
+        """Read, change and write a live node's props and verification time under a row lock. `change` may
+        raise, which writes nothing. None when there is no such node."""
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM nodes WHERE id=%s AND NOT tombstoned FOR UPDATE",
+                               (node_id,)).fetchone()
+            if row is None:
+                return None
+            before = Node(**row)
+            after = change(before)
+            conn.execute("UPDATE nodes SET props=%s, last_verified_at=%s WHERE id=%s",
+                         (Jsonb(after.props), after.last_verified_at, node_id))
+            self._event(conn, actor=actor, action="update", kind="node", target_id=node_id,
+                        before=_dump(before), after=_dump(after))
+        return after
 
     def put_node(self, node: Node, *, actor: str, action: str | None = None,
                  record_event: bool = True) -> Node:
@@ -313,9 +344,16 @@ class PostgresGraphStore:
 
     # ------------------------------------------------------------ events
 
+    def last_event_seq(self) -> int:
+        with self.connect() as conn:
+            return conn.execute("SELECT COALESCE(MAX(seq), 0) AS n FROM graph_events").fetchone()["n"]
+
     def events(self, *, target_id: str | None = None, since: datetime | None = None,
-               limit: int = 1000) -> list[GraphEvent]:
+               after_seq: int | None = None, limit: int = 1000) -> list[GraphEvent]:
         where, params = [], []
+        if after_seq is not None:
+            where.append("seq > %s")
+            params.append(after_seq)
         if target_id is not None:
             where.append("target_id = %s")
             params.append(target_id)

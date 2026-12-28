@@ -20,6 +20,7 @@ class Scheduler:
 
     def recover(self) -> None:
         self.loops.recover()
+        self.runner.agents.fail_running(trigger="schedule", reason="cut off by a restart")
 
     async def forever(self) -> None:
         while True:

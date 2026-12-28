@@ -10,8 +10,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from constellation.connectors import catalog
 from constellation.vendors import client as vendor_client
-from constellation.vendors import library, oauth, service, tokens
+from constellation.vendors import oauth, service, tokens
 from constellation.vendors.secrets import SecretKeyMissing
 from constellation.vendors.bundle import BundleError
 from constellation.vendors.models import ToolAccess, Vendor, VendorKind
@@ -95,14 +96,15 @@ def list_vendors(store: VendorStore = Depends(get_vendor_store)) -> list[Vendor]
 @router.get("/catalog")
 def vendor_catalog() -> list[dict[str, Any]]:
     """Vendors that can be added in one step: built-in local bundles and pinned official plugins."""
-    return library.CATALOG
+    return catalog.CATALOG
 
 
 @router.post("", status_code=201)
 async def add_vendor(body: VendorCreate, store: VendorStore = Depends(get_vendor_store)) -> Vendor:
+    subtype = body.catalog or None
     if body.catalog:
         try:
-            entry = library.catalog_entry(body.catalog)
+            entry = catalog.catalog_entry(body.catalog)
         except KeyError:
             raise _error(404, "not_in_catalog", f"no catalog entry {body.catalog!r}") from None
         body = VendorCreate(**{k: entry[k] for k in ("source", "kind", "name", "ref", "subdir", "categories")}
@@ -111,7 +113,7 @@ async def add_vendor(body: VendorCreate, store: VendorStore = Depends(get_vendor
         raise _error(422, "source_required", "give a catalog id, or a source and a kind")
     try:
         return await service.add(store, source=body.source, kind=body.kind, name=body.name,
-                                 categories=body.categories, ref=body.ref, subdir=body.subdir)
+                                 categories=body.categories, ref=body.ref, subdir=body.subdir, subtype=subtype)
     except BundleError as exc:
         raise _error(422, "bad_bundle", str(exc)) from None
     except VendorExists:

@@ -97,7 +97,7 @@ class TerraformScanner(ConfigScanner):
             dep = b.node(NodeType.DEPLOYMENT, f"{slug(repo_ctx.name)}:tf:{slug(d)}",
                          f"{repo_ctx.name} terraform {d or '.'}", props, EXPLICIT)
             for sub in sorted({CLUSTER_TYPES[r["type"]] for r in clusters}):
-                b.edge(EdgeType.HOSTED_IN, dep, b.connector("kubernetes_observability", sub, HINT), HINT)
+                b.edge(EdgeType.HOSTED_IN, dep, b.connector("runtime", sub, HINT), HINT)
             if any(r["type"] in SEARCH_TYPES for r in res):
-                b.edge(EdgeType.LOGS_IN, dep, b.connector("logs_search", "opensearch", HINT), HINT)
+                b.edge(EdgeType.LOGS_IN, dep, b.connector("logs", "opensearch", HINT), HINT)
         return b.result()

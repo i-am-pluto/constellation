@@ -290,10 +290,6 @@ def search(q: str, type: str | None = None, limit: int = Query(25, ge=1, le=100)
 @router.get("/api/edge-types")
 def edge_types(svc: GraphService = Depends(get_graph_service)) -> list[dict[str, Any]]:
     """Edge-type registry as stored in the edge_types / edge_type_pairs tables (read-only)."""
-    with svc.store.connect() as conn:
-        types = conn.execute("SELECT name, description FROM edge_types ORDER BY name").fetchall()
-        pairs = conn.execute("SELECT edge_type, src_type, dst_type FROM edge_type_pairs"
-                             " ORDER BY edge_type, src_type, dst_type").fetchall()
-    return [{"name": t["name"], "description": t["description"],
-             "allowed": [{"src": p["src_type"], "dst": p["dst_type"]} for p in pairs if p["edge_type"] == t["name"]]}
-            for t in types]
+    return [{"name": t.name, "description": t.description,
+             "allowed": [{"src": src, "dst": dst} for src, dst in t.pairs]}
+            for t in svc.type_registry().edge_types]

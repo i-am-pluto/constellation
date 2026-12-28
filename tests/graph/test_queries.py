@@ -14,8 +14,8 @@ def e(t, s, d, props=None, conf=0.9):
 
 def build(svc):
     for node in (n("repository", "mono"), n("application", "pay"), n("application", "orphan", conf=0.4),
-                 n("connector", "es", props={"category": "logs_search"}),
-                 n("connector", "chat", props={"category": "communication"}),
+                 n("connector", "es", props={"category": "logs"}),
+                 n("connector", "chat", props={"category": "comms"}),
                  n("party", "team-x", props={"kind": "team"})):
         svc.upsert_node(node, actor=SC)
     for edge in (e("contains", "repository:mono", "application:pay"),

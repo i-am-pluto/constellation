@@ -1,16 +1,17 @@
-"""Postgres persistence of loops and their reports."""
+"""Postgres persistence of loops and their reports, and the check a plan passes before it becomes a loop."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from constellation.chat.proposals import new_id
 from constellation.loops.schedule import Schedule, next_run
+from constellation.redaction import new_id
 
 MAX_BUDGET_USD = 3.0  # per application and run: the same cap a chat turn has
 
@@ -60,6 +61,36 @@ class LoopStore:
         with psycopg.connect(self.database_url, row_factory=dict_row) as conn:
             cursor = conn.execute(sql, args)
             return cursor.fetchall() if cursor.description else []
+
+    def check_plan(self, graph: Any, plan: dict[str, Any]) -> LoopSpec | None:
+        """The validated spec, or None for a deletion. ValueError says what is wrong with the plan. The agent's
+        proposal and the person's decision go through the same check."""
+        loop_id = plan.get("loop_id")
+        if loop_id and self.get(loop_id) is None:
+            raise ValueError(f"no loop {loop_id!r}")
+        if plan.get("delete"):
+            if not loop_id:
+                raise ValueError("delete needs loop_id")
+            return None
+        try:
+            spec = LoopSpec(**plan)
+        except ValidationError as exc:
+            error = exc.errors()[0]
+            raise ValueError(f"{'.'.join(map(str, error['loc']))}: {error['msg']}") from None
+        for app_id in spec.application_ids:
+            node = graph.get_node(app_id)
+            if node is None or node.type != "application":
+                raise ValueError(f"{app_id!r} is not an application in the graph")
+        return spec
+
+    def apply_plan(self, graph: Any, plan: dict[str, Any], chat_id: str | None) -> dict[str, Any]:
+        spec = self.check_plan(graph, plan)
+        if spec is None:
+            self.delete(plan["loop_id"])
+            return {"deleted": plan["loop_id"]}
+        if plan.get("loop_id"):
+            return {"id": self.update(plan["loop_id"], spec).id}
+        return {"id": self.create(spec, chat_id).id}
 
     def create(self, spec: LoopSpec, chat_id: str | None) -> Loop:
         row = self._query(
@@ -146,5 +177,3 @@ class LoopStore:
             self.add_report(row["id"], application_id=None, run_id=None, status="failed",
                             markdown="The run was cut off by a restart. It runs again at its next scheduled time.")
             self.finish(row["id"], "failed")
-        self._query("UPDATE agent_runs SET status = 'failed', reason = 'cut off by a restart',"
-                    " finished_at = now() WHERE status = 'running' AND trigger = 'schedule'")

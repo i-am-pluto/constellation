@@ -11,7 +11,7 @@ from constellation.graph.models import Node
 from constellation.tools.catalog import ToolFailure
 from constellation.tools.run_tokens import RunContext
 from constellation.vendors.local_server import context_repo
-from constellation.vendors.skill_stack import run_assembly
+from constellation.tools.assembly import run_assembly
 from tests.chat.test_runner import events, new_chat, turn
 from tests.links.test_app_links import NOTES, PULSE, USER, call, seed
 

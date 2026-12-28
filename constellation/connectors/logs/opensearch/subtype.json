@@ -1,0 +1,10 @@
+{
+  "id": "opensearch",
+  "name": "opensearch",
+  "categories": ["logs"],
+  "aliases": ["elasticsearch"],
+  "source": "local",
+  "ref": null,
+  "subdir": null,
+  "notes": "Runs on this machine; set its settings after adding."
+}

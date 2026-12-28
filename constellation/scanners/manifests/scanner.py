@@ -25,23 +25,23 @@ _LOCAL_SUFFIXES = (".svc", ".cluster.local", ".local", ".localhost")
 
 # (category, tokens). Generic words only; subtype is never guessed.
 _CATEGORY_TOKENS: tuple[tuple[str, frozenset[str]], ...] = (
-    ("logs_search", frozenset({"log", "logs", "logging", "search"})),
-    ("alerting", frozenset({"alert", "alerts", "alerting", "oncall", "pager"})),
-    ("communication", frozenset({"chat", "notify", "notification", "notifications", "smtp"})),
-    ("task_tracking", frozenset({"tracker", "tickets", "issues"})),
-    ("cost_observability", frozenset({"cost", "costs", "billing"})),
-    ("kubernetes_observability", frozenset({"k8s", "kube", "kubernetes"})),
-    ("source_control", frozenset({"git", "scm"})),
-    ("knowledge_docs", frozenset({"wiki", "docs"})),
+    ("logs", frozenset({"log", "logs", "logging", "search"})),
+    ("alerts", frozenset({"alert", "alerts", "alerts", "oncall", "pager"})),
+    ("comms", frozenset({"chat", "notify", "notification", "notifications", "smtp"})),
+    ("tracking", frozenset({"tracker", "tickets", "issues"})),
+    ("cost", frozenset({"cost", "costs", "billing"})),
+    ("runtime", frozenset({"k8s", "kube", "kubernetes"})),
+    ("source", frozenset({"git", "scm"})),
+    ("docs", frozenset({"wiki", "docs"})),
 )
 _CATEGORY_EDGE = {
-    "logs_search": EdgeType.LOGS_IN,
-    "alerting": EdgeType.ALERTS_TO,
-    "communication": EdgeType.NOTIFIES_VIA,
-    "task_tracking": EdgeType.TRACKED_IN,
-    "cost_observability": EdgeType.COSTS_IN,
-    "kubernetes_observability": EdgeType.OBSERVED_IN,
-    "knowledge_docs": EdgeType.DOCUMENTED_IN,
+    "logs": EdgeType.LOGS_IN,
+    "alerts": EdgeType.ALERTS_TO,
+    "comms": EdgeType.NOTIFIES_VIA,
+    "tracking": EdgeType.TRACKED_IN,
+    "cost": EdgeType.COSTS_IN,
+    "runtime": EdgeType.OBSERVED_IN,
+    "docs": EdgeType.DOCUMENTED_IN,
 }
 
 

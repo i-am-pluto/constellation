@@ -8,15 +8,35 @@ can act on; everything they return is redacted before it leaves the server.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from constellation.redaction import scrub
 from constellation.tools.run_tokens import RunContext
 
 
 CONSTELLATION_SERVER = "constellation"  # the MCP server name of these tools in a run
 CONSTELLATION_SERVER_PREFIX = f"mcp__{CONSTELLATION_SERVER}__"  # how the harness names them: mcp__constellation__x
+
+
+def short_tool_name(name: str) -> str:
+    """mcp__constellation__search_graph -> search_graph; vendor tools keep their server: notion/search."""
+    if name.startswith(CONSTELLATION_SERVER_PREFIX):
+        return name.removeprefix(CONSTELLATION_SERVER_PREFIX)
+    if name.startswith("mcp__"):
+        server, _, tool = name.removeprefix("mcp__").partition("__")
+        return f"{server}/{tool}"
+    return name
+
+
+def call_summary(tool_input: Any) -> str:
+    """One short line of what a tool was asked, never its output."""
+    if not isinstance(tool_input, dict) or not tool_input:
+        return ""
+    parts = [f"{k}={json.dumps(v)[:60]}" for k, v in list(tool_input.items())[:3]]
+    return scrub(", ".join(parts))[:200]
 
 
 class ToolFailure(Exception):

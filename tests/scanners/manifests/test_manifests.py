@@ -101,7 +101,7 @@ def test_connector_scope_on_edge_and_no_secrets(plain):
     n, e = by_id(r.nodes), by_id(r.edges)
     c = n["connector:logs.example.test"]
     assert c.type == NodeType.CONNECTOR and c.confidence < 0.9
-    assert c.props == {"endpoint_ref": "LOG_ENDPOINT_URL", "category_hint": "logs_search"}
+    assert c.props == {"endpoint_ref": "LOG_ENDPOINT_URL", "category_hint": "logs"}
     assert "connector:db.pay.svc.cluster.local" not in n
     edge = e["logs_in:application:payments-api>connector:logs.example.test"]
     assert edge.props["env_var"] == "LOG_ENDPOINT_URL" and edge.props["namespace"] == "pay"
@@ -120,7 +120,7 @@ def test_helpers():
     assert external_host("localhost:5432", "DB_HOST") is None
     assert external_host("api.example.test:443", "API_HOST") == "api.example.test"
     assert external_host("api.example.test", "NAME") is None
-    assert category_hint("X", "alerts.example.test") == "alerting"
+    assert category_hint("X", "alerts.example.test") == "alerts"
     assert category_hint("X", "api.example.test") is None
 
 

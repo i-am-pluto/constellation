@@ -1,7 +1,8 @@
 """Gap detection, question generation and answer application.
 
-Questions come from two sources: required edges missing per completeness.json ("gap") and live
-facts below the confidence threshold ("confirm"). Locked facts never produce questions. Question ids
+Questions come from three sources: required edges missing per completeness.json ("gap"), live
+facts below the confidence threshold ("confirm") and connectors that look like one of the added vendors
+("bind"). Locked facts never produce gap or confirm questions. Question ids
 are deterministic, so regeneration is idempotent and an answered/dismissed question is never re-asked.
 Answers are applied through GraphService as user writes.
 """
@@ -9,6 +10,7 @@ Answers are applied through GraphService as user writes.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -16,10 +18,13 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from constellation.connectors.catalog import subtype_names
 from constellation.graph.models import Edge, EdgeType, Node, NodeType, edge_id
+from constellation.graph.privacy import GraphGrantStore
 from constellation.graph.queries import low_confidence, nodes_missing_edge
 from constellation.graph.service import GraphService
 from constellation.questions.models import Answer, Question, QuestionStatus
+from constellation.vendors.models import Vendor
 
 SPEC_PATH = Path(__file__).parent / "completeness.json"
 _MAX_NAME = 120
@@ -47,19 +52,16 @@ class QuestionService:
 
     # ------------------------------------------------------------ generation
 
-    def regenerate(self) -> list[Question]:
-        """Recompute the gap and confirm questions. Inserts new open ones, drops open ones that no longer apply,
-        and never touches answered/dismissed ones or questions it does not derive. Returns the open questions."""
-        wanted = {q.id: q for q in self._gap_questions() + self._confirm_questions()}
+    def regenerate(self, vendors: Sequence[Vendor] = ()) -> list[Question]:
+        """Recompute the gap, confirm and bind questions (`vendors`: every added vendor). Inserts new open ones,
+        drops open ones that no longer apply, and never touches answered/dismissed ones or questions it does not
+        derive. Returns the open questions."""
+        wanted = {q.id: q for q in self._gap_questions() + self._confirm_questions() + self._bind_questions(vendors)}
         with psycopg.connect(self.store.database_url, row_factory=dict_row) as conn:
-            for q in wanted.values():
-                conn.execute(
-                    "INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
-                    " VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
-                    (q.id, q.group, q.subject_id, q.text, Jsonb(q.proposed), q.confidence))
+            _insert_new(conn, wanted.values())
             # only its own kinds: agents' ask: questions and grant: questions stay open until answered
-            conn.execute("DELETE FROM questions WHERE status = 'open' AND (id LIKE 'gap:%%' OR id LIKE 'confirm:%%')"
-                         " AND NOT (id = ANY(%s))", (list(wanted),))
+            conn.execute("DELETE FROM questions WHERE status = 'open' AND (id LIKE 'gap:%%' OR id LIKE 'confirm:%%'"
+                         " OR id LIKE 'bind:%%') AND NOT (id = ANY(%s))", (list(wanted),))
         return self.list_questions(status=QuestionStatus.OPEN)
 
     def _gap_questions(self) -> list[Question]:
@@ -100,6 +102,27 @@ class QuestionService:
         if self.store.get_edge(eid, include_tombstoned=True) is not None:  # e.g. user rejected it before
             return None
         return cands[0]
+
+    def _bind_questions(self, vendors: Sequence[Vendor]) -> list[Question]:
+        """A connector naming a product but no vendor, when exactly one added vendor is that product. The link
+        is only ever made by a person accepting."""
+        known = [(v, subtype_names(v.subtype)) for v in vendors if v.subtype]
+        if not known:
+            return []
+        out: list[Question] = []
+        for node in self.graph.list_nodes(type=NodeType.CONNECTOR, limit=100_000):
+            subtype = str(node.props.get("subtype") or "").lower()
+            if not subtype or node.props.get("vendor_id"):
+                continue
+            matches = [v for v, names in known if subtype in names]
+            if len(matches) != 1:
+                continue
+            vendor = matches[0]
+            out.append(Question(
+                id=f"bind:{node.id}:{vendor.id}", group=f"{node.id}/vendor", subject_id=node.id,
+                text=f"Is connector {_clip(node.name)} your vendor {_clip(vendor.name)}?",
+                proposed={"mode": "bind_vendor", "vendor_id": vendor.id}))
+        return out
 
     def _confirm_questions(self) -> list[Question]:
         nodes, edges = low_confidence(self.store, below=self.threshold)
@@ -146,6 +169,19 @@ class QuestionService:
             rows = conn.execute(sql + " ORDER BY group_key, id", args).fetchall()
         return [_to_question(r) for r in rows]
 
+    def add_if_new(self, questions: Sequence[Question]) -> None:
+        """Store questions made elsewhere; an id that already exists (open or closed) is left as it is."""
+        with psycopg.connect(self.store.database_url) as conn:
+            _insert_new(conn, questions)
+
+    def asked_in(self, scope: str) -> list[tuple[Question, Any]]:
+        """The `ask:<scope>:<n>` questions, oldest first, each with its answer's value (None without one)."""
+        with psycopg.connect(self.store.database_url, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                "SELECT q.*, a.value AS answer FROM questions q LEFT JOIN answers a ON a.question_id = q.id"
+                " WHERE q.id LIKE %s ORDER BY q.created_at", (f"ask:{scope}:%",)).fetchall()
+        return [(_to_question(r), r["answer"]) for r in rows]
+
     def add_question(self, *, scope: str, subject_id: str, group: str, text: str,
                      proposed: dict[str, Any] | None = None) -> Question:
         """Store a question the agent wants a person to answer later. It does not wait for the answer.
@@ -183,6 +219,8 @@ class QuestionService:
             target, status = self._answer_grant(q, ans)
         elif q.proposed.get("mode") == "missing_edge":
             target, status = self._answer_gap(q, ans)
+        elif q.proposed.get("mode") == "bind_vendor":
+            target, status = self._answer_bind(q, ans)
         elif q.id.startswith("ask:"):
             target, status = self._answer_ask(q, ans)
         else:
@@ -201,8 +239,6 @@ class QuestionService:
         """Privacy opt-in `grant:<source>`: accept records a user grant; reject keeps the source denied."""
         if ans.action == "reject":
             return None, QuestionStatus.DISMISSED
-        from constellation.harness.privacy import GraphGrantStore
-
         GraphGrantStore(self.graph).grant(q.subject_id, by=ans.answered_by)
         return self.graph.get_node(GraphGrantStore(self.graph).subject_id), QuestionStatus.ANSWERED
 
@@ -225,6 +261,18 @@ class QuestionService:
             spec = ans.value[kind]
         return self.graph.upsert_user_fact(kind, spec, by=ans.answered_by), QuestionStatus.ANSWERED
 
+    def _answer_bind(self, q: Question, ans: Answer) -> tuple[Node | Edge | None, QuestionStatus]:
+        if ans.action == "reject":  # remembered: the dismissed id is never asked again
+            return None, QuestionStatus.DISMISSED
+        if ans.action != "accept":
+            raise ValueError("accept or reject this question")
+        node = self.graph.get_node(q.subject_id)
+        if node is None:
+            raise ValueError(f"{q.subject_id} is no longer in the graph")
+        spec = {"id": node.id, "type": node.type, "name": node.name,
+                "props": {**node.props, "vendor_id": q.proposed["vendor_id"]}}
+        return self.graph.upsert_user_fact("node", spec, by=ans.answered_by), QuestionStatus.ANSWERED
+
     def _answer_gap(self, q: Question, ans: Answer) -> tuple[Edge | None, QuestionStatus]:
         if ans.action == "reject":  # "no such thing / not applicable": nothing to tombstone, never re-ask
             return None, QuestionStatus.DISMISSED
@@ -238,6 +286,14 @@ class QuestionService:
         edge = Edge(type=p["edge_type"], src=src, dst=dst_, props=props, confidence=1.0,
                     source=f"user:{ans.answered_by}")
         return self.graph.upsert_edge(edge, actor=edge.source), QuestionStatus.ANSWERED
+
+
+def _insert_new(conn: psycopg.Connection, questions: Iterable[Question]) -> None:
+    for q in questions:
+        conn.execute(
+            "INSERT INTO questions (id, group_key, subject_id, text, proposed, confidence)"
+            " VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
+            (q.id, q.group, q.subject_id, q.text, Jsonb(q.proposed), q.confidence))
 
 
 def _edge_kind(e: Edge) -> str:

@@ -31,7 +31,7 @@ def live(tmp_path_factory):
 
     from constellation.api.app import create_app
     from constellation.api.routers import agents
-    from constellation.harness.scripted import ScriptedRuntime
+    from constellation.tools.scripted import ScriptedRuntime
 
     name = f"constellation_ui_{os.getpid()}_{uuid.uuid4().hex[:6]}"
     url = shots.db_url(shots.ADMIN_URL, name)

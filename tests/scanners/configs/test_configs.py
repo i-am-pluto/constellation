@@ -166,7 +166,7 @@ def test_deps_internal_and_connector_hints(ctx):
     assert ("application:demo_app", "connector:slack", "notifies_via", 0.6) in hints
     assert ("application:demo-web", "connector:slack", "notifies_via", 0.6) in hints
     conn = next(n for n in res.nodes if n.id == "connector:opensearch")
-    assert conn.props == {"category": "logs_search", "subtype": "opensearch"}
+    assert conn.props == {"category": "logs", "subtype": "opensearch"}
     root_req = next(n for n in res.nodes if n.props.get("path") == "requirements.txt")
     assert root_req.confidence == 0.7
 

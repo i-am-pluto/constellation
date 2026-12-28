@@ -84,7 +84,7 @@ def test_catalog_add_local_bundle_and_settings(client, tmp_path):
     created = client.post("/api/vendors", json={"catalog": "markdown-docs"})
     assert created.status_code == 201, created.text
     vendor = created.json()
-    assert vendor["categories"] == ["docs"] and vendor["status"] == "ready"
+    assert vendor["categories"] == ["docs"] and vendor["status"] == "ready" and vendor["subtype"] == "markdown-docs"
     assert "markdown_read" in {t["name"] for t in vendor["tools"]}
     docs = tmp_path / "docs-root"
     docs.mkdir()

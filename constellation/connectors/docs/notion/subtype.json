@@ -1,0 +1,10 @@
+{
+  "id": "notion",
+  "name": "Notion",
+  "categories": ["docs"],
+  "aliases": [],
+  "source": "https://github.com/makenotion/claude-code-notion-plugin.git",
+  "ref": "9847f2aa1a15f25df35ed1fb7b4557dbb60cd651",
+  "subdir": null,
+  "notes": "Official Notion plugin; OAuth login at mcp.notion.com."
+}

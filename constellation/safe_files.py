@@ -1,4 +1,5 @@
-"""Which files of a checkout an agent may see: never the ones that hold secrets, never outside the root."""
+"""What from outside may be trusted: which files of a checkout an agent may see (never the ones that hold secrets,
+never outside the root), and which repository URLs may be handed to git."""
 
 from __future__ import annotations
 
@@ -13,6 +14,15 @@ SECRET_DIRS = {".git", ".ssh", ".aws", ".gnupg"}
 SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".sqlite", ".db"}
 SECRET_NAMES = {".npmrc", ".netrc", ".pypirc", ".htpasswd", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
 SECRET_FILE = re.compile(r"(secret|credential)s?(\.(json|ya?ml|toml|env|txt|ini|cfg|properties))?$")
+
+
+URL_RE = re.compile(r"^(https://|ssh://|git@)[A-Za-z0-9_.@:/~+-]+$")
+
+
+def validate_repo_url(url: str) -> str:
+    if not URL_RE.match(url) or url.startswith("-"):
+        raise ValueError("repo_url must be an https://, ssh:// or git@ url")
+    return url
 
 
 def is_secret(relative: Path) -> bool:

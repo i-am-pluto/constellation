@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from constellation.loops.planning import check_plan
 from constellation.redaction import scrub, scrub_obj
 from constellation.tools.catalog import STRING, ToolCall, ToolDef, ToolFailure, in_chat, talking
 from constellation.tools.proposal_tools import PENDING_NOTE
@@ -22,7 +21,7 @@ def propose_loop(call: ToolCall) -> Any:
     loops = _loops(call)
     plan = scrub_obj({k: call.args[k] for k in PLAN_FIELDS if call.args.get(k) is not None})
     try:
-        spec = check_plan(call.services.graph, loops, plan)
+        spec = loops.check_plan(call.services.graph, plan)
     except ValueError as exc:
         raise ToolFailure(str(exc)) from None
     if spec is not None:

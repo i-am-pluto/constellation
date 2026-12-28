@@ -10,12 +10,12 @@ from constellation.graph.models import EdgeType
 CONNECTOR_HINTS: list[tuple[re.Pattern[str], str, str, EdgeType]] = [
     (re.compile(p), cat, sub, edge) for p, cat, sub, edge in [
         (r"^(opensearch(-py|-java)?|elasticsearch(-py)?|@opensearch-project/.+|@elastic/elasticsearch"
-         r"|org\.opensearch\..+|co\.elastic\..+)$", "logs_search", "opensearch", EdgeType.LOGS_IN),
+         r"|org\.opensearch\..+|co\.elastic\..+)$", "logs", "opensearch", EdgeType.LOGS_IN),
         (r"^(slack-sdk|slack-bolt|slackclient|@slack/.+|com\.slack\.api(:.+)?)$",
-         "communication", "slack", EdgeType.NOTIFIES_VIA),
-        (r"^(pdpyras|pagerduty|python-pagerduty|@pagerduty/.+)$", "alerting", "pagerduty", EdgeType.ALERTS_TO),
+         "comms", "slack", EdgeType.NOTIFIES_VIA),
+        (r"^(pdpyras|pagerduty|python-pagerduty|@pagerduty/.+)$", "alerts", "pagerduty", EdgeType.ALERTS_TO),
         (r"^(jira|atlassian-python-api|jira-client|com\.atlassian\..+)$",
-         "task_tracking", "jira", EdgeType.TRACKED_IN),
+         "tracking", "jira", EdgeType.TRACKED_IN),
         (r"^(pg|postgres|pg-promise|psycopg2?(-binary|-pool)?|asyncpg|org\.postgresql:postgresql)$",
          "database", "postgres", EdgeType.STORES_DATA_IN),
     ]

@@ -15,7 +15,7 @@ from constellation.api.routers import agents as agents_router
 from constellation.api.routers import graph as graph_router
 from constellation.api.routers import onboarding, questions
 from constellation.graph.migrate import run_migrations
-from constellation.harness.scripted import ScriptedRuntime
+from constellation.tools.scripted import ScriptedRuntime
 from constellation.scanners.registry import ScannerRegistry
 
 DB_URL = os.environ.get(

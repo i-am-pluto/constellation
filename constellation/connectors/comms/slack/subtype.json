@@ -1,0 +1,10 @@
+{
+  "id": "slack",
+  "name": "Slack",
+  "categories": ["comms"],
+  "aliases": [],
+  "source": "https://github.com/slackapi/slack-mcp-plugin.git",
+  "ref": "6ea15dfc0ae807d72ee61e780ec99e1376d2b095",
+  "subdir": null,
+  "notes": "Official Slack plugin (mcp.slack.com). Slack has no dynamic client registration: log in with the client id of a Slack app whose redirect URL is this server's /oauth/callback."
+}

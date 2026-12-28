@@ -106,8 +106,8 @@ def test_gap_fix_through_questions_api_is_locked_and_survives_rescan(client, app
     onboard(client)
     qs = client.get("/api/questions", params={"group": APP_ID}).json()  # call 1: find the gap
     gap = next(q for q in qs if q["id"] == f"gap:{APP_ID}:notifies_via")
-    assert gap["proposed"]["dst"] == "connector:communication-slack"  # the single eligible connector is suggested
-    eid = f"notifies_via:{APP_ID}>connector:communication-slack"
+    assert gap["proposed"]["dst"] == "connector:comms-slack"  # the single eligible connector is suggested
+    eid = f"notifies_via:{APP_ID}>connector:comms-slack"
     assert graph.get_edge(eid) is None
     r = client.post(f"/api/questions/{gap['id']}/answer", json={"action": "accept", "answered_by": "alice"})  # call 2
     assert r.status_code == 200, r.text
@@ -160,7 +160,7 @@ CORE = ["constellation/graph", "constellation/harness", "constellation/onboardin
         "constellation/vendors/inspect.py", "constellation/tools"]
 CORE_ROUTERS = ["graph.py", "tasks.py", "questions.py", "onboarding.py", "agents.py", "backstage.py"]
 VENDORS = re.compile(r"\b(jira|gitlab|slack|opensearch|kubectl|datadog|github|pagerduty|confluence)\b", re.I)
-ALLOWED_VENDOR_FILES = {"constellation/harness/privacy.py", "constellation/onboarding/orchestrator.py",
+ALLOWED_VENDOR_FILES = {"constellation/onboarding/orchestrator.py",
                         "constellation/onboarding/SKILL.md"}
 
 
