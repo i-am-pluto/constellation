@@ -1,0 +1,1 @@
+{"context":"$ROOT/ctx","kind":"skill","name":"charges-client","for":"claude","dry_run":true,"files":["SKILL.md"],"target":"$ROOT/.claude/skills/charges-client","status":"would_install"}

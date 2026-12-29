@@ -117,9 +117,9 @@ func (x *Index) AppNames() (AppNames, error) {
 	return n, err
 }
 
-// notes is the caveats attached to every answer.
-func (x *Index) notes() ([]string, error) {
-	notes := []string{}
+// warnings is the caveats attached to every answer.
+func (x *Index) warnings() ([]string, error) {
+	var notes []string
 	badFiles, err := x.BrokenFiles()
 	if err != nil {
 		return nil, err
@@ -140,7 +140,8 @@ func (x *Index) brokenAppFile(name string) (string, error) {
 	return filepath.Join(x.ContextDir, file), nil
 }
 
-func (x *Index) notFound(asked string, names AppNames) (*model.NotFound, error) {
+// NotFound answers a question about an app nobody has heard of.
+func (x *Index) NotFound(asked string, names AppNames) (*model.NotFound, error) {
 	out := &model.NotFound{Asked: asked, Reason: model.ReasonUnknownApp, Suggestions: names.Suggest(asked)}
 	var err error
 	if out.File, err = x.brokenAppFile(asked); err != nil {
@@ -152,6 +153,6 @@ func (x *Index) notFound(asked string, names AppNames) (*model.NotFound, error) 
 	if len(out.Suggestions) == 0 {
 		out.Apps = names.slugs
 	}
-	out.Notes, err = x.notes()
+	out.Warnings, err = x.warnings()
 	return out, err
 }

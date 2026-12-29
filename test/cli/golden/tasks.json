@@ -1,0 +1,1 @@
+{"columns":["todo","in_progress","review","done","rejected"],"tasks":[{"id":"T-1","title":"Add idempotency keys","status":"review","apps":["orders"],"claimed_by":"agent-1","claimed_at":"$TIME"}]}

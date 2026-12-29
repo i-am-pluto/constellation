@@ -1,0 +1,1 @@
+{"error":{"code":"usage","message":"wrong number of arguments\nusage: cstl app <name> [--full]\n  one app: owners, docs, links, connections, facts; --full adds the text of its file","retryable":false}}

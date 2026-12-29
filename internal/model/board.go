@@ -6,9 +6,9 @@ type BoardTask struct {
 	ID     string   `json:"id"`
 	Title  string   `json:"title"`
 	Status string   `json:"status"`
-	Apps   []string `json:"apps"`
+	Apps   []string `json:"apps,omitempty"`
 	Claim
-	Body string `json:"body"`
+	Body string `json:"body,omitempty"`
 }
 
 // Claim is who is working on a task; absent when nobody said.
@@ -21,7 +21,7 @@ type TaskSummary struct {
 	ID     string   `json:"id"`
 	Title  string   `json:"title"`
 	Status string   `json:"status"`
-	Apps   []string `json:"apps"`
+	Apps   []string `json:"apps,omitempty"`
 	Claim
 }
 
@@ -30,21 +30,21 @@ type TaskAnswer struct {
 }
 
 type ListAnswer struct {
-	Statuses []string      `json:"statuses"`
+	Columns  []string      `json:"columns"`
 	Tasks    []TaskSummary `json:"tasks"`
-	Notes    []string      `json:"notes"`
+	Warnings []string      `json:"warnings,omitempty"`
 }
 
 type StatusChange struct {
-	Statuses []BoardStatus `json:"statuses"`
-	Moved    []string      `json:"moved,omitzero"`
+	Statuses     []BoardStatus `json:"statuses"`
+	ChangedTasks []string      `json:"changed_tasks,omitempty"`
 }
 
 type RoleUse struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description,omitempty"`
-	Skills      []LocatedEntry `json:"skills"`
-	UsedBy      []string       `json:"used_by"`
+	Skills      []LocatedEntry `json:"skills,omitempty"`
+	UsedBy      []string       `json:"used_by,omitempty"`
 	Agents      []LocatedEntry `json:"agents,omitempty"`
 	Plugins     []LocatedEntry `json:"plugins,omitempty"`
 }
@@ -54,6 +54,6 @@ type RoleList struct {
 }
 
 type RoleChange struct {
-	Roles []Role   `json:"roles"`
-	Moved []string `json:"moved,omitzero"`
+	Roles       []Role   `json:"roles"`
+	ChangedApps []string `json:"changed_apps,omitempty"`
 }

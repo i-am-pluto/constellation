@@ -26,7 +26,7 @@ var (
 )
 
 // ErrLink refuses to read through a symlink, which could point outside the repo.
-var ErrLink = errors.New("is a link; links are not followed")
+var ErrLink error = model.Errorf(model.CodeInvalidFile, "is a link; links are not followed")
 
 // storedPath is where parts lead below the context repo, failing when the way there crosses a link.
 func storedPath(contextDir string, parts ...string) (string, error) {

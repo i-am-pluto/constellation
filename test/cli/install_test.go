@@ -204,8 +204,9 @@ func TestBadPluginFilesAreReportedAndStillListed(t *testing.T) {
 }
 
 type listed struct {
-	Do, Agent, Plugin, When, Path, Source string
-	Missing                               bool
+	Do, Agent, Plugin, When, Path string
+	ListedOn                      string `json:"listed_on"`
+	Missing                       bool
 }
 
 // listingSandbox lists agents and plugins on a connection and on its role.
@@ -215,7 +216,7 @@ func listingSandbox(t *testing.T) *sandbox {
 name: billing
 connections:
   - role: logs
-    use: opensearch
+    connector: opensearch
     agents: [{ do: triage, agent: triager, when: errors }]
     plugins: [{ do: triage, plugin: gone, when: errors }]
 ---
@@ -228,18 +229,18 @@ connections:
 func TestHowReturnsListedAgentsAndPluginsBesideSkills(t *testing.T) {
 	s := listingSandbox(t)
 	matches := decode[struct {
-		Matches []struct{ Skills, Agents, Plugins []listed }
-	}](s, "how", "billing", "logs").Matches
+		Connections []struct{ Skills, Agents, Plugins []listed }
+	}](s, "how", "billing", "logs").Connections
 	if len(matches) == 0 || len(matches[0].Plugins) != 2 {
 		t.Fatalf("matches = %+v", matches)
 	}
-	agent := listed{Do: "triage", Agent: "triager", When: "errors", Path: s.abs("ctx/agents/triager.md"), Source: "edge"}
+	agent := listed{Do: "triage", Agent: "triager", When: "errors", Path: s.abs("ctx/agents/triager.md"), ListedOn: "app"}
 	if m := matches[0]; len(m.Skills) != 0 || !slices.Equal(m.Agents, []listed{agent}) {
 		t.Errorf("skills = %+v, agents = %+v, want none and %+v", m.Skills, m.Agents, agent)
 	}
-	for i, want := range []listed{{Plugin: "gone", Source: "edge", Missing: true}, {Plugin: "local", Source: "role"}} {
+	for i, want := range []listed{{Plugin: "gone", ListedOn: "app", Missing: true}, {Plugin: "local", ListedOn: "role"}} {
 		got := matches[0].Plugins[i]
-		if got.Plugin != want.Plugin || got.Source != want.Source || got.Missing != want.Missing {
+		if got.Plugin != want.Plugin || got.ListedOn != want.ListedOn || got.Missing != want.Missing {
 			t.Errorf("plugin %d = %+v, want %+v", i, got, want)
 		}
 	}

@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"errors"
 	"strings"
 
 	"constellation/internal/model"
@@ -17,7 +16,7 @@ func taskCommands() []Command {
 		{Name: "task", Group: "Tasks", synopsis: "<id>", Summary: "one task with its description and notes",
 			min: 1, max: 1, flags: contextOnly,
 			Run: func(a []string, f Flags) error {
-				return answer(f, func(x *query.Index) (model.TaskAnswer, error) { return board.Show(x, a[0]) })
+				return answer(f, func(x *query.Index) (any, error) { return board.Show(x, a[0]) })
 			}},
 		{Name: "task add", Group: "Tasks", synopsis: "<title...> [--app <name>]... [--body <text>]",
 			Summary: "create a task in the first column", min: 1, max: -1, flags: []string{"context", "app", "body"},
@@ -45,9 +44,9 @@ func taskCommands() []Command {
 
 func tasksCommand(_ []string, f Flags) error {
 	if len(f.Values["app"]) > 1 {
-		return errors.New("tasks takes one --app")
+		return model.Errorf(model.CodeUsage, "tasks takes one --app")
 	}
-	return answer(f, func(x *query.Index) (model.ListAnswer, error) {
+	return answer(f, func(x *query.Index) (any, error) {
 		return board.List(x, f.optional("status"), f.optional("app"))
 	})
 }

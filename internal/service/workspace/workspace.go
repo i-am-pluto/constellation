@@ -2,7 +2,6 @@
 package workspace
 
 import (
-	"fmt"
 	"os"
 
 	"constellation/internal/model"
@@ -18,7 +17,7 @@ func Dir(explicit string) (string, error) {
 	}
 	dir := repo.ResolveContextDir(explicit, cwd)
 	if dir == "" {
-		return "", fmt.Errorf("No context repo. Run: %s init <dir>", shared.CLIName)
+		return "", model.Errorf(model.CodeUnavailable, "No context repo. Run: %s init <dir>", shared.CLIName)
 	}
 	return dir, nil
 }

@@ -4,6 +4,12 @@ import (
 	"regexp"
 )
 
+// Version is the release of the program; Schema changes when an answer or a file format does.
+const (
+	Version = "2.0.0"
+	Schema  = 2
+)
+
 const (
 	EnvContext    = "CSTL_CONTEXT"
 	EnvDatabase   = "CSTL_DB"

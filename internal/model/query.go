@@ -3,19 +3,19 @@ package model
 type AppSummary struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
-	Owners      []string `json:"owners"`
+	Owners      []string `json:"owners,omitempty"`
 }
 
 type AppList struct {
-	Apps  []AppSummary `json:"apps"`
-	Notes []string     `json:"notes"`
+	Apps     []AppSummary `json:"apps"`
+	Warnings []string     `json:"warnings,omitempty"`
 }
 
 // AppView is an app as answered: links and connections as `how` gives them, the other fields as written.
 type AppView struct {
 	App
-	Links       []Match `json:"links"`
-	Connections []Match `json:"connections"`
+	Links       []Match `json:"links,omitempty"`
+	Connections []Match `json:"connections,omitempty"`
 	// Body is only there when asked for.
 	Body string `json:"body,omitempty"`
 }
@@ -23,59 +23,71 @@ type AppView struct {
 type AppAnswer struct {
 	Found    bool              `json:"found"`
 	App      AppView           `json:"app"`
-	Notes    []string          `json:"notes"`
-	Repos    map[string]string `json:"repos"`
+	Warnings []string          `json:"warnings,omitempty"`
+	Repos    map[string]string `json:"repos,omitempty"`
 	Coverage *Coverage         `json:"coverage"`
 }
 
 type Here struct {
-	Context string   `json:"context"`
-	App     *string  `json:"app"`
-	Repo    *string  `json:"repo"`
-	Notes   []string `json:"notes"`
+	Context  string   `json:"context"`
+	App      *string  `json:"app"`
+	Repo     *string  `json:"repo"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type HowEntry struct {
 	LocatedEntry
-	Source string `json:"source"`
+	// ListedOn is what lists it: the app's own link or connection, the connector or the role.
+	ListedOn string `json:"listed_on"`
 }
 
+// Where an entry is listed, and where a link was found.
+const (
+	ListedOnApp       = "app"
+	ListedOnConnector = "connector"
+	ListedOnRole      = "role"
+
+	FoundInContext = "context"
+	FoundInCode    = "code"
+)
+
 type HowLists struct {
-	Skills  []HowEntry `json:"skills"`
+	Skills  []HowEntry `json:"skills,omitempty"`
 	Agents  []HowEntry `json:"agents,omitempty"`
 	Plugins []HowEntry `json:"plugins,omitempty"`
 }
 
-// Match is one edge behind a role or a linked app, with the skills to read first.
+// Match is one connection or link behind a role or a linked app, with the skills to read first.
+// Its status is left out when current, and it has no confidence.
 type Match struct {
-	Edge string `json:"edge"`
 	// Connection matches.
-	Role string `json:"role,omitempty"`
-	Use  string `json:"use,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Connector string `json:"connector,omitempty"`
 	// Link matches.
 	From    string `json:"from,omitempty"`
 	To      string `json:"to,omitempty"`
-	FoundIn string `json:"origin,omitempty"`
+	FoundIn string `json:"found_in,omitempty"`
 	Type    string `json:"type,omitempty"`
 	Origin
-	Read            []string       `json:"read,omitzero"`
-	Kind            string         `json:"kind,omitempty"`
-	Info            any            `json:"info,omitempty"`
-	Auth            string         `json:"auth,omitempty"`
-	On              string         `json:"on,omitempty"`
-	RoleDescription string         `json:"role_description,omitempty"`
-	Connector       map[string]any `json:"connector,omitempty"`
-	Via             string         `json:"via,omitempty"`
+	ReadOnlyCommands []string       `json:"read_only_commands,omitempty"`
+	Kind             string         `json:"kind,omitempty"`
+	Info             any            `json:"info,omitempty"`
+	Auth             string         `json:"auth,omitempty"`
+	On               string         `json:"on,omitempty"`
+	RoleDescription  string         `json:"role_description,omitempty"`
+	ConnectorInfo    map[string]any `json:"connector_info,omitempty"`
+	Via              string         `json:"via,omitempty"`
 	HowLists
 }
 
 type How struct {
-	Found   bool              `json:"found"`
-	App     string            `json:"app"`
-	Asked   string            `json:"asked"`
-	Matches []Match           `json:"matches"`
-	Notes   []string          `json:"notes"`
-	Repos   map[string]string `json:"repos"`
+	Found       bool              `json:"found"`
+	App         string            `json:"app"`
+	Asked       string            `json:"asked"`
+	Connections []Match           `json:"connections,omitempty"`
+	Links       []Match           `json:"links,omitempty"`
+	Warnings    []string          `json:"warnings,omitempty"`
+	Repos       map[string]string `json:"repos,omitempty"`
 	// Coverage is set when what was asked for is another app.
 	Coverage *Coverage `json:"coverage,omitempty"`
 }
@@ -87,6 +99,7 @@ const (
 	ReasonRoleNotRecorded = "role_not_recorded"
 	ReasonAppNotLinked    = "app_not_linked"
 	ReasonUnknownTarget   = "unknown_target"
+	ReasonUnknownTask     = "unknown_task"
 )
 
 // NoMatch is an app that was found, with nothing recorded for what was asked of it.
@@ -101,11 +114,11 @@ type NoMatch struct {
 	// RecordedFor is the apps that do have the role.
 	RecordedFor []string `json:"recorded_for,omitempty"`
 	// AppDir is where to look for the answer and RecordIn the file to add it to.
-	AppDir   string   `json:"app_dir,omitempty"`
-	RecordIn string   `json:"record_in,omitempty"`
-	Roles    []string `json:"roles"`
-	Links    []string `json:"links"`
-	Notes    []string `json:"notes"`
+	AppDir        string   `json:"app_dir,omitempty"`
+	RecordIn      string   `json:"record_in,omitempty"`
+	RecordedRoles []string `json:"recorded_roles,omitempty"`
+	LinkedApps    []string `json:"linked_apps,omitempty"`
+	Warnings      []string `json:"warnings,omitempty"`
 	// Coverage is set when what was asked for is another app.
 	Coverage *Coverage `json:"coverage,omitempty"`
 }
@@ -114,7 +127,7 @@ type NoMatch struct {
 type LinkRow struct {
 	From    string `json:"from"`
 	To      string `json:"to"`
-	FoundIn string `json:"origin"`
+	FoundIn string `json:"found_in"`
 	Type    string `json:"type"`
 	Origin
 	Attachments
@@ -136,11 +149,11 @@ const (
 )
 
 type LinkAnswer struct {
-	Found bool              `json:"found"`
-	App   string            `json:"app"`
-	Links []LinkRow         `json:"links"`
-	Notes []string          `json:"notes"`
-	Repos map[string]string `json:"repos"`
+	Found    bool              `json:"found"`
+	App      string            `json:"app"`
+	Links    []LinkRow         `json:"links"`
+	Warnings []string          `json:"warnings,omitempty"`
+	Repos    map[string]string `json:"repos,omitempty"`
 	// Coverage is here because an empty list does not mean there are no links.
 	Coverage *Coverage `json:"coverage"`
 }
@@ -151,9 +164,9 @@ type NotFound struct {
 	Reason string `json:"reason"`
 	File   string `json:"file,omitempty"`
 	// Apps is every app, when there is nothing closer to suggest.
-	Suggestions []string `json:"suggestions"`
+	Suggestions []string `json:"suggestions,omitempty"`
 	Apps        []string `json:"apps,omitempty"`
-	Notes       []string `json:"notes"`
+	Warnings    []string `json:"warnings,omitempty"`
 }
 
 type Hit struct {
@@ -170,5 +183,5 @@ type SearchAnswer struct {
 	Hits []Hit `json:"hits"`
 	// Truncated says more documents matched than are listed.
 	Truncated bool     `json:"truncated"`
-	Notes     []string `json:"notes"`
+	Warnings  []string `json:"warnings,omitempty"`
 }

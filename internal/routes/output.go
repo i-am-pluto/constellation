@@ -3,14 +3,25 @@ package routes
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 
+	"constellation/internal/model"
 	"constellation/internal/shared"
 )
 
 // printJSON prints one compact JSON value per command: an agent pays for every byte.
-// Every answer leaves through here, so this is where secrets are taken out.
-func printJSON(value any) error {
+func printJSON(value any) error { return writeJSON(os.Stdout, value) }
+
+// PrintError says on stderr why a command failed.
+func PrintError(failure model.Error) error {
+	return writeJSON(os.Stderr, struct {
+		Error model.Error `json:"error"`
+	}{failure})
+}
+
+// writeJSON is the only way out, so this is where secrets are taken out.
+func writeJSON(w io.Writer, value any) error {
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)
 	encoder.SetEscapeHTML(false)
@@ -21,6 +32,6 @@ func printJSON(value any) error {
 	if err != nil {
 		return err
 	}
-	_, err = os.Stdout.Write(append(out, '\n'))
+	_, err = w.Write(append(out, '\n'))
 	return err
 }

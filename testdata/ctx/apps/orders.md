@@ -18,10 +18,10 @@ links:
 connections:
   - role: logs
     kind: http
-    use: opensearch
+    connector: opensearch
     info: { index: "orders-*", correlate: trace_id }
     auth: env:OPENSEARCH_TOKEN
-    read: ["GET /orders-*/_search"]
+    read_only_commands: ["GET /orders-*/_search"]
     skills:
       - { do: query, skill: opensearch-errors, when: searching orders errors }
 facts:

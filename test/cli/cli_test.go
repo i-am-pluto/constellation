@@ -68,14 +68,14 @@ func TestLinksCiteEvidenceWithTheDirectoryOfItsRepo(t *testing.T) {
 func TestHowPrintsTheMatchItsSkillPathsAndCitedRepos(t *testing.T) {
 	s := newSandbox(t)
 	answer := decode[struct {
-		Matches []struct{ Skills []struct{ Path string } }
-		Repos   map[string]string
+		Links []struct{ Skills []struct{ Path string } }
+		Repos map[string]string
 	}](s, "how", "orders", "payments")
-	if len(answer.Matches) == 0 || len(answer.Matches[0].Skills) == 0 {
+	if len(answer.Links) == 0 || len(answer.Links[0].Skills) == 0 {
 		t.Fatalf("no skill in %+v", answer)
 	}
-	if want := s.abs("ctx/skills/charges-client/SKILL.md"); answer.Matches[0].Skills[0].Path != want {
-		t.Errorf("skill path = %q, want %q", answer.Matches[0].Skills[0].Path, want)
+	if want := s.abs("ctx/skills/charges-client/SKILL.md"); answer.Links[0].Skills[0].Path != want {
+		t.Errorf("skill path = %q, want %q", answer.Links[0].Skills[0].Path, want)
 	}
 	if got := slices.Collect(maps.Keys(answer.Repos)); !slices.Equal(got, []string{"orders"}) {
 		t.Errorf("repos = %v, want orders", got)

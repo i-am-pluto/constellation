@@ -71,7 +71,7 @@ func (x *Index) Search(query string) (out model.SearchAnswer, err error) {
 		if out.Hits, out.Truncated, err = x.findHits(query); err != nil {
 			return err
 		}
-		out.Notes, err = x.notes()
+		out.Warnings, err = x.warnings()
 		return err
 	})
 	return out, err

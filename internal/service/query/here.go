@@ -133,7 +133,7 @@ func (x *Index) Here(directory string) (out model.Here, err error) {
 				out.App = &owner
 			}
 		}
-		out.Notes, err = x.notes()
+		out.Warnings, err = x.warnings()
 		return err
 	})
 	return out, err

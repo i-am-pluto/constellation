@@ -1,7 +1,6 @@
 package board
 
 import (
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -71,17 +70,17 @@ func readRoles(dir string) ([]model.Role, error) {
 func roleAt(roles []model.Role, name string) (int, error) {
 	i := slices.IndexFunc(roles, func(r model.Role) bool { return r.Name == name })
 	if i < 0 {
-		return i, fmt.Errorf("no role %q. Run: %s roles", name, shared.CLIName)
+		return i, model.Errorf(model.CodeNotFound, "no role %q. Run: %s roles", name, shared.CLIName)
 	}
 	return i, nil
 }
 
 func assertNewRole(roles []model.Role, name string) error {
 	if err := repo.AssertEntryName(name, "role name"); err != nil {
-		return err
+		return model.Errorf(model.CodeUsage, "%v", err)
 	}
 	if slices.ContainsFunc(roles, func(r model.Role) bool { return r.Name == name }) {
-		return fmt.Errorf("role %q already exists", name)
+		return model.Errorf(model.CodeConflict, "role %q already exists", name)
 	}
 	return nil
 }
@@ -129,7 +128,7 @@ func Roles(x *query.Index) (model.RoleList, error) {
 		return out, err
 	}
 	for _, r := range roles {
-		use := model.RoleUse{Name: r.Name, Description: r.Description, Skills: []model.LocatedEntry{}, UsedBy: []string{}}
+		use := model.RoleUse{Name: r.Name, Description: r.Description}
 		for _, a := range apps {
 			if slices.Contains(a.roles, r.Name) {
 				use.UsedBy = append(use.UsedBy, a.app)
@@ -159,7 +158,7 @@ func AddRole(x *query.Index, name, description string) (model.RoleChange, error)
 		if err := assertNewRole(roles, name); err != nil {
 			return model.RoleChange{}, err
 		}
-		added := model.Role{Name: name, Description: description, Attachments: model.Attachments{Skills: []model.Entry{}}}
+		added := model.Role{Name: name, Description: description}
 		return model.RoleChange{Roles: append(roles, added)}, nil
 	})
 }
@@ -193,7 +192,7 @@ func RenameRole(x *query.Index, from, to string) (model.RoleChange, error) {
 			return model.RoleChange{}, err
 		}
 		roles[at].Name = to
-		return model.RoleChange{Roles: roles, Moved: appNamesOf(apps)}, nil
+		return model.RoleChange{Roles: roles, ChangedApps: appNamesOf(apps)}, nil
 	})
 }
 
@@ -218,9 +217,9 @@ func RemoveRole(x *query.Index, name string, to *string) (model.RoleChange, erro
 				return model.RoleChange{}, err
 			}
 		} else if len(moved) > 0 {
-			return model.RoleChange{}, fmt.Errorf("role %s is used by %s; add --to <role>", name, strings.Join(moved, ", "))
+			return model.RoleChange{}, model.Errorf(model.CodeConflict, "role %s is used by %s; add --to <role>", name, strings.Join(moved, ", "))
 		}
-		return model.RoleChange{Roles: remaining, Moved: moved}, nil
+		return model.RoleChange{Roles: remaining, ChangedApps: moved}, nil
 	})
 }
 
@@ -237,7 +236,7 @@ func expectedFile(kind, name string) string {
 // Attach: attaching the same item for the same job again replaces its `when`.
 func Attach(x *query.Index, name, kind, item, job, when string) (model.RoleChange, error) {
 	if repo.FindItem(x.ContextDir, kind, item) == nil {
-		return model.RoleChange{}, fmt.Errorf("no %s %q; write %s", kind, item, filepath.Join(x.ContextDir, expectedFile(kind, item)))
+		return model.RoleChange{}, model.Errorf(model.CodeNotFound, "no %s %q; write %s", kind, item, filepath.Join(x.ContextDir, expectedFile(kind, item)))
 	}
 	return editRoles(x, func(roles []model.Role) (model.RoleChange, error) {
 		at, err := roleAt(roles, name)
@@ -263,13 +262,9 @@ func Detach(x *query.Index, name, kind, item string, job *string) (model.RoleCha
 			return e.Name(kind) == item && (job == nil || e.Do == *job)
 		})
 		if len(kept) == len(*list) {
-			return model.RoleChange{}, fmt.Errorf("role %s has no %s %q", name, kind, item)
+			return model.RoleChange{}, model.Errorf(model.CodeNotFound, "role %s has no %s %q", name, kind, item)
 		}
 		*list = kept
-		// Only `skills` is kept when empty.
-		if len(kept) == 0 && kind != "skill" {
-			*list = nil
-		}
 		return model.RoleChange{Roles: roles}, nil
 	})
 }

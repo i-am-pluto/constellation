@@ -30,8 +30,8 @@ func (e Evidence) Same(other Evidence) bool {
 // Origin is who claimed something, whether it still holds, and what backs it.
 type Origin struct {
 	By         string     `json:"by" yaml:"by"`
-	Status     string     `json:"status" yaml:"status"`
-	Evidence   []Evidence `json:"evidence" yaml:"evidence,omitempty"`
+	Status     string     `json:"status,omitempty" yaml:"status"`
+	Evidence   []Evidence `json:"evidence,omitempty" yaml:"evidence,omitempty"`
 	Confidence *float64   `json:"confidence,omitempty" yaml:"confidence,omitempty"`
 }
 
@@ -70,7 +70,7 @@ func (e Entry) Name(kind string) string {
 
 // Attachments is what an edge, connector or role lists. Agents and Plugins are absent when empty.
 type Attachments struct {
-	Skills  []Entry `json:"skills" yaml:"skills,omitempty"`
+	Skills  []Entry `json:"skills,omitempty" yaml:"skills,omitempty"`
 	Agents  []Entry `json:"agents,omitempty" yaml:"agents,omitempty"`
 	Plugins []Entry `json:"plugins,omitempty" yaml:"plugins,omitempty"`
 }
@@ -97,16 +97,16 @@ type Link struct {
 
 // Call is how to reach the other end of a link, written as on a connection.
 type Call struct {
-	Info any      `json:"info,omitempty"`
-	Auth string   `json:"auth,omitempty"`
-	Read []string `json:"read,omitempty"`
+	Info             any      `json:"info,omitempty"`
+	Auth             string   `json:"auth,omitempty"`
+	ReadOnlyCommands []string `json:"read_only_commands,omitempty"`
 }
 
 type Connection struct {
-	Role string `json:"role"`
-	Use  string `json:"use"`
+	Role      string `json:"role"`
+	Connector string `json:"connector"`
 	Origin
-	Read []string `json:"read"`
+	ReadOnlyCommands []string `json:"read_only_commands,omitempty"`
 	Attachments
 	Kind string `json:"kind,omitempty"`
 	Info any    `json:"info,omitempty"`
@@ -127,14 +127,14 @@ type Doc struct {
 
 type App struct {
 	Name        string           `json:"name"`
-	Aliases     []string         `json:"aliases"`
-	Owners      []string         `json:"owners"`
-	Docs        []Doc            `json:"docs"`
-	Deployments []map[string]any `json:"deployments"`
-	Links       []Link           `json:"links"`
-	Connections []Connection     `json:"connections"`
-	Facts       []Fact           `json:"facts"`
-	Body        string           `json:"body"`
+	Aliases     []string         `json:"aliases,omitempty"`
+	Owners      []string         `json:"owners,omitempty"`
+	Docs        []Doc            `json:"docs,omitempty"`
+	Deployments []map[string]any `json:"deployments,omitempty"`
+	Links       []Link           `json:"links,omitempty"`
+	Connections []Connection     `json:"connections,omitempty"`
+	Facts       []Fact           `json:"facts,omitempty"`
+	Body        string           `json:"body,omitempty"`
 	Repo        string           `json:"repo,omitempty"`
 	Path        *string          `json:"path,omitempty"`
 	Description string           `json:"description,omitempty"`
@@ -153,7 +153,7 @@ type BoardStatus struct {
 	Closed bool   `json:"closed"`
 }
 
-// Connector is a tool named by `use`; what it lists applies to every edge that uses it.
+// Connector is a tool a connection names; what it lists applies to every edge that uses it.
 type Connector struct {
 	Details map[string]any
 	Attachments

@@ -137,7 +137,7 @@ func TestWhoCallsOrders(t *testing.T) {
 	for _, r := range links(t, x, "orders", "in").Links {
 		in = append(in, [4]string{r.From, r.To, r.Type, r.FoundIn})
 	}
-	want(t, in, [][4]string{{"web-checkout", "orders", "calls", "file"}})
+	want(t, in, [][4]string{{"web-checkout", "orders", "calls", "context"}})
 	out := links(t, x, "orders", "out").Links
 	if len(out) != 1 || out[0].To != "payments" {
 		t.Errorf("out = %+v", out)
@@ -187,16 +187,16 @@ func TestEditIsPickedUp(t *testing.T) {
 func TestBadFileIsNotedOnEveryAnswer(t *testing.T) {
 	x := setup(t, files{"apps/broken.md": "---\nname: [broken\n---\n"})
 	answer := links(t, x, "orders", "in")
-	if len(answer.Links) != 1 || !slices.Contains(answer.Notes, badNote) {
+	if len(answer.Links) != 1 || !slices.Contains(answer.Warnings, badNote) {
 		t.Errorf("links = %+v", answer)
 	}
 	apps, err := x.ListApps()
-	if err != nil || len(apps.Apps) != 3 || !slices.Contains(apps.Notes, badNote) {
+	if err != nil || len(apps.Apps) != 3 || !slices.Contains(apps.Warnings, badNote) {
 		t.Errorf("apps = %+v, %v", apps, err)
 	}
 	broken := answered[*model.NotFound](t)(x.Links("broken", "in"))
-	if !slices.Contains(broken.Notes, badNote) {
-		t.Errorf("notes = %v", broken.Notes)
+	if !slices.Contains(broken.Warnings, badNote) {
+		t.Errorf("warnings = %v", broken.Warnings)
 	}
 }
 
@@ -227,7 +227,7 @@ func TestGraphAndFileLinksMergeAndSurviveReindex(t *testing.T) {
 		}
 		got = append(got, row{r.From, r.FoundIn, r.By, lines})
 	}
-	want(t, got, []row{{"payments", "graph", "scanner", []int{3}}, {"web-checkout", "file", "person", []int{7}}})
+	want(t, got, []row{{"payments", "code", "scanner", []int{3}}, {"web-checkout", "context", "person", []int{7}}})
 }
 
 func TestSavingGraphLinksReplacesTheEarlierSet(t *testing.T) {
@@ -254,7 +254,7 @@ func TestHostileSearchDoesNotFail(t *testing.T) {
 func TestSearchSaysThatAFileWasSkipped(t *testing.T) {
 	x := setup(t, files{"apps/broken.md": "---\nname: [broken\n---\n"})
 	answer := search(t, x, "nothing-has-this")
-	if len(answer.Hits) != 0 || !slices.Contains(answer.Notes, badNote) {
+	if len(answer.Hits) != 0 || !slices.Contains(answer.Warnings, badNote) {
 		t.Errorf("answer = %+v", answer)
 	}
 }
@@ -282,8 +282,8 @@ func TestReindexElsewhereCannotSplitOneAnswer(t *testing.T) {
 func TestSharedRepoIsNoted(t *testing.T) {
 	x := setup(t, files{"apps/worker.md": "---\nname: worker\nrepo: orders\n---\n"})
 	saveGraph(t, x)
-	if notes := links(t, x, "orders", "in").Notes; !strings.Contains(strings.Join(notes, ";"), "same repo") {
-		t.Errorf("notes = %v", notes)
+	if notes := links(t, x, "orders", "in").Warnings; !strings.Contains(strings.Join(notes, ";"), "same repo") {
+		t.Errorf("warnings = %v", notes)
 	}
-	want(t, links(t, x, "payments", "in").Notes, []string{})
+	want(t, links(t, x, "payments", "in").Warnings, []string(nil))
 }

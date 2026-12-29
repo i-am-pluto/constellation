@@ -230,11 +230,11 @@ func loadIndexable(contextDir string) (model.Context, error) {
 	}
 	for _, p := range ctx.Problems {
 		if p.File == model.WorkspaceFile || p.File == model.AppsDir || strings.HasPrefix(p.File, model.AppsDir+"/") {
-			return ctx, fmt.Errorf("%s: %s; fix it, then index again", p.File, p.Message)
+			return ctx, model.Errorf(model.CodeInvalidFile, "%s: %s; fix it, then index again", p.File, p.Message)
 		}
 	}
 	if len(ctx.Workspace.Repos) == 0 {
-		return ctx, errors.New(model.WorkspaceFile + " has no repos to index")
+		return ctx, model.Errorf(model.CodeInvalidFile, "%s has no repos to index", model.WorkspaceFile)
 	}
 	return ctx, nil
 }

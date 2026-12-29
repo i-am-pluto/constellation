@@ -1,0 +1,1 @@
+{"found":false,"app":"orders","asked":"database","reason":"role_not_recorded","app_dir":"$ROOT/orders","record_in":"$ROOT/ctx/apps/orders.md","recorded_roles":["logs"],"linked_apps":["payments","web-checkout"]}

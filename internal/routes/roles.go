@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"errors"
 	"strings"
 
 	"constellation/internal/model"
@@ -42,7 +41,7 @@ func roleCommands() []Command {
 
 func roleEditCommand(args []string, f Flags) error {
 	if !f.Has("description") {
-		return errors.New("role edit needs --description <text>")
+		return model.Errorf(model.CodeUsage, "role edit needs --description <text>")
 	}
 	return answer(f, func(x *query.Index) (model.RoleChange, error) {
 		return board.DescribeRole(x, args[0], f.value("description"))
@@ -59,7 +58,7 @@ func parseKind(f Flags) (string, error) {
 
 func attachCommand(args []string, f Flags) error {
 	if f.value("do") == "" || f.value("when") == "" {
-		return errors.New("role attach needs --do <job> and --when <text>")
+		return model.Errorf(model.CodeUsage, "role attach needs --do <job> and --when <text>")
 	}
 	kind, err := parseKind(f)
 	if err != nil {

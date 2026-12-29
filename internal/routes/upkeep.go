@@ -19,6 +19,7 @@ func upkeepCommands() []Command {
 			max: -1, flags: contextOnly, Run: graphIndexCommand},
 		{Name: "graph status", Group: "Upkeep", Summary: "code graph binary, last index and link count",
 			flags: contextOnly, Run: graphStatusCommand},
+		{Name: "version", Group: "Upkeep", Summary: "the release, and the schema of the answers and files", Run: versionCommand},
 	}
 }
 
@@ -67,3 +68,10 @@ func graphIndexCommand(repos []string, f Flags) error {
 }
 
 func graphStatusCommand(_ []string, f Flags) error { return answer(f, graph.Status) }
+
+func versionCommand([]string, Flags) error {
+	return printJSON(struct {
+		Version string `json:"version"`
+		Schema  int    `json:"schema"`
+	}{model.Version, model.Schema})
+}

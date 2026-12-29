@@ -1,8 +1,9 @@
 package routes
 
 import (
-	"fmt"
 	"strings"
+
+	"constellation/internal/model"
 )
 
 var options = map[string]option{
@@ -45,13 +46,13 @@ func (f *Flags) ParseLong(argv []string) (int, error) {
 	used := 1
 	switch {
 	case !known:
-		return 0, fmt.Errorf("unknown option '--%s'", name)
+		return 0, model.Errorf(model.CodeUsage, "unknown option '--%s'", name)
 	case !o.text && inline:
-		return 0, fmt.Errorf("option '--%s' does not take an argument", name)
+		return 0, model.Errorf(model.CodeUsage, "option '--%s' does not take an argument", name)
 	case o.text && !inline:
 		// The next argument is the value whatever it starts with, such as `- [ ] a` or `-x`.
 		if len(argv) < 2 {
-			return 0, fmt.Errorf("option '--%s <value>' argument missing", name)
+			return 0, model.Errorf(model.CodeUsage, "option '--%s <value>' argument missing", name)
 		}
 		value, used = argv[1], 2
 	}

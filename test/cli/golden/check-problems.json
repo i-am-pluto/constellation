@@ -1,0 +1,1 @@
+{"context":"$ROOT/ctx","problems":[{"code":"dangling_link","file":"apps/bad.md","message":"links[0].to: no app has this name or alias"}]}

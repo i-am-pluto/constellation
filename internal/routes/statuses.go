@@ -1,8 +1,6 @@
 package routes
 
 import (
-	"errors"
-
 	"constellation/internal/model"
 	"constellation/internal/service/board"
 	"constellation/internal/service/query"
@@ -39,7 +37,7 @@ func statusCommands() []Command {
 
 func statusEditCommand(args []string, f Flags) error {
 	if f.Has("closed") && f.Has("open") {
-		return errors.New("--closed and --open exclude each other")
+		return model.Errorf(model.CodeUsage, "--closed and --open exclude each other")
 	}
 	var closed *bool
 	if f.Has("closed") || f.Has("open") {
@@ -47,7 +45,7 @@ func statusEditCommand(args []string, f Flags) error {
 		closed = &value
 	}
 	if closed == nil && !f.Has("before") {
-		return errors.New("status edit needs --before, --closed or --open")
+		return model.Errorf(model.CodeUsage, "status edit needs --before, --closed or --open")
 	}
 	return answer(f, func(x *query.Index) (model.StatusChange, error) {
 		return board.EditStatus(x, args[0], f.optional("before"), closed)

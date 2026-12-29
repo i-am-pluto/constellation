@@ -12,16 +12,19 @@ team_field: kept # and this comment
 connections:
   # where to look first
   - role: logs
-    use: opensearch
+    connector: opensearch
     extra: kept too
-  - { role: database, use: postgres }
+  - { role: database, connector: postgres }
 ---
 # Billing
 
 role: logs
 `
 
-type skill struct{ Do, Skill, When, Path, Source string }
+type skill struct {
+	Do, Skill, When, Path string
+	ListedOn              string `json:"listed_on"`
+}
 
 type role struct {
 	Name, Description string
@@ -141,12 +144,12 @@ func TestRoleCarriesSkillsThatHowAndRolesPointTo(t *testing.T) {
 	s.ok("role", "edit", "logs", "--description", "log search")
 	s.ok("role", "rename", "logs", "logging")
 	matches := decode[struct {
-		Matches []struct {
+		Connections []struct {
 			RoleDescription string `json:"role_description"`
 			Skills          []skill
 		}
-	}](s, "how", "billing", "logging").Matches
-	want.Source = "role"
+	}](s, "how", "billing", "logging").Connections
+	want.ListedOn = "role"
 	if len(matches) == 0 || matches[0].RoleDescription != "log search" || !slices.Equal(matches[0].Skills, []skill{want}) {
 		t.Errorf("matches = %+v, want skills %+v", matches, want)
 	}

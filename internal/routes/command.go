@@ -2,9 +2,9 @@
 package routes
 
 import (
-	"fmt"
 	"slices"
 
+	"constellation/internal/model"
 	"constellation/internal/shared"
 )
 
@@ -22,11 +22,11 @@ func (c Command) Usage() string {
 func (c Command) Validate(args []string, f Flags) error {
 	for _, name := range f.order {
 		if !slices.Contains(c.flags, name) {
-			return fmt.Errorf("%s %s does not take --%s\n%s", shared.CLIName, c.Name, name, c.Usage())
+			return model.Errorf(model.CodeUsage, "%s %s does not take --%s\n%s", shared.CLIName, c.Name, name, c.Usage())
 		}
 	}
 	if len(args) < c.min || (c.max >= 0 && len(args) > c.max) {
-		return fmt.Errorf("wrong number of arguments\n%s", c.Usage())
+		return model.Errorf(model.CodeUsage, "wrong number of arguments\n%s", c.Usage())
 	}
 	return nil
 }

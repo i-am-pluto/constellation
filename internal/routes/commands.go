@@ -2,10 +2,10 @@ package routes
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
+	"constellation/internal/model"
 	"constellation/internal/service/query"
 	"constellation/internal/service/workspace"
 )
@@ -15,7 +15,7 @@ var ErrReported = errors.New("reported")
 
 func parseChoice(value, what string, allowed []string) (string, error) {
 	if !slices.Contains(allowed, value) {
-		return "", fmt.Errorf("%s must be one of %s", what, strings.Join(allowed, ", "))
+		return "", model.Errorf(model.CodeUsage, "%s must be one of %s", what, strings.Join(allowed, ", "))
 	}
 	return value, nil
 }

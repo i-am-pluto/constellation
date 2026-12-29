@@ -47,9 +47,9 @@ var (
 		"skills": keys("do", "skill", "when"), "agents": keys("do", "agent", "when"), "plugins": keys("do", "plugin", "when"),
 	}
 	originShape = keys("by", "status", "confidence").with(shape{"evidence": keys("repo", "path", "line", "hash")})
-	linkShape   = originShape.with(attachmentShape).with(keys("to", "type", "via", "info", "auth", "read"))
+	linkShape   = originShape.with(attachmentShape).with(keys("to", "type", "via", "info", "auth", "read_only_commands"))
 	// `on` says what part of the app a connection is about.
-	connectionShape = originShape.with(attachmentShape).with(keys("role", "use", "kind", "info", "auth", "read", "on"))
+	connectionShape = originShape.with(attachmentShape).with(keys("role", "connector", "kind", "info", "auth", "read_only_commands", "on"))
 	appShape        = keys("name", "aliases", "owners", "deployments", "repo", "path", "description").with(shape{
 		"docs": keys("title", "url", "path"), "links": linkShape, "connections": connectionShape,
 		"facts": originShape.with(keys("fact")),
@@ -196,8 +196,8 @@ func (f *findings) apps(ctx model.Context) {
 		}
 		for i, c := range app.Connections {
 			// A workspace without connectors does not keep a list to check against.
-			if _, known := ctx.Workspace.Connectors[c.Use]; !known && len(ctx.Workspace.Connectors) > 0 {
-				f.add(codeUnknownConnector, app.File, fmt.Sprintf("connections[%d].use", i), "not a connector in "+model.WorkspaceFile)
+			if _, known := ctx.Workspace.Connectors[c.Connector]; !known && len(ctx.Workspace.Connectors) > 0 {
+				f.add(codeUnknownConnector, app.File, fmt.Sprintf("connections[%d].connector", i), "not a connector in "+model.WorkspaceFile)
 			}
 		}
 		for i, doc := range app.Docs {

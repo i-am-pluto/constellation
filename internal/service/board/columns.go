@@ -1,8 +1,6 @@
 package board
 
 import (
-	"errors"
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -82,10 +80,10 @@ func setStatus(dir string, ids []string, statuses []model.BoardStatus, status st
 
 func assertNewStatus(statuses []model.BoardStatus, name string) error {
 	if err := repo.AssertStatusName(name, "status name"); err != nil {
-		return err
+		return model.Errorf(model.CodeUsage, "%v", err)
 	}
 	if slices.Contains(statusNames(statuses), name) {
-		return fmt.Errorf("status %q already exists", name)
+		return model.Errorf(model.CodeConflict, "status %q already exists", name)
 	}
 	return nil
 }
@@ -133,7 +131,7 @@ func EditStatus(x *query.Index, name string, before *string, closed *bool) (mode
 			return model.StatusChange{Statuses: statuses}, nil
 		}
 		if *before == name {
-			return model.StatusChange{}, errors.New("a status cannot go before itself")
+			return model.StatusChange{}, model.Errorf(model.CodeUsage, "a status cannot go before itself")
 		}
 		out, err := insert(slices.Delete(statuses, at, at+1), edited, before)
 		return model.StatusChange{Statuses: out}, err
@@ -157,7 +155,7 @@ func RenameStatus(x *query.Index, from, to string) (model.StatusChange, error) {
 		if err := setStatus(x.ContextDir, moved, statuses, to, at == 0); err != nil {
 			return model.StatusChange{}, err
 		}
-		return model.StatusChange{Statuses: statuses, Moved: moved}, nil
+		return model.StatusChange{Statuses: statuses, ChangedTasks: moved}, nil
 	})
 }
 
@@ -170,7 +168,7 @@ func RemoveStatus(x *query.Index, name string, to *string) (model.StatusChange, 
 		}
 		remaining := slices.Delete(slices.Clone(statuses), at, at+1)
 		if len(remaining) == 0 {
-			return model.StatusChange{}, errors.New("the board needs at least one status")
+			return model.StatusChange{}, model.Errorf(model.CodeConflict, "the board needs at least one status")
 		}
 		moved, err := tasksIn(x.ContextDir, statuses, name)
 		if err != nil {
@@ -188,8 +186,8 @@ func RemoveStatus(x *query.Index, name string, to *string) (model.StatusChange, 
 			if len(moved) > 1 {
 				verb = "are"
 			}
-			return model.StatusChange{}, fmt.Errorf("%s %s in %s; add --to <status>", strings.Join(moved, ", "), verb, name)
+			return model.StatusChange{}, model.Errorf(model.CodeConflict, "%s %s in %s; add --to <status>", strings.Join(moved, ", "), verb, name)
 		}
-		return model.StatusChange{Statuses: remaining, Moved: moved}, nil
+		return model.StatusChange{Statuses: remaining, ChangedTasks: moved}, nil
 	})
 }

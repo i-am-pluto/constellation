@@ -191,8 +191,8 @@ func parseCall(raw map[string]any, prefix string) (call model.Call) {
 		}
 		call.Auth = auth
 	}
-	if read := readList(raw["read"], prefix+"read", readString); len(read) > 0 {
-		call.Read = read
+	if read := readList(raw["read_only_commands"], prefix+"read_only_commands", readString); len(read) > 0 {
+		call.ReadOnlyCommands = read
 	}
 	return call
 }
@@ -200,16 +200,12 @@ func parseCall(raw map[string]any, prefix string) (call model.Call) {
 func parseConnection(value any, field string) model.Connection {
 	raw := readMap(value, field)
 	prefix := field + "."
-	connection := model.Connection{Role: readString(raw["role"], prefix+"role"), Use: readString(raw["use"], prefix+"use")}
+	connection := model.Connection{Role: readString(raw["role"], prefix+"role"), Connector: readString(raw["connector"], prefix+"connector")}
 	connection.Origin = parseOrigin(raw, prefix)
 	connection.Attachments = readAttachments(raw, field)
 	optional(raw, "kind", prefix, func(v any, f string) string { return readOneOf(v, f, model.ConnectionKinds) }, &connection.Kind)
 	call := parseCall(raw, prefix)
-	connection.Info, connection.Auth = call.Info, call.Auth
-	// A connection always says what may be read, even when that is nothing.
-	if connection.Read = call.Read; connection.Read == nil {
-		connection.Read = []string{}
-	}
+	connection.Info, connection.Auth, connection.ReadOnlyCommands = call.Info, call.Auth, call.ReadOnlyCommands
 	optional(raw, "on", prefix, readString, &connection.On)
 	return connection
 }

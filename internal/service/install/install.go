@@ -72,7 +72,7 @@ func snapshot(root, below string) ([]entry, error) {
 			}
 			out = append(out, entry{path: path, content: content, executable: stat.Mode()&0o111 != 0})
 		default:
-			return nil, fmt.Errorf("%s is not a regular file", full)
+			return nil, model.Errorf(model.CodeInvalidFile, "%s is not a regular file", full)
 		}
 	}
 	return out, nil
@@ -208,7 +208,7 @@ func place(request model.InstallRequest, result model.InstallResult, state strin
 		return &result, nil
 	}
 	if state == different && !request.Force {
-		return nil, fmt.Errorf("%s exists and differs; pass --force to replace it", result.Target)
+		return nil, model.Errorf(model.CodeConflict, "%s exists and differs; pass --force to replace it", result.Target)
 	}
 	if !request.DryRun {
 		if err := write(); err != nil {
@@ -233,7 +233,7 @@ func pluginCommand(plugin model.PublishedPlugin, harness string) ([]string, erro
 		return []string{harness, "plugin", "install", plugin.Source}, nil
 	}
 	if harness == "omp" {
-		return nil, fmt.Errorf("omp takes no marketplace at install; run: omp plugin marketplace add %s\nthen: omp plugin install %s",
+		return nil, model.Errorf(model.CodeUsage, "omp takes no marketplace at install; run: omp plugin marketplace add %s\nthen: omp plugin install %s",
 			plugin.Marketplace, plugin.Source)
 	}
 	// With --marketplace, Claude takes the bare plugin name.
@@ -252,9 +252,11 @@ func runHarness(command []string) (string, error) {
 	var exit *exec.ExitError
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
-		return "", fmt.Errorf("%s: not found on PATH", command[0])
+		return "", model.Errorf(model.CodeUnavailable, "%s: not found on PATH", command[0])
 	case ctx.Err() != nil:
-		return "", fmt.Errorf("%s: did not finish within %s", command[0], installTimeout)
+		slow := model.Errorf(model.CodeUnavailable, "%s: did not finish within %s", command[0], installTimeout)
+		slow.Retryable = true
+		return "", slow
 	case errors.As(err, &exit):
 		output := shared.Redact(strings.TrimSpace(stdout.String() + stderr.String()))
 		if len(output) > outputTail {
@@ -284,12 +286,12 @@ func requireMarketplace(source string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("omp has no marketplace %q; add it with: omp plugin marketplace add <source>", marketplace)
+	return model.Errorf(model.CodeUnavailable, "omp has no marketplace %q; add it with: omp plugin marketplace add <source>", marketplace)
 }
 
 func runPluginInstall(request model.InstallRequest, plugin model.PublishedPlugin) (*model.InstallResult, error) {
 	if request.Force {
-		return nil, errors.New("--force does not apply to a published plugin")
+		return nil, model.Errorf(model.CodeUsage, "--force does not apply to a published plugin")
 	}
 	command, err := pluginCommand(plugin, request.Harness)
 	if err != nil {
@@ -313,10 +315,15 @@ func runPluginInstall(request model.InstallRequest, plugin model.PublishedPlugin
 	return result, nil
 }
 
+// invalid is a stored file that cannot be used; unlike an unreadable one it has to be edited.
+func invalid(file string, err error) error {
+	return model.Errorf(model.CodeInvalidFile, "%s: %v", file, err)
+}
+
 func Install(request model.InstallRequest) (*model.InstallResult, error) {
 	item := repo.FindItem(request.ContextDir, request.Kind, request.Name)
 	if item == nil {
-		return nil, fmt.Errorf("no %s %q. Run: %s %ss", request.Kind, request.Name, shared.CLIName, request.Kind)
+		return nil, model.Errorf(model.CodeNotFound, "no %s %q. Run: %s %ss", request.Kind, request.Name, shared.CLIName, request.Kind)
 	}
 	switch request.Kind {
 	case "agent":
@@ -335,12 +342,12 @@ func newResult(request model.InstallRequest, dir string) model.InstallResult {
 func installAgent(request model.InstallRequest, source string) (*model.InstallResult, error) {
 	content, err := renderAgent(request.Name, source, request.Harness)
 	if err != nil {
-		return nil, err
+		return nil, invalid(source, err)
 	}
 	result := newResult(request, "agents")
 	result.Target += model.MarkdownExt
 	if stat, err := os.Lstat(result.Target); err == nil && stat.IsDir() {
-		return nil, fmt.Errorf("%s is a directory; move it away first", result.Target)
+		return nil, model.Errorf(model.CodeConflict, "%s is a directory; move it away first", result.Target)
 	}
 	return place(request, result, compareFile(content, result.Target), func() error {
 		if err := os.MkdirAll(filepath.Dir(result.Target), 0o777); err != nil {
@@ -358,16 +365,16 @@ func installPlugin(request model.InstallRequest, item *model.Item) (*model.Insta
 	if item.Published {
 		plugin, err := repo.ParsePublishedPlugin(string(text))
 		if err != nil {
-			return nil, err
+			return nil, invalid(item.Path, err)
 		}
 		return runPluginInstall(request, plugin)
 	}
 	if request.Harness != "claude" {
-		return nil, errors.New("a stored plugin can only be installed for claude")
+		return nil, model.Errorf(model.CodeUsage, "a stored plugin can only be installed for claude")
 	}
 	// Claude loads it under the manifest's name, so a wrong one could pose as another plugin.
 	if _, err := repo.ParseManifest(request.Name, string(text)); err != nil {
-		return nil, err
+		return nil, invalid(item.Path, err)
 	}
 	// A stored plugin is its whole folder, two levels above its manifest. Claude loads it from `skills/`.
 	return installFolder(request, filepath.Dir(filepath.Dir(item.Path)))

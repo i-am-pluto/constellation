@@ -10,7 +10,7 @@ import (
 func IndexRepos(x *query.Index, repos []string) (model.GraphResult, error) {
 	run, err := codegraph.Connect(codegraph.DefaultTimeout)
 	if err != nil {
-		return model.GraphResult{}, err
+		return model.GraphResult{}, model.Errorf(model.CodeUnavailable, "%v", err)
 	}
 	return Index(x, run, repos)
 }

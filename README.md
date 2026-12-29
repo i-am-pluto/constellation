@@ -48,8 +48,11 @@ reads `[redacted]`; the files keep what was written. That is
 a safety net, not a place to keep secrets: `cstl check` reports them. References (`env:NAME`, `$NAME`, `${NAME}`),
 placeholders (`<your token>`) and keys that only name a secret (`token_env`, `secret_name`, `password_file`) pass.
 
-Every command prints one compact JSON value and takes no input. An answer that found nothing is `{"found":false}`
-with a `reason`:
+Every command prints one compact JSON value and takes no input. Empty lists and maps are left out, except the list
+that was asked for (`apps`, `tasks`, `hits`, `problems`, ...). `cstl version` answers
+`{"version":"2.0.0","schema":2}`; the schema changes when an answer or a file format does.
+
+A question that found nothing is not an error: it exits 0 with `{"found":false}` and a `reason`:
 
 | `reason` | Means |
 |---|---|
@@ -58,13 +61,28 @@ with a `reason`:
 | `role_not_recorded` | nobody wrote it down: look in `app_dir`, then add it to `record_in`. `recorded_for` lists apps that have the role |
 | `app_not_linked` | both exist and no link between them is recorded |
 | `unknown_target` | `how`'s second argument is neither a role nor an app; see `suggestions` |
+| `unknown_task` | `task <id>` names no task |
+
+`role_not_recorded` and `app_not_linked` also give what the app does have, in `recorded_roles` and `linked_apps`.
 
 `links`, `app` and `how` towards another app carry `coverage`: `graph` is `never`, `fresh` or `stale` (with
 `stale_repos`, those whose HEAD moved since `cstl graph index`; a repo without git is never stale). It is also
-`stale` when `workspace.yml` cannot be read. `notes` says
-what else an answer may be missing, and `repos` gives the directory of each repo cited as evidence. A usage mistake says what was wrong, on stderr with exit code 1.
+`stale` when `workspace.yml` cannot be read. `warnings` says
+what else an answer may be missing, and `repos` gives the directory of each repo cited as evidence.
+
+A command that fails prints `{"error":{"code","message","retryable","suggestions"}}` on stderr:
+
+| Exit | `code` | Means |
+|---|---|---|
+| 1 | `invalid_file`, `internal` | a file must be fixed, or something broke. `check` and `graph index` also exit 1 when they answer with problems |
+| 2 | `usage` | the command line is wrong |
+| 3 | `not_found` | a write names something that does not exist |
+| 4 | `conflict` | the state does not allow it: a task is claimed, a name is taken, a file differs |
+| 5 | `busy`, `unavailable` | try again when `retryable`; else something needed is missing (context repo, harness, graph binary) |
 
 `<name>` may be `.` for the app of the current directory; a linked git worktree counts as its main checkout.
+`how` answers with `connections` and `links`; a link says `found_in` `context` or `code`, and a skill, agent or plugin
+says `listed_on` `app`, `connector` or `role`. `status` appears there only when it is not `current`.
 `app` gives links and connections as `how` does; `app --full` adds the text of the app's file. `search` also looks
 through skills, agents and plugins, gives each hit's `path` (and a task's `id`), and says `truncated` when more
 than 20 matched.
@@ -163,7 +181,7 @@ task until they pull each other's commits.
 
 ## Connection roles
 
-A connection says what it is for with `role` (an app's `logs`) and what serves it with `use` (`opensearch`). The
+A connection says what it is for with `role` (an app's `logs`) and what serves it with `connector` (`opensearch`). The
 roles out of the box: `logs`, `metrics`, `traces`, `alerts`, `runtime`, `database`, `docs`, `tracking`, `comms`,
 `cost`, `source`, `directory`. Make them yours:
 
@@ -191,7 +209,7 @@ cstl role detach logs reading-logs
 ```
 
 `cstl roles` lists each role's skills with their paths, and `cstl how <app> <role>` adds them after the skills of
-the connection and of its connector (`"source":"role"`).
+the connection and of its connector (`"listed_on":"role"`).
 
 ## Code graph
 
@@ -238,10 +256,10 @@ links:
 connections:
   - role: logs
     kind: http
-    use: opensearch
+    connector: opensearch
     info: { index: "orders-*", correlate: trace_id }
     auth: env:OPENSEARCH_TOKEN
-    read: ["GET /orders-*/_search"]
+    read_only_commands: ["GET /orders-*/_search"]
     skills:
       - { do: query, skill: opensearch-errors, when: searching orders errors }
 facts:
@@ -256,9 +274,9 @@ facts:
 Keeps the order state machine.
 ```
 
-- Only `name` is required in an app. A link needs `to`; a connection needs `role` and `use`.
-- A link says how to call with the same `info`, `auth` and `read` a connection has:
-  `{ to: pulse, info: "GET /api/report", auth: "env:PULSE_TOKEN", read: ["GET /api/report"] }`.
+- Only `name` is required in an app. A link needs `to`; a connection needs `role` and `connector`.
+- A link says how to call with the same `info`, `auth` and `read_only_commands` a connection has:
+  `{ to: pulse, info: "GET /api/report", auth: "env:PULSE_TOKEN", read_only_commands: ["GET /api/report"] }`.
 - Defaults: `by: person` (or `scanner`, `agent`), `status: current` (or `stale`, `disputed`), link
   `type: calls`, empty lists.
 - `auth` names an environment variable as `env:NAME`. Never put a secret in these files.
@@ -278,7 +296,7 @@ these, each with a `code`. Values are never quoted, only the file and field.
 | `duplicate_alias` | an alias that is also another app's name or alias |
 | `duplicate_repo_path` | two apps with the same `repo` and `path` |
 | `unknown_repo` | an app `repo` that is not in `workspace.yml` |
-| `unknown_connector` | a `use` that is not in `connectors` (only when the workspace lists any) |
+| `unknown_connector` | a `connector` that is not in `connectors` (only when the workspace lists any) |
 | `doc_without_target` | a doc with neither `url` nor `path` |
 | `possible_secret` | text that looks like a secret |
 

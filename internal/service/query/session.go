@@ -12,12 +12,17 @@ import (
 // WithFresh runs work against an up to date index of the context repo and closes it afterwards.
 func WithFresh(dir string, work func(*Index) error) (err error) {
 	if !repo.HasWorkspaceFile(dir) {
-		return fmt.Errorf("no %s in %s", model.WorkspaceFile, dir)
+		return model.Errorf(model.CodeUnavailable, "no %s in %s", model.WorkspaceFile, dir)
 	}
 	// SQLite's own messages ("file is not a database") do not say which file.
 	named := func(err error) error {
 		if err != nil && indexdb.IsSQLiteError(err) {
 			file, _ := repo.DatabasePath(dir)
+			if indexdb.IsBusy(err) {
+				busy := model.Errorf(model.CodeBusy, "index %s: %v", file, err)
+				busy.Retryable = true
+				return busy
+			}
 			return fmt.Errorf("index %s: %w", file, err)
 		}
 		return err

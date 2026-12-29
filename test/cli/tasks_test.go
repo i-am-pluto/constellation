@@ -23,8 +23,8 @@ func (s *sandbox) task(args ...string) task {
 }
 
 type taskList struct {
-	Tasks []task
-	Notes []string
+	Tasks    []task
+	Warnings []string
 }
 
 func (s *sandbox) taskIDs(args ...string) []string {
@@ -46,7 +46,11 @@ func (s *sandbox) assertTasks(want []string, args ...string) {
 // moved runs a status command and returns the tasks it says it moved.
 func (s *sandbox) moved(args ...string) []string {
 	s.t.Helper()
-	return decode[struct{ Moved []string }](s, args...).Moved
+	answer := decode[struct {
+		ChangedTasks []string `json:"changed_tasks"`
+		ChangedApps  []string `json:"changed_apps"`
+	}](s, args...)
+	return append(answer.ChangedTasks, answer.ChangedApps...)
 }
 
 func TestTaskIsAddedWithTheNextID(t *testing.T) {
@@ -93,8 +97,10 @@ func TestMovingAHandWrittenTaskKeepsWhatTheCommandDoesNotKnow(t *testing.T) {
 func TestBadTaskInputChangesNothing(t *testing.T) {
 	s := newSandbox(t)
 	s.write("ctx/secret.md", "# outside tasks\n")
+	if out := s.ok("task", "../secret"); !strings.Contains(out, `"reason":"unknown_task"`) || strings.Contains(out, "outside tasks") {
+		t.Errorf("task ../secret = %s", out)
+	}
 	s.failsAll([]mistake{
-		{"no task", []string{"task", "../secret"}},
 		{"no task", []string{"task", "move", "../secret", "done"}},
 		{"no task", []string{"task", "move", "T-9", "done"}},
 		{"Did you mean: orders", []string{"task", "add", "x", "--app", "ordres"}},
@@ -113,9 +119,9 @@ func TestBrokenTaskFileIsReported(t *testing.T) {
 	s := newSandbox(t)
 	s.write("ctx/tasks/bad.md", "---\nstatus: doing\n---\n")
 	s.assertTasks([]string{"bad"})
-	notes := decode[taskList](s, "tasks").Notes
+	notes := decode[taskList](s, "tasks").Warnings
 	if len(notes) == 0 || !strings.Contains(notes[0], "bad (doing)") {
-		t.Errorf("notes = %v", notes)
+		t.Errorf("warnings = %v", notes)
 	}
 	s.checkReports(`tasks/bad\.md.*status: must be one of`)
 }

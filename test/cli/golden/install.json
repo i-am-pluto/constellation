@@ -1,0 +1,1 @@
+{"context":"$ROOT/ctx","kind":"agent","name":"triager","for":"claude","target":"$ROOT/.claude/agents/triager.md","status":"installed","note":"a new session may be needed to see it"}

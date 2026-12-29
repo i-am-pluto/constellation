@@ -3,7 +3,6 @@ package repo
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -116,7 +115,7 @@ func Init(target string, force bool) (string, error) {
 		return "", err
 	}
 	if current, ok := config["context"].(string); ok && current != "" && !force && resolveFrom(filepath.Dir(file), current) != dir {
-		return "", fmt.Errorf("%s already points at %s; pass --force to replace it", file, current)
+		return "", model.Errorf(model.CodeConflict, "%s already points at %s; pass --force to replace it", file, current)
 	}
 	if err := createContext(dir); err != nil {
 		return "", err
@@ -136,7 +135,7 @@ func readUserConfig(file string, force bool) (map[string]any, error) {
 		return config, nil
 	}
 	if !force {
-		return nil, fmt.Errorf("cannot read %s; fix it or pass --force", file)
+		return nil, model.Errorf(model.CodeInvalidFile, "cannot read %s; fix it or pass --force", file)
 	}
 	return map[string]any{}, nil
 }

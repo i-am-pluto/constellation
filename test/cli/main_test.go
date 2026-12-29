@@ -45,6 +45,8 @@ type sandbox struct {
 	context string
 	db      string
 	path    string
+	// env is added to the command's environment.
+	env []string
 }
 
 func newSandbox(t *testing.T) *sandbox {
@@ -76,6 +78,7 @@ func (s *sandbox) exec(dir string, args ...string) (result, error) {
 	// PWD is what a shell would set: it keeps the name of a symlinked directory.
 	cmd.Env = []string{"PATH=" + s.path, "HOME=" + s.root, "PWD=" + dir,
 		"CSTL_DB=" + s.db, "CSTL_CONTEXT=" + s.context}
+	cmd.Env = append(cmd.Env, s.env...)
 	err := cmd.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && ctx.Err() == nil {
@@ -119,12 +122,20 @@ func decode[T any](s *sandbox, args ...string) T {
 	return value
 }
 
-// fails expects exit 1, nothing on stdout and an error matching pattern.
+// exitCodes is the contract: which exit code goes with which error code.
+var exitCodes = map[string]int{"usage": 2, "not_found": 3, "conflict": 4, "busy": 5, "unavailable": 5, "invalid_file": 1, "internal": 1}
+
+// fails expects nothing on stdout, and an error whose message matches pattern with the exit code of its code.
 func (s *sandbox) fails(pattern string, args ...string) {
 	s.t.Helper()
 	out := s.run(args...)
-	if out.code != 1 || out.stdout != "" || !regexp.MustCompile(pattern).MatchString(out.stderr) {
-		s.t.Errorf("cstl %q: exit %d, stdout %q, stderr %q; want exit 1 and stderr matching %q",
+	var answer struct {
+		Error struct{ Code, Message string }
+	}
+	err := json.Unmarshal([]byte(out.stderr), &answer)
+	if want := exitCodes[answer.Error.Code]; err != nil || want == 0 || out.code != want || out.stdout != "" ||
+		!regexp.MustCompile(pattern).MatchString(answer.Error.Message) {
+		s.t.Errorf("cstl %q: exit %d, stdout %q, stderr %q; want an error matching %q",
 			args, out.code, out.stdout, out.stderr, pattern)
 	}
 }

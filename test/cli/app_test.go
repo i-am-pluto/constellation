@@ -15,7 +15,7 @@ docs:
 deployments:
   - { name: hub, legacy: [deployment:hub], legacy_props: { a: b } }
 connections:
-  - { role: logs, use: docker-logs }
+  - { role: logs, connector: docker-logs }
 legacy: [application:hub]
 ---
 From the previous graph.
@@ -44,11 +44,11 @@ func TestAppAgreesWithHow(t *testing.T) {
 	s := hubSandbox(t)
 	s.write("ctx/apps/hub.md", strings.Replace(hubApp, "legacy: [application:hub]\n", "links: [{ to: order-service }]\n", 1))
 	how := decode[struct {
-		Matches []struct{ Skills []map[string]any }
+		Connections []struct{ Skills []map[string]any }
 	}](s, "how", "hub", "logs")
 	app := decode[appOut](s, "app", "hub").App
-	if len(app.Connections[0].Skills) != 1 || !reflect.DeepEqual(app.Connections[0].Skills, how.Matches[0].Skills) {
-		t.Errorf("app skills = %v, how skills = %v", app.Connections[0].Skills, how.Matches[0].Skills)
+	if len(app.Connections[0].Skills) != 1 || !reflect.DeepEqual(app.Connections[0].Skills, how.Connections[0].Skills) {
+		t.Errorf("app skills = %v, how skills = %v", app.Connections[0].Skills, how.Connections[0].Skills)
 	}
 	// The same names as `links`, not the text of the file.
 	if len(app.Links) != 1 || app.Links[0]["to"] != "orders" {
@@ -159,7 +159,7 @@ func TestNoAnswerShowsASecret(t *testing.T) {
 		"docs:\n  - { title: T, url: \"https://u:" + secret + "@h/x\" }\n" +
 		"deployments:\n  - { name: hub, client_secret: " + secret + " }\n" +
 		"links:\n  - { to: hub2, via: \"password=" + secret + "\", info: { password: " + secret + " } }\n" +
-		"connections:\n  - { role: logs, use: db, info: \"token: " + secret + "\", skills: [{ do: q, skill: s, when: \"secret=" + secret + "\" }] }\n" +
+		"connections:\n  - { role: logs, connector: db, info: \"token: " + secret + "\", skills: [{ do: q, skill: s, when: \"secret=" + secret + "\" }] }\n" +
 		"facts:\n  - { fact: \"api_key=" + secret + "\" }\n---\nzebra password=" + secret + "\n"
 	s.write("ctx/apps/hub.md", app)
 	s.write("ctx/apps/hub2.md", "---\nname: hub2\n---\n")

@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 
+	"constellation/internal/model"
 	"constellation/internal/routes"
 	"constellation/internal/shared"
 )
@@ -34,7 +36,7 @@ Questions:
 "reason" says why nothing was found. "role_not_recorded" means nobody wrote it down: look in "app_dir", then add
 it to "record_in".
 "coverage" says whether links found in code are all there: "graph" is never, stale or fresh.
-"notes" in an answer says what it may be missing. "repos" gives the directory of each repo cited in "evidence".
+"warnings" in an answer says what it may be missing. "repos" gives the directory of each repo cited in "evidence".
 
 Tasks:
 ` + group("Tasks") + `
@@ -48,7 +50,9 @@ Skills, agents and plugins:
 Upkeep:
 ` + group("Upkeep") + `
 
-Every command prints one JSON value on stdout. Errors are text on stderr with exit code 1.`
+Every command prints one JSON value on stdout; empty lists are left out, except the one that was asked for.
+Errors are {"error":{"code","message","retryable","suggestions"}} on stderr. Exit code: 1 problems or internal,
+2 usage, 3 not found (writes), 4 conflict, 5 busy or unavailable. A question that found nothing exits 0.`
 }
 
 // findCommand matches subcommands first; nil when the first words name no command.
@@ -83,7 +87,7 @@ func dispatch(argv []string) error {
 	}
 	// A permission rule matches how the line starts, such as `cstl install`, so nothing may come before the command.
 	if name := strings.Fields(c.Name); !slices.Equal(argv[:len(name)], name) {
-		return fmt.Errorf("the command comes first, before any option or \"--\"\n%s", c.Usage())
+		return model.Errorf(model.CodeUsage, "the command comes first, before any option or \"--\"\n%s", c.Usage())
 	}
 	if err := c.Validate(args, f); err != nil {
 		return err
@@ -105,17 +109,30 @@ func unknownCommand(commands []routes.Command, word string) error {
 	for i, c := range commands {
 		names[i] = c.Name
 	}
-	return fmt.Errorf("unknown command %q. Commands: %s. %s", word, strings.Join(names, ", "), helpHint)
+	return model.Errorf(model.CodeUsage, "unknown command %q. Commands: %s. %s", word, strings.Join(names, ", "), helpHint)
 }
 
-// Main runs one command and returns the exit code.
+var exitCodes = map[string]int{
+	model.CodeUsage: 2, model.CodeNotFound: 3, model.CodeConflict: 4, model.CodeBusy: 5, model.CodeUnavailable: 5,
+}
+
+// Main runs one command and returns the exit code: 0, 1 for problems and internal errors, else by the error's code.
 func Main(argv []string) int {
 	err := dispatch(argv)
-	if err == nil {
+	switch {
+	case err == nil:
 		return 0
+	case errors.Is(err, routes.ErrReported):
+		return 1
 	}
-	if !errors.Is(err, routes.ErrReported) {
-		fmt.Fprintln(os.Stderr, shared.Redact(err.Error()))
+	failure := model.Error{Code: model.CodeInternal}
+	if coded := (*model.Error)(nil); errors.As(err, &coded) {
+		failure = *coded
 	}
-	return 1
+	// The whole text: what wraps a coded error says where it happened.
+	failure.Message = err.Error()
+	if printErr := routes.PrintError(failure); printErr != nil {
+		fmt.Fprintln(os.Stderr, shared.Redact(failure.Message))
+	}
+	return cmp.Or(exitCodes[failure.Code], 1)
 }

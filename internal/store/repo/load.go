@@ -14,11 +14,11 @@ import (
 func ReadWorkspace(contextDir string) (model.Workspace, error) {
 	text, err := ReadStored(contextDir, model.WorkspaceFile)
 	if err != nil {
-		return model.Workspace{}, fmt.Errorf("%s: %w", model.WorkspaceFile, err)
+		return model.Workspace{}, model.Errorf(model.CodeInvalidFile, "%s: %v", model.WorkspaceFile, err)
 	}
 	ws, err := ParseWorkspace(string(text))
 	if err != nil {
-		return model.Workspace{}, fmt.Errorf("%s: %w", model.WorkspaceFile, err)
+		return model.Workspace{}, model.Errorf(model.CodeInvalidFile, "%s: %v", model.WorkspaceFile, err)
 	}
 	return ws, nil
 }

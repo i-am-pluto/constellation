@@ -66,7 +66,7 @@ func TestParseAppReadsLinkSkillsAndEvidence(t *testing.T) {
 func TestParseAppRejects(t *testing.T) {
 	const badSkills = "[{ do: q, skill: ../x, when: w }]"
 	for name, c := range map[string]struct{ frontmatter, want, secret string }{
-		"literal secret":    {"name: orders\nconnections:\n  - { role: logs, use: opensearch, auth: sk-abc }", "connections[0].auth", "sk-abc"},
+		"literal secret":    {"name: orders\nconnections:\n  - { role: logs, connector: opensearch, auth: sk-abc }", "connections[0].auth", "sk-abc"},
 		"name not the file": {"name: payments", "name:", ""},
 		"YAML error":        {"name: orders\ndescription: *hunter22", "invalid YAML", "hunter22"},
 		"skill leaving dir": {"name: orders\nlinks:\n  - { to: payments, skills: " + badSkills + " }", "links[0].skills[0].skill", ""},

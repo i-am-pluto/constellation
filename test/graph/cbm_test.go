@@ -187,7 +187,7 @@ func TestRecordedIndexReplaysIntoAGraphLink(t *testing.T) {
 	_, x := shop(t)
 	r := newReplay(t, x, "")
 	want(t, indexGraph(t, x, r.exec), model.GraphResult{Indexed: []string{"orders", "web-checkout"}, Failed: []model.RepoFailure{}, Links: 1})
-	want(t, incoming(t, x), []string{"web-checkout calls graph web-checkout/app.py:4"})
+	want(t, incoming(t, x), []string{"web-checkout calls code web-checkout/app.py:4"})
 	if len(r.calls) == 0 {
 		t.Fatal("the tool was never called")
 	}
@@ -302,7 +302,7 @@ func TestBrokenAppFileKeepsThePreviousLinks(t *testing.T) {
 	}
 	write(t, orders, "---\nname: orders\nrepo: orders\n---\n")
 	refresh(t, x)
-	want(t, incoming(t, x), []string{"web-checkout calls graph web-checkout/app.py:4"})
+	want(t, incoming(t, x), []string{"web-checkout calls code web-checkout/app.py:4"})
 }
 
 func TestLinkedAppsDirectoryKeepsThePreviousLinks(t *testing.T) {
@@ -325,7 +325,7 @@ func TestLinkedAppsDirectoryKeepsThePreviousLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	refresh(t, x)
-	want(t, incoming(t, x), []string{"web-checkout calls graph web-checkout/app.py:4"})
+	want(t, incoming(t, x), []string{"web-checkout calls code web-checkout/app.py:4"})
 }
 
 func TestSharedDatabaseDoesNotMixGraphs(t *testing.T) {
@@ -414,7 +414,7 @@ func TestCrashingOrGarbageBinaryKeepsThePreviousLinks(t *testing.T) {
 				t.Errorf("leaked: %s", f.Error)
 			}
 		}
-		want(t, incoming(t, x), []string{"web-checkout calls graph web-checkout/app.py:4"})
+		want(t, incoming(t, x), []string{"web-checkout calls code web-checkout/app.py:4"})
 	}
 }
 

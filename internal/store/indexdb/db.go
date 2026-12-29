@@ -32,6 +32,19 @@ var tables = []struct{ name, create string }{
 	{"docs_fts", "CREATE VIRTUAL TABLE docs_fts USING fts5(ref UNINDEXED, kind UNINDEXED, title, body, tokenize='trigram')"},
 }
 
+// SQLite's result codes for a database another connection holds.
+const (
+	sqliteBusy   = 5
+	sqliteLocked = 6
+)
+
+// IsBusy says whether the database was only held by someone else.
+func IsBusy(err error) bool {
+	var e *sqlite.Error
+	// The low byte is the primary result code.
+	return errors.As(err, &e) && (e.Code()&0xff == sqliteBusy || e.Code()&0xff == sqliteLocked)
+}
+
 // Open opens the database in `file`, creating it and its schema when needed.
 func Open(file string) (*DB, error) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {

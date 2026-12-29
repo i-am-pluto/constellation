@@ -103,7 +103,7 @@ func TestInitKeepsAnotherPointerUnlessForced(t *testing.T) {
 		t.Fatalf("init %+v, check %+v", first, check)
 	}
 	refused := run(t, "init", "two")
-	if refused.code != 1 || !strings.Contains(refused.stderr, "--force") || pointer() != filepath.Join(root, "one") {
+	if refused.code != 4 || !strings.Contains(refused.stderr, "--force") || pointer() != filepath.Join(root, "one") {
 		t.Errorf("refused = %+v, pointer %s", refused, pointer())
 	}
 	if forced := run(t, "init", "two", "--force"); forced.code != 0 || pointer() != filepath.Join(root, "two") {
@@ -143,7 +143,7 @@ func TestQuestionsPrintJSONFromAFreshIndex(t *testing.T) {
 	if count := string(ask("reindex").json(t).Apps); count != "3" {
 		t.Errorf("reindexed apps = %s", count)
 	}
-	if bad := ask("links", "orders", "--direction", "sideways"); bad.code != 1 || !strings.Contains(bad.stderr, "in, out, both") {
+	if bad := ask("links", "orders", "--direction", "sideways"); bad.code != 2 || !strings.Contains(bad.stderr, "in, out, both") {
 		t.Errorf("bad direction = %+v", bad)
 	}
 }
@@ -156,7 +156,7 @@ func TestGraphStatusWorksWithoutABinary(t *testing.T) {
 		t.Errorf("status = %+v", status)
 	}
 	index := run(t, "graph", "index", "--context", context)
-	if index.code != 1 || !strings.Contains(index.stderr, "CSTL_CBM_BIN") {
+	if index.code != 5 || !strings.Contains(index.stderr, "CSTL_CBM_BIN") {
 		t.Errorf("index = %+v", index)
 	}
 }

@@ -20,7 +20,7 @@ func (x *Index) ListApps() (out model.AppList, err error) {
 		for _, a := range apps {
 			out.Apps = append(out.Apps, model.AppSummary{Name: a.Name, Description: a.Description, Owners: a.Owners})
 		}
-		out.Notes, err = x.notes()
+		out.Warnings, err = x.warnings()
 		return err
 	})
 	return out, err
@@ -43,7 +43,7 @@ func (x *Index) citedRepoDirs(own string, evidence []model.Evidence) map[string]
 
 // view is the app with its links and connections as `how` answers them, and paths that can be opened.
 func (x *Index) view(names AppNames, app model.App) (model.AppView, error) {
-	out := model.AppView{App: app, Links: []model.Match{}, Connections: []model.Match{}, Body: app.Body}
+	out := model.AppView{App: app, Body: app.Body}
 	ws := repo.TryReadWorkspace(x.ContextDir)
 	links, err := x.links(names, ws, app.Name, "out")
 	if err != nil {
@@ -77,7 +77,7 @@ func (x *Index) GetApp(name string) (out any, err error) {
 		}
 		slug, ok := names.Resolve(name)
 		if !ok {
-			out, err = x.notFound(name, names)
+			out, err = x.NotFound(name, names)
 			return err
 		}
 		app, err := x.App(slug)
@@ -88,7 +88,7 @@ func (x *Index) GetApp(name string) (out any, err error) {
 		if err != nil {
 			return err
 		}
-		notes, err := x.linkNotes(slug)
+		warnings, err := x.linkWarnings(slug)
 		if err != nil {
 			return err
 		}
@@ -100,7 +100,7 @@ func (x *Index) GetApp(name string) (out any, err error) {
 			evidence = append(evidence, f.Evidence...)
 		}
 		coverage, err := x.coverage()
-		out = &model.AppAnswer{Found: true, App: view, Notes: notes, Repos: x.citedRepoDirs(app.Repo, evidence), Coverage: coverage}
+		out = &model.AppAnswer{Found: true, App: view, Warnings: warnings, Repos: x.citedRepoDirs(app.Repo, evidence), Coverage: coverage}
 		return err
 	})
 	return out, err

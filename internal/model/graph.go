@@ -13,7 +13,7 @@ type RepoFailure struct {
 
 type GraphResult struct {
 	Indexed []string      `json:"indexed"`
-	Failed  []RepoFailure `json:"failed"`
+	Failed  []RepoFailure `json:"failed,omitempty"`
 	Links   int           `json:"links"`
 }
 

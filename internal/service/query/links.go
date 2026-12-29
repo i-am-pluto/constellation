@@ -8,7 +8,7 @@ import (
 	"constellation/internal/store/repo"
 )
 
-const sharedRepoNote = "calls between apps in the same repo are not detected in the code"
+const sharedRepoWarning = "calls between apps in the same repo are not detected in the code"
 
 func (s *linkSet) canonical(end string) string {
 	if slug, ok := s.names.Resolve(end); ok {
@@ -27,7 +27,7 @@ func (s *linkSet) addStated(from, to string, link model.Link) {
 	}
 	key := [3]string{from, to, link.Type}
 	s.stated[key] = append(s.stated[key], len(s.rows))
-	s.rows = append(s.rows, model.LinkRow{From: from, To: to, FoundIn: "file", Type: link.Type, Origin: link.Origin, Attachments: link.Attachments, Via: link.Via, Call: link.Call})
+	s.rows = append(s.rows, model.LinkRow{From: from, To: to, FoundIn: model.FoundInContext, Type: link.Type, Origin: link.Origin, Attachments: link.Attachments, Via: link.Via, Call: link.Call})
 }
 
 // addConnection adds the link a connection stands for, also beside one the file states: each
@@ -40,8 +40,8 @@ func (s *linkSet) addConnection(from, to string, c model.Connection) {
 	// After any row the file states, so evidence found in code goes to that one.
 	s.stated[key] = append(s.stated[key], len(s.rows))
 	s.rows = append(s.rows, model.LinkRow{
-		From: from, To: to, FoundIn: "file", Type: model.DefaultLinkType, Via: c.Role + " connection", Origin: c.Origin,
-		Attachments: c.Attachments, Call: model.Call{Info: c.Info, Auth: c.Auth, Read: c.Read},
+		From: from, To: to, FoundIn: model.FoundInContext, Type: model.DefaultLinkType, Via: c.Role + " connection", Origin: c.Origin,
+		Attachments: c.Attachments, Call: model.Call{Info: c.Info, Auth: c.Auth, ReadOnlyCommands: c.ReadOnlyCommands},
 	})
 }
 
@@ -54,9 +54,8 @@ func (s *linkSet) addFound(link model.GraphLink) {
 	at, ok := s.stated[[3]string{from, to, link.Type}]
 	if !ok {
 		s.rows = append(s.rows, model.LinkRow{
-			From: from, To: to, FoundIn: "graph", Type: link.Type, Via: link.Via,
-			Origin:      model.Origin{By: "scanner", Status: "current", Evidence: link.Evidence},
-			Attachments: model.Attachments{Skills: []model.Entry{}},
+			From: from, To: to, FoundIn: model.FoundInCode, Type: link.Type, Via: link.Via,
+			Origin: model.Origin{By: "scanner", Status: "current", Evidence: link.Evidence},
 		})
 		return
 	}
@@ -87,7 +86,7 @@ func (x *Index) addConnectionLinks(set *linkSet, ws *model.Workspace) error {
 	apps, err := x.Apps()
 	for _, a := range apps {
 		for _, c := range a.Connections {
-			if to, _ := ws.Connectors[c.Use].Details["app"].(string); to != "" {
+			if to, _ := ws.Connectors[c.Connector].Details["app"].(string); to != "" {
 				set.addConnection(a.Name, to, c)
 			}
 		}
@@ -117,18 +116,18 @@ func (x *Index) links(names AppNames, ws *model.Workspace, app, direction string
 	return set.rows, nil
 }
 
-// linkNotes is what an answer about an app's links may be missing.
-func (x *Index) linkNotes(app string) ([]string, error) {
-	notes, err := x.notes()
+// linkWarnings is what an answer about an app's links may be missing.
+func (x *Index) linkWarnings(app string) ([]string, error) {
+	notes, err := x.warnings()
 	if err != nil {
 		return nil, err
 	}
 	shares, err := x.SharesRepo(app)
 	if shares {
-		notes = append(notes, sharedRepoNote)
+		notes = append(notes, sharedRepoWarning)
 	}
 	if repo.TryReadWorkspace(x.ContextDir) == nil {
-		notes = append(notes, brokenWorkspaceNote)
+		notes = append(notes, brokenWorkspaceWarning)
 	}
 	return notes, err
 }
@@ -142,14 +141,14 @@ func (x *Index) Links(name, direction string) (out any, err error) {
 		}
 		app, ok := names.Resolve(name)
 		if !ok {
-			out, err = x.notFound(name, names)
+			out, err = x.NotFound(name, names)
 			return err
 		}
 		links, err := x.links(names, repo.TryReadWorkspace(x.ContextDir), app, direction)
 		if err != nil {
 			return err
 		}
-		notes, err := x.linkNotes(app)
+		warnings, err := x.linkWarnings(app)
 		if err != nil {
 			return err
 		}
@@ -158,7 +157,7 @@ func (x *Index) Links(name, direction string) (out any, err error) {
 			evidence = append(evidence, l.Evidence...)
 		}
 		coverage, err := x.coverage()
-		out = &model.LinkAnswer{Found: true, App: app, Links: links, Notes: notes, Repos: x.citedRepoDirs("", evidence), Coverage: coverage}
+		out = &model.LinkAnswer{Found: true, App: app, Links: links, Warnings: warnings, Repos: x.citedRepoDirs("", evidence), Coverage: coverage}
 		return err
 	})
 	return out, err

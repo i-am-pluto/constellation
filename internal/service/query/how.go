@@ -8,11 +8,11 @@ import (
 	"constellation/internal/store/repo"
 )
 
-const brokenWorkspaceNote = "workspace.yml cannot be read: what connectors and roles list is missing"
+const brokenWorkspaceWarning = "workspace.yml cannot be read: what connectors and roles list is missing"
 
 // resolveLists takes them in order: a later, more general list does not repeat what is already listed for the same job.
 func resolveLists(contextDir string, sources ...source) model.HowLists {
-	out := model.HowLists{Skills: []model.HowEntry{}}
+	out := model.HowLists{}
 	for _, kind := range model.Kinds {
 		listed := map[[2]string]bool{}
 		var entries []model.HowEntry
@@ -20,7 +20,7 @@ func resolveLists(contextDir string, sources ...source) model.HowLists {
 			all := *from.lists.List(kind)
 			for _, e := range all {
 				if !listed[[2]string{e.Name(kind), e.Do}] {
-					entries = append(entries, model.HowEntry{LocatedEntry: repo.LocateEntry(contextDir, kind, e), Source: from.name})
+					entries = append(entries, model.HowEntry{LocatedEntry: repo.LocateEntry(contextDir, kind, e), ListedOn: from.name})
 				}
 			}
 			for _, e := range all {
@@ -42,24 +42,33 @@ func resolveLists(contextDir string, sources ...source) model.HowLists {
 	return out
 }
 
+// brief leaves out what says nothing when deciding how to reach something.
+func brief(o model.Origin) model.Origin {
+	if o.Status == "current" {
+		o.Status = ""
+	}
+	o.Confidence = nil
+	return o
+}
+
 func connectionMatch(contextDir string, c model.Connection, ws *model.Workspace) model.Match {
-	m := model.Match{Edge: "connection", Role: c.Role, Use: c.Use, Read: c.Read, Kind: c.Kind, Info: c.Info, Auth: c.Auth, On: c.On, Origin: c.Origin}
-	sources := []source{{"edge", c.Attachments}}
+	m := model.Match{Role: c.Role, Connector: c.Connector, ReadOnlyCommands: c.ReadOnlyCommands, Kind: c.Kind, Info: c.Info, Auth: c.Auth, On: c.On, Origin: brief(c.Origin)}
+	sources := []source{{model.ListedOnApp, c.Attachments}}
 	if ws != nil {
-		if connector, ok := ws.Connectors[c.Use]; ok {
+		if connector, ok := ws.Connectors[c.Connector]; ok {
 			details := map[string]any{}
 			for k, v := range connector.Details {
 				if !isResidue(k) {
 					details[k] = v
 				}
 			}
-			m.Connector = details
-			sources = append(sources, source{"connector", connector.Attachments})
+			m.ConnectorInfo = details
+			sources = append(sources, source{model.ListedOnConnector, connector.Attachments})
 		}
 		for _, role := range repo.ConnectionRoles(*ws) {
 			if role.Name == c.Role {
 				m.RoleDescription = role.Description
-				sources = append(sources, source{"role", role.Attachments})
+				sources = append(sources, source{model.ListedOnRole, role.Attachments})
 				break
 			}
 		}
@@ -87,7 +96,7 @@ func (x *Index) How(name, target string) (out any, err error) {
 		}
 		app, ok := names.Resolve(name)
 		if !ok {
-			out, err = x.notFound(name, names)
+			out, err = x.NotFound(name, names)
 			return err
 		}
 		out, err = x.reach(names, app, target)
@@ -113,13 +122,13 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 		linked = slug
 	}
 	linkMatches := x.linkMatches(links, linked)
-	matches := append(x.connectionMatches(stored, target, ws), linkMatches...)
-	notes, err := x.linkNotes(app)
+	connectionMatches := x.connectionMatches(stored, target, ws)
+	warnings, err := x.linkWarnings(app)
 	if err != nil {
 		return nil, err
 	}
-	if len(matches) == 0 {
-		miss := &model.NoMatch{Found: false, App: app, Asked: target, Roles: rolesOf(stored), Links: targetsOf(links), Notes: notes}
+	if len(connectionMatches)+len(linkMatches) == 0 {
+		miss := &model.NoMatch{Found: false, App: app, Asked: target, RecordedRoles: rolesOf(stored), LinkedApps: targetsOf(links), Warnings: warnings}
 		if err := x.explain(miss, names, stored, ws); err != nil || miss.Reason != model.ReasonAppNotLinked {
 			return miss, err
 		}
@@ -127,10 +136,10 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 		return miss, err
 	}
 	var evidence []model.Evidence
-	for _, m := range matches {
+	for _, m := range slices.Concat(connectionMatches, linkMatches) {
 		evidence = append(evidence, m.Evidence...)
 	}
-	out := &model.How{Found: true, App: app, Asked: target, Matches: matches, Notes: notes, Repos: x.citedRepoDirs(stored.Repo, evidence)}
+	out := &model.How{Found: true, App: app, Asked: target, Connections: connectionMatches, Links: linkMatches, Warnings: warnings, Repos: x.citedRepoDirs(stored.Repo, evidence)}
 	if len(linkMatches) > 0 {
 		out.Coverage, err = x.coverage()
 	}
@@ -138,7 +147,7 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 }
 
 func (x *Index) connectionMatches(app model.App, role string, ws *model.Workspace) []model.Match {
-	matches := []model.Match{}
+	var matches []model.Match
 	for _, c := range app.Connections {
 		if strings.EqualFold(c.Role, role) {
 			matches = append(matches, connectionMatch(x.ContextDir, c, ws))
@@ -149,9 +158,9 @@ func (x *Index) connectionMatches(app model.App, role string, ws *model.Workspac
 
 func (x *Index) linkMatch(l model.LinkRow) model.Match {
 	return model.Match{
-		Edge: "link", From: l.From, To: l.To, FoundIn: l.FoundIn, Type: l.Type, Via: l.Via, Origin: l.Origin,
-		Info: l.Info, Auth: l.Auth, Read: l.Read,
-		HowLists: resolveLists(x.ContextDir, source{"edge", l.Attachments}),
+		From: l.From, To: l.To, FoundIn: l.FoundIn, Type: l.Type, Via: l.Via, Origin: brief(l.Origin),
+		Info: l.Info, Auth: l.Auth, ReadOnlyCommands: l.ReadOnlyCommands,
+		HowLists: resolveLists(x.ContextDir, source{model.ListedOnApp, l.Attachments}),
 	}
 }
 

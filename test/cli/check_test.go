@@ -13,7 +13,7 @@ func TestCheckReports(t *testing.T) {
 		wants []string
 	}{
 		"unknown_key": {map[string]string{
-			"apps/x.md":      app("x", "conections: []\nlinks: [{ to: orders, pth: 1 }]\nconnections:\n  - { role: logs, use: opensearch, on: deployment:x, raed: [] }\n"),
+			"apps/x.md":      app("x", "conections: []\nlinks: [{ to: orders, pth: 1 }]\nconnections:\n  - { role: logs, connector: opensearch, on: deployment:x, raed: [] }\n"),
 			"+workspace.yml": "status: [a]\nconnectors:\n  opensearch: { anything: goes, app: orders, skills: [{ do: q, skill: opensearch-errors, when: w, wen: z }] }\n",
 		}, []string{`apps/x.md","message":"conections: `, `links\[0\]\.pth: `, `connections\[0\]\.raed: `, `workspace.yml","message":"status: `,
 			`connectors\.opensearch\.skills\[0\]\.wen: `}},
@@ -33,14 +33,14 @@ func TestCheckReports(t *testing.T) {
 			"apps/x.md": app("x", "repo: nope\n"),
 		}, []string{`apps/x.md","message":"repo: `}},
 		"unknown_connector": {map[string]string{
-			"apps/x.md":      app("x", "connections: [{ role: logs, use: opensaerch }]\n"),
+			"apps/x.md":      app("x", "connections: [{ role: logs, connector: opensaerch }]\n"),
 			"+workspace.yml": "connectors: { opensearch: {} }\n",
-		}, []string{`apps/x.md","message":"connections\[0\]\.use: `}},
+		}, []string{`apps/x.md","message":"connections\[0\]\.connector: `}},
 		"doc_without_target": {map[string]string{
 			"apps/x.md": app("x", "docs: [{ title: Runbook }]\n"),
 		}, []string{`apps/x.md","message":"docs\[0\]: `}},
 		"possible_secret": {map[string]string{
-			"apps/x.md": app("x", "connections:\n  - role: logs\n    use: u\n    info: { password: hunter2hunter2, url: \"postgres://a:hunter2@h/x\", token: env:OK }\n") +
+			"apps/x.md": app("x", "connections:\n  - role: logs\n    connector: u\n    info: { password: hunter2hunter2, url: \"postgres://a:hunter2@h/x\", token: env:OK }\n") +
 				"PGPASSWORD=hunter2\n",
 			"tasks/T-1.md": "---\ntitle: t\n---\nghp_abcdefghij0123456789\n",
 		}, []string{`apps/x.md","message":"connections\[0\]\.info\.password: `, `connections\[0\]\.info\.url: `, `apps/x.md","message":"body: `,
@@ -74,7 +74,7 @@ func TestContentProblemsDoNotMarkAnswersAsBroken(t *testing.T) {
 
 func TestCheckPassesWhatOnlyNamesASecret(t *testing.T) {
 	s := newSandbox(t)
-	s.write("ctx/apps/x.md", app("x", "connections:\n  - role: logs\n    use: u\n    info: { token_env: ORDERS_TOKEN, secret_name: db, token_type: opaque, "+
+	s.write("ctx/apps/x.md", app("x", "connections:\n  - role: logs\n    connector: u\n    info: { token_env: ORDERS_TOKEN, secret_name: db, token_type: opaque, "+
 		"api_key_header: X-Key, password_file: /run/pw, password: \"${PGPASSWORD}\", token: \"<your token>\" }\n")+
 		"password=${PGPASSWORD}\nPGPASSWORD=$PGPASSWORD\ntoken: <your token>\nThe api_key: required.\nsee the password: see the vault\n")
 	if out := s.run("check").stdout; strings.Contains(out, "possible_secret") {

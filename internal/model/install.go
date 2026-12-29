@@ -13,7 +13,7 @@ type InstallResult struct {
 	Name       string   `json:"name"`
 	For        string   `json:"for"`
 	DryRun     bool     `json:"dry_run,omitempty"`
-	Files      []string `json:"files,omitzero"`
+	Files      []string `json:"files,omitempty"`
 	Executable []string `json:"executable,omitempty"`
 	Removes    []string `json:"removes,omitempty"`
 	Target     string   `json:"target,omitempty"`

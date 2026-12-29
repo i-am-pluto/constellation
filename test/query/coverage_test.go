@@ -91,7 +91,7 @@ func TestCoverageIsNotFreshWhenTheWorkspaceCannotBeRead(t *testing.T) {
 	refresh(t, x)
 	answer := links(t, x, "orders", "in")
 	want(t, answer.Coverage.Graph, "stale")
-	if !strings.Contains(strings.Join(answer.Notes, ";"), "workspace.yml cannot be read") {
-		t.Errorf("notes = %v", answer.Notes)
+	if !strings.Contains(strings.Join(answer.Warnings, ";"), "workspace.yml cannot be read") {
+		t.Errorf("warnings = %v", answer.Warnings)
 	}
 }
