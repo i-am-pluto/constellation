@@ -10,9 +10,9 @@ use it; so can you.
 curl -fsSL https://raw.githubusercontent.com/i-am-pluto/constellation/main/install.sh | sh
 ```
 
-It builds `cstl` into `~/.local/bin`, sets up the context repo (`~/cstl-context`, or `--context <dir|git-url>` for a
+It downloads the latest `cstl` release into `~/.local/bin`, sets up the context repo (`~/cstl-context`, or `--context <dir|git-url>` for a
 team's), and for each coding agent you choose (`--for claude,codex,omp,pi|all`) adds the `cstl` skill and a short
-block to its `CLAUDE.md` or `AGENTS.md`. It needs Go and git. Run it again to update.
+block to its `CLAUDE.md` or `AGENTS.md`. It needs git and curl. Run it again to update.
 
 Then open a repo in your agent. It offers to onboard the repo, and after each task it records what it had to work out:
 hosts and clusters it reached, the commands that ran a job or triggered a workflow (as skills), new calls between
@@ -24,8 +24,8 @@ and `update`:
 
 ## Requirements
 
-- Nothing to run it: `cstl` is one static binary.
-- Go 1.27 or later to build it.
+- Nothing to run it: `cstl` is one static binary, released for Linux and macOS on amd64 and arm64.
+- Go 1.27 or later to build it yourself.
 - For the code graph only: codebase-memory-mcp **0.13.0**, with `CSTL_CBM_BIN` set to the binary (or
   `codebase-memory-mcp` on PATH). Do not run its `install` command.
 
@@ -345,6 +345,9 @@ go test ./...
 go vet ./...
 gofmt -l cmd internal
 ```
+
+To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.0.0 -m v2.0.0`,
+`git push origin v2.0.0`). The `release` workflow tests, builds and publishes the binaries.
 
 Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.
 

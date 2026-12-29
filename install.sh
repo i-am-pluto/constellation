@@ -4,6 +4,7 @@
 set -eu
 
 repo_url=${CSTL_REPO_URL:-https://github.com/i-am-pluto/constellation.git}
+release_url=${CSTL_RELEASE_URL:-https://github.com/i-am-pluto/constellation/releases/download}
 bin_dir=${CSTL_BIN_DIR:-$HOME/.local/bin}
 harnesses=
 context=
@@ -16,6 +17,7 @@ usage: install.sh [--for claude,codex,omp,pi|all] [--context <dir|git-url>] [--f
   --context  context repo: a directory, or a git URL to clone (default: the current one, else ~/cstl-context)
   --force    switch to --context when another one is already recorded
 CSTL_BIN_DIR sets where cstl goes (default ~/.local/bin).
+CSTL_VERSION picks a release, such as v2.0.0 (default: the latest). Run from a checkout, it builds that instead.
 EOF
 }
 
@@ -52,23 +54,53 @@ for h in $harnesses; do
 	esac
 done
 
-command -v go >/dev/null 2>&1 || die "Go is needed to build cstl: https://go.dev/dl"
 command -v git >/dev/null 2>&1 || die "git is needed"
 
 work=
 trap '[ -z "$work" ] || rm -rf "$work"' EXIT
-src=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
-if ! grep -qx 'module constellation' "$src/go.mod" 2>/dev/null; then
-	work=$(mktemp -d)
-	git clone --quiet --depth 1 "$repo_url" "$work/src"
-	src=$work/src
-fi
-
-echo "install: building cstl"
 mkdir -p "$bin_dir"
 bin_dir=$(cd "$bin_dir" && pwd)
-(cd "$src" && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$bin_dir/cstl" ./cmd/cstl)
 cstl=$bin_dir/cstl
+src=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
+if grep -qx 'module constellation' "$src/go.mod" 2>/dev/null; then
+	command -v go >/dev/null 2>&1 || die "Go is needed to build from a checkout: https://go.dev/dl"
+	echo "install: building cstl"
+	(cd "$src" && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$cstl" ./cmd/cstl)
+else
+	command -v curl >/dev/null 2>&1 || die "curl is needed"
+	case $(uname -s) in
+	Linux) os=linux ;;
+	Darwin) os=darwin ;;
+	*) die "no binary for $(uname -s); build from a checkout" ;;
+	esac
+	case $(uname -m) in
+	x86_64 | amd64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	*) die "no binary for $(uname -m); build from a checkout" ;;
+	esac
+	version=${CSTL_VERSION:-$(git ls-remote --tags --refs --sort=-v:refname "$repo_url" |
+		sed -n 's|.*refs/tags/\(v[0-9][0-9.]*\)$|\1|p' | head -n 1)}
+	[ -n "$version" ] || die "no release found at $repo_url"
+
+	echo "install: downloading cstl $version"
+	work=$(mktemp -d)
+	# The skill comes from the same tag as the binary.
+	git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$version" "$repo_url" "$work/src"
+	src=$work/src
+	name=cstl-$os-$arch
+	curl -fsSL -o "$work/$name" "$release_url/$version/$name" || die "cannot download $name of $version"
+	curl -fsSL -o "$work/SHA256SUMS" "$release_url/$version/SHA256SUMS" || die "cannot download SHA256SUMS of $version"
+	if command -v sha256sum >/dev/null 2>&1; then
+		sum=$(sha256sum "$work/$name")
+	else
+		sum=$(shasum -a 256 "$work/$name")
+	fi
+	grep -qx "${sum%% *}  $name" "$work/SHA256SUMS" || die "checksum of $name does not match; nothing installed"
+	# Moved into place, so a running cstl is not written over.
+	cp "$work/$name" "$cstl.new"
+	chmod 755 "$cstl.new"
+	mv "$cstl.new" "$cstl"
+fi
 
 case $context in
 *://* | *@*:*)
