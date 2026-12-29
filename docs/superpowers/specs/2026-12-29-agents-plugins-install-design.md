@@ -53,8 +53,9 @@ cstl install <skill|agent|plugin> <name> [--for claude|omp] [--dry-run] [--force
   in that map the agent inherits all tools.
 - Identical target: answers `unchanged`. Different target: refused unless `--force`, which replaces only that
   item. A stored plugin and a skill of one name share a Claude folder, so the refusal covers that too.
-- Symlinks inside a copied folder are refused.
-- Published plugins: arguments are passed without a shell, values starting with `-` are rejected, and `cstl` never
+- Links in the context repo are not followed: a linked item is treated as absent, and a link inside one is refused.
+- Published plugins: arguments are passed without a shell; `source` may not be a package version and `marketplace`
+  may hold no shell characters or credentials; omp installs only from a marketplace it already has; `cstl` never
   passes `-y` or `--accept-command`.
 - `--dry-run` prints the files or command and changes nothing.
 - The answer says what was written or run, and that a new session may be needed.

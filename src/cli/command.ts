@@ -5,7 +5,7 @@ import { withFreshIndex } from './index-session.ts';
 import { printJson } from './output.ts';
 
 export interface Command {
-  group: 'Questions' | 'Tasks' | 'Roles' | 'Upkeep';
+  group: 'Questions' | 'Tasks' | 'Roles' | 'Items' | 'Upkeep';
   /** The arguments and flags after the command name, as shown in help. */
   synopsis: string;
   summary: string;

@@ -1,7 +1,7 @@
 /** `workspace.yml` into a `Workspace`. */
-import { copyIfPresent, isAbsent, readList, readMap, readString, type Raw } from './fields.ts';
+import { copyIfPresent, isAbsent, readMap, readString, type Raw } from './fields.ts';
 import type { Connector, Workspace } from './model.ts';
-import { parseEdgeSkill } from './parse-skill.ts';
+import { readAttachments } from './parse-entry.ts';
 import { parseRoles } from './roles.ts';
 import { parseStatuses } from './statuses.ts';
 import { parseYaml } from './yaml.ts';
@@ -24,8 +24,10 @@ function parseRepo(raw: Raw, field: string): Repo {
   return repo;
 }
 
-const parseConnector = (raw: Raw, field: string): Connector =>
-  ({ ...raw, skills: readList(raw.skills, `${field}.skills`, parseEdgeSkill) });
+function parseConnector(raw: Raw, field: string): Connector {
+  const { skills: _, agents: _a, plugins: _p, ...details } = raw;
+  return { ...details, ...readAttachments(raw, field) };
+}
 
 export function parseWorkspace(text: string): Workspace {
   const data = parseYaml(text, 'workspace');

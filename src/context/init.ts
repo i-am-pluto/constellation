@@ -1,7 +1,7 @@
 /** Creates a context repo and points the user config at it. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { CONTEXT_SUBDIRS, EMPTY_WORKSPACE, SKILLS_DIR, WORKSPACE_FILE } from '../constants.ts';
+import { AGENTS_DIR, CONTEXT_SUBDIRS, EMPTY_WORKSPACE, PLUGINS_DIR, SKILLS_DIR, WORKSPACE_FILE } from '../constants.ts';
 import { ALREADY_EXISTS, errorCode, NOT_FOUND } from '../shared/errors.ts';
 import { userConfigPath } from './locations.ts';
 
@@ -24,7 +24,7 @@ function assertNotPointingElsewhere(config: Config, configFile: string, dir: str
 }
 
 function createContextLayout(dir: string): void {
-  for (const subdir of [...CONTEXT_SUBDIRS, SKILLS_DIR]) mkdirSync(join(dir, subdir), { recursive: true });
+  for (const subdir of [...CONTEXT_SUBDIRS, SKILLS_DIR, AGENTS_DIR, PLUGINS_DIR]) mkdirSync(join(dir, subdir), { recursive: true });
   try {
     writeFileSync(join(dir, WORKSPACE_FILE), EMPTY_WORKSPACE, { flag: 'wx' });
   } catch (e) {

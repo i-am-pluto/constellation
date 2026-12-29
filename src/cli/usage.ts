@@ -33,6 +33,9 @@ ${commandList('Tasks')}
 Roles of connections (an app's logs, database, ...):
 ${commandList('Roles')}
 
+Skills, agents and plugins:
+${commandList('Items')}
+
 Upkeep:
 ${commandList('Upkeep')}
 

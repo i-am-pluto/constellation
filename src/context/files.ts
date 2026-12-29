@@ -22,6 +22,9 @@ export function listContextMarkdown(contextDir: string, subdir: string): string[
     .map(name => `${subdir}/${name}`);
 }
 
+/** Raise when files are read differently, so an index built by an older version is rebuilt. */
+const PARSER_VERSION = '2';
+
 /** Changes whenever a file `loadContext` reads is added, removed or edited. */
 export function contextFingerprint(contextDir: string): string {
   const files = [WORKSPACE_FILE, ...CONTEXT_SUBDIRS.flatMap(subdir => listContextMarkdown(contextDir, subdir))];
@@ -29,5 +32,5 @@ export function contextFingerprint(contextDir: string): string {
     const stat = statSync(join(contextDir, file), { throwIfNoEntry: false });
     return stat ? [`${file}:${stat.mtimeMs}:${stat.size}`] : [];
   });
-  return sha256Hex(stamps.sort().join('\n'));
+  return sha256Hex([PARSER_VERSION, ...stamps.sort()].join('\n'));
 }

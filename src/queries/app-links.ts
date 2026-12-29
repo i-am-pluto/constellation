@@ -1,6 +1,6 @@
 /** What calls an app and what it calls: the links written in files, merged with those found in code. */
 import type { Direction } from '../constants.ts';
-import type { EdgeSkill, Evidence, Link, Origin } from '../context/model.ts';
+import type { Attachments, Evidence, Link, Origin } from '../context/model.ts';
 import type { ContextIndex } from '../store/context-index.ts';
 import { readSnapshot } from '../store/database.ts';
 import { readGraphLinks, type GraphLink } from '../store/graph-links.ts';
@@ -9,8 +9,8 @@ import { indexNotes } from './index-notes.ts';
 
 const SHARED_REPO_NOTE = 'calls between apps in the same repo are not detected in the code';
 
-export interface LinkRow extends Origin {
-  from: string; to: string; type: string; via?: string; origin: 'file' | 'graph'; skills: EdgeSkill[];
+export interface LinkRow extends Origin, Attachments {
+  from: string; to: string; type: string; via?: string; origin: 'file' | 'graph';
 }
 export type AppLinks = { found: true; app: string; links: LinkRow[]; notes: string[] } | NotFound;
 

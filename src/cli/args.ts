@@ -18,6 +18,9 @@ const OPTIONS = {
   closed: { type: 'boolean' },
   open: { type: 'boolean' },
   to: { type: 'string' },
+  type: { type: 'string' },
+  for: { type: 'string' },
+  'dry-run': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 } as const;
 

@@ -29,6 +29,7 @@ Add this to the instructions your agent reads (`AGENTS.md`, `CLAUDE.md`, ...):
 ```markdown
 To read logs, query a database or call another app, run `cstl how <app> <role|app>` (`cstl here` names your app)
 and read every listed skill file whose `when` fits the job before acting.
+When a listed agent or plugin fits the job, or the user asks for one, run `cstl install <skill|agent|plugin> <name>`.
 Before changing how apps talk to each other, or to find an app's owners or docs, run `cstl`:
 `cstl links <name> --direction in` (what calls it), `cstl app <name>`,
 `cstl apps`, `cstl search <words>`. For work items: `cstl tasks`, `cstl task move <id> <status>` to claim one
@@ -52,8 +53,35 @@ connectors:
 ```
 
 `cstl how hub logs` returns the matching connections and links, the edge's skills before the connector's, each with
-the `path` of its file (`missing: true` when there is none; `cstl check` reports those). `cstl` only says how:
+the `path` of its file (`missing: true` when there is none; `cstl check` reports those). `cstl how` only says how:
 the agent runs the commands itself, under its own permissions.
+
+## Agents and plugins
+
+Agents and plugins live in the context repo beside skills:
+
+| Path | Holds |
+|---|---|
+| `agents/<name>.md` | frontmatter `name`, `description`, optional `claude:` and `omp:` maps; the body is the prompt |
+| `plugins/<name>/.claude-plugin/plugin.json` | a plugin stored here, with its files around it |
+| `plugins/<name>/plugin.yml` | a published one: `source: <plugin>@<marketplace>`, optional `marketplace:` (where to add it from) |
+
+Links, connections, connectors and roles list them as they list skills, under `agents:` and `plugins:`
+(`{ do, agent, when }`, `{ do, plugin, when }`), and `cstl how` returns them.
+
+```sh
+cstl skills                                # also: agents, plugins
+cstl install agent triager                 # --for omp; default claude
+cstl install plugin superpowers --dry-run  # shows the files or command, changes nothing
+```
+
+`install` is for this user, not one project. It never replaces something different without `--force`. An agent
+gets the settings under its harness's key; with no `tools` there it can use all tools. Stored plugins install into
+Claude Code only. omp installs a published plugin only from a marketplace it already has. For a published plugin, `cstl` runs the harness's own `plugin install` and never accepts its
+confirmations.
+
+That is third-party code, chosen by whoever can push to the context repo: leave `cstl install` on your agent's
+permission prompt, and review changes to `skills/`, `agents/` and `plugins/` like code.
 
 ## Tasks
 
@@ -210,6 +238,7 @@ Source layout, under `src/`:
 | `queries/` | list, get, links and search over the index |
 | `tasks/` | the task board |
 | `roles/` | connection roles |
+| `install/` | putting skills, agents and plugins into a harness |
 | `graph/` | codebase-memory-mcp |
 | `legacy/` | export of the previous app's graph |
 | `shared/` | errors, hashing, redaction |

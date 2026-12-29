@@ -9,6 +9,8 @@ export const ENV = {
   configHome: 'XDG_CONFIG_HOME',
   dataHome: 'XDG_DATA_HOME',
   home: 'HOME',
+  claudeConfig: 'CLAUDE_CONFIG_DIR',
+  ompAgentDir: 'PI_CODING_AGENT_DIR',
 } as const;
 
 export const WORKSPACE_FILE = 'workspace.yml';
@@ -20,7 +22,18 @@ export const CONTEXT_SUBDIRS = [APPS_DIR, DECISIONS_DIR, TASKS_DIR] as const;
 export const MARKDOWN_EXT = '.md';
 export const SKILLS_DIR = 'skills';
 export const SKILL_FILE = 'SKILL.md';
-/** App and skill names: safe as a file or directory name. */
+export const AGENTS_DIR = 'agents';
+export const PLUGINS_DIR = 'plugins';
+/** Makes a folder under `plugins/` a plugin stored here; `plugin.yml` makes it one published elsewhere. */
+export const PLUGIN_MANIFEST = '.claude-plugin/plugin.json';
+export const PUBLISHED_PLUGIN_FILE = 'plugin.yml';
+
+/** What a context repo can hand to an agent, and the harnesses it can be installed into. */
+export const KINDS = ['skill', 'agent', 'plugin'] as const;
+export type Kind = (typeof KINDS)[number];
+export const HARNESSES = ['claude', 'omp'] as const;
+export type Harness = (typeof HARNESSES)[number];
+/** App, skill, agent and plugin names: safe as a file or directory name. */
 export const NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
 export const DIRECTIONS = ['in', 'out', 'both'] as const;

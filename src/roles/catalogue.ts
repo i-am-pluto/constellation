@@ -2,19 +2,24 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isSeq, isMap } from 'yaml';
-import { APPS_DIR, CLI_NAME, SKILL_FILE, SKILLS_DIR } from '../constants.ts';
+import {
+  AGENTS_DIR, APPS_DIR, CLI_NAME, KINDS, MARKDOWN_EXT, PLUGINS_DIR, SKILL_FILE, SKILLS_DIR, type Kind,
+} from '../constants.ts';
 import { listContextMarkdown } from '../context/files.ts';
-import type { Role } from '../context/model.ts';
+import type { Entry, Role } from '../context/model.ts';
 import { parseApp } from '../context/parse-app.ts';
 import { readRoles, writeRoles } from '../context/roles.ts';
-import { locateSkill, skillFile, type LocatedSkill } from '../context/skills.ts';
+import { findItem, locateEntry, type LocatedEntry } from '../context/items.ts';
+import { listKey } from '../context/parse-entry.ts';
 import { assertEntryName } from '../context/workspace-list.ts';
 import { editFrontmatter } from '../context/yaml.ts';
 import { writeFileAtomically } from '../shared/write-file.ts';
 import type { ContextIndex } from '../store/context-index.ts';
 import { transaction } from '../store/database.ts';
 
-export interface RoleUse extends Omit<Role, 'skills'> { skills: LocatedSkill[]; used_by: string[] }
+export interface RoleUse extends Pick<Role, 'name' | 'description'> {
+  skills: LocatedEntry[]; agents?: LocatedEntry[]; plugins?: LocatedEntry[]; used_by: string[];
+}
 export interface RoleChange { roles: Role[]; moved?: string[] }
 
 interface AppRoles { file: string; app: string; roles: string[] }
@@ -67,14 +72,21 @@ function editRoles(index: ContextIndex, change: (roles: Role[]) => RoleChange): 
   });
 }
 
-/** Every role, where its skills are and the apps that have a connection for it. */
+/** Every role, where what it lists is, and the apps that have a connection for it. */
 export function listRoles({ contextDir }: ContextIndex): { roles: RoleUse[] } {
   const apps = readAppRoles(contextDir);
   return {
-    roles: readRoles(contextDir).map(role => ({
-      ...role, skills: role.skills.map(skill => locateSkill(contextDir, skill)),
-      used_by: apps.filter(app => app.roles.includes(role.name)).map(app => app.app),
-    })),
+    roles: readRoles(contextDir).map(role => {
+      const found: RoleUse = {
+        name: role.name, ...(role.description && { description: role.description }), skills: [],
+        used_by: apps.filter(app => app.roles.includes(role.name)).map(app => app.app),
+      };
+      for (const kind of KINDS) {
+        const entries = role[listKey(kind)];
+        if (entries) found[listKey(kind)] = entries.map(entry => locateEntry(contextDir, kind, entry));
+      }
+      return found;
+    }),
   };
 }
 
@@ -121,27 +133,39 @@ export function removeRole(index: ContextIndex, name: string, to?: string): Role
   });
 }
 
-const withSkills = (roles: Role[], role: Role, skills: Role['skills']): RoleChange =>
-  ({ roles: roles.map(r => r === role ? { ...role, skills } : r) });
+function withEntries(roles: Role[], role: Role, kind: Kind, entries: Entry[]): RoleChange {
+  const changed: Role = { ...role, [listKey(kind)]: entries };
+  // Only `skills` is kept when empty.
+  if (!entries.length && kind !== 'skill') delete changed[listKey(kind)];
+  return { roles: roles.map(r => r === role ? changed : r) };
+}
 
-/** Attaching the same skill for the same job again replaces its `when`. */
-export function attachSkill(index: ContextIndex, name: string, skill: Role['skills'][number]): RoleChange {
-  if (!skillFile(index.contextDir, skill.skill)) {
-    throw new Error(`no skill "${skill.skill}"; write ${join(index.contextDir, SKILLS_DIR, skill.skill, SKILL_FILE)}`);
+const expectedFile = (kind: Kind, name: string): string => ({
+  skill: join(SKILLS_DIR, name, SKILL_FILE),
+  agent: join(AGENTS_DIR, name + MARKDOWN_EXT),
+  plugin: join(PLUGINS_DIR, name),
+})[kind];
+
+/** Attaching the same item for the same job again replaces its `when`. */
+export function attach(index: ContextIndex, name: string, kind: Kind, entry: Entry): RoleChange {
+  const item = entry[kind]!;
+  if (!findItem(index.contextDir, kind, item)) {
+    throw new Error(`no ${kind} "${item}"; write ${join(index.contextDir, expectedFile(kind, item))}`);
   }
   return editRoles(index, roles => {
     const role = requireRole(roles, name);
-    const others = role.skills.filter(s => s.skill !== skill.skill || s.do !== skill.do);
-    return withSkills(roles, role, [...others, skill]);
+    const others = (role[listKey(kind)] ?? []).filter(e => e[kind] !== item || e.do !== entry.do);
+    return withEntries(roles, role, kind, [...others, entry]);
   });
 }
 
-/** Without `job`, every entry of the skill goes. */
-export function detachSkill(index: ContextIndex, name: string, skill: string, job?: string): RoleChange {
+/** Without `job`, every entry of the item goes. */
+export function detach(index: ContextIndex, name: string, kind: Kind, item: string, job?: string): RoleChange {
   return editRoles(index, roles => {
     const role = requireRole(roles, name);
-    const kept = role.skills.filter(s => s.skill !== skill || (job !== undefined && s.do !== job));
-    if (kept.length === role.skills.length) throw new Error(`role ${name} has no skill "${skill}"`);
-    return withSkills(roles, role, kept);
+    const entries = role[listKey(kind)] ?? [];
+    const kept = entries.filter(e => e[kind] !== item || (job !== undefined && e.do !== job));
+    if (kept.length === entries.length) throw new Error(`role ${name} has no ${kind} "${item}"`);
+    return withEntries(roles, role, kind, kept);
   });
 }

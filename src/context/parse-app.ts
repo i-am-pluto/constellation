@@ -5,7 +5,7 @@ import {
   copyIfPresent, fail, isAbsent, readInteger, readList, readMap, readNumber, readOneOf, readString, type Raw,
 } from './fields.ts';
 import type { App, Connection, Deployment, Doc, Evidence, Fact, Link, Origin } from './model.ts';
-import { parseEdgeSkill } from './parse-skill.ts';
+import { readAttachments } from './parse-entry.ts';
 import { splitFrontmatter } from './yaml.ts';
 
 const ENV_REFERENCE = /^env:[A-Z0-9_]+$/;
@@ -37,7 +37,7 @@ function parseLink(value: unknown, field: string): Link {
     to: readString(raw.to, `${field}.to`),
     type: isAbsent(raw.type) ? DEFAULT_LINK_TYPE : readString(raw.type, `${field}.type`),
     ...parseOrigin(raw, `${field}.`),
-    skills: readList(raw.skills, `${field}.skills`, parseEdgeSkill),
+    ...readAttachments(raw, field),
   };
   copyIfPresent(link, raw, 'via', `${field}.`, readString);
   return link;
@@ -59,7 +59,7 @@ function parseConnection(value: unknown, field: string): Connection {
     use: readString(raw.use, `${field}.use`),
     ...parseOrigin(raw, prefix),
     read: readList(raw.read, `${field}.read`, readString),
-    skills: readList(raw.skills, `${field}.skills`, parseEdgeSkill),
+    ...readAttachments(raw, field),
   };
   copyIfPresent(connection, raw, 'kind', prefix, (x, f) => readOneOf(x, f, CONNECTION_KINDS));
   copyIfPresent(connection, raw, 'info', prefix, parseConnectionInfo);
