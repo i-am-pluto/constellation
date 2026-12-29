@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"constellation/internal/model"
+	"constellation/internal/shared"
 	"constellation/internal/store/indexdb"
 	"constellation/internal/store/repo"
 )
@@ -34,7 +35,8 @@ func snippet(body string, words []string) string {
 
 // hit points at the file behind a document.
 func (x *Index) hit(d model.SearchDoc, words []string) model.Hit {
-	out := model.Hit{Kind: d.Kind, Ref: d.Ref, Title: d.Title, Snippet: snippet(d.Body, words)}
+	// The whole body is redacted: a cut can remove what marks the rest as a secret.
+	out := model.Hit{Kind: d.Kind, Ref: d.Ref, Title: shared.Redact(d.Title), Snippet: snippet(shared.Redact(d.Body), words)}
 	switch d.Kind {
 	case "app":
 		out.Path = filepath.Join(x.ContextDir, model.AppsDir, d.Ref+model.MarkdownExt)

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"constellation/internal/model"
+	"constellation/internal/shared"
 )
 
 var (
@@ -297,12 +298,15 @@ func ListItems(contextDir, kind string) ([]model.ListedItem, error) {
 		if err := describe(&listed, *item); err != nil {
 			listed = model.ListedItem{Name: name, Path: item.Path, Error: err.Error()}
 		}
+		listed.Description = shared.Redact(listed.Description)
 		items = append(items, listed)
 	}
 	return items, nil
 }
 
+// LocateEntry is the entry as it is answered: with its file, and without secrets.
 func LocateEntry(contextDir, kind string, entry model.Entry) model.LocatedEntry {
+	entry.When = shared.Redact(entry.When)
 	if item := FindItem(contextDir, kind, entry.Name(kind)); item != nil {
 		return model.LocatedEntry{Entry: entry, Path: item.Path}
 	}

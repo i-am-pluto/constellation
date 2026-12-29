@@ -101,6 +101,12 @@ func place(t model.Task, statuses []model.BoardStatus) model.BoardTask {
 	return model.BoardTask{ID: t.ID, Title: t.Title, Status: cmp.Or(t.Status, statuses[0].Name), Apps: t.Apps, Body: t.Body}
 }
 
+// shown is the task as answered; the file keeps what was written.
+func shown(t model.BoardTask) model.BoardTask {
+	t.Title, t.Body = shared.Redact(t.Title), shared.Redact(t.Body)
+	return t
+}
+
 func requireApp(names query.AppNames, name string) (string, error) {
 	if slug, ok := names.Resolve(name); ok {
 		return slug, nil
@@ -250,7 +256,7 @@ func List(x *query.Index, status, app *string) (out model.ListAnswer, err error)
 	inStatus := statusFilter(statuses, status)
 	for _, t := range all {
 		if inStatus(t) && isAbout(t) {
-			out.Tasks = append(out.Tasks, model.TaskSummary{ID: t.ID, Title: t.Title, Status: t.Status, Apps: t.Apps})
+			out.Tasks = append(out.Tasks, model.TaskSummary{ID: t.ID, Title: shared.Redact(t.Title), Status: t.Status, Apps: t.Apps})
 		}
 	}
 	sortByColumn(out.Tasks, columns)
@@ -266,7 +272,7 @@ func Show(x *query.Index, id string) (model.TaskAnswer, error) {
 	if err != nil {
 		return model.TaskAnswer{}, err
 	}
-	return model.TaskAnswer{Task: place(task, statuses)}, nil
+	return model.TaskAnswer{Task: shown(place(task, statuses))}, nil
 }
 
 func Add(x *query.Index, title string, apps []string, body string) (out model.TaskAnswer, err error) {
@@ -298,6 +304,7 @@ func Add(x *query.Index, title string, apps []string, body string) (out model.Ta
 		fields := []model.Field{{Key: "title", Value: title}, {Key: "status", Value: statuses[0].Name}, {Key: "apps", Value: slugs}}
 		return writeTask(dir, id, fields, body)
 	})
+	out.Task = shown(out.Task)
 	return out, err
 }
 
@@ -361,5 +368,6 @@ func Move(x *query.Index, id, status, note string) (out model.TaskAnswer, err er
 		out.Task.Status, out.Task.Body = status, task.Body
 		return writeTask(dir, id, setField(fields, "status", status), task.Body)
 	})
+	out.Task = shown(out.Task)
 	return out, err
 }

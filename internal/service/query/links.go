@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"constellation/internal/model"
+	"constellation/internal/shared"
 	"constellation/internal/store/repo"
 )
 
@@ -114,6 +115,11 @@ func (x *Index) links(names AppNames, ws *model.Workspace, app, direction string
 	slices.SortStableFunc(set.rows, func(a, b model.LinkRow) int {
 		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To), cmp.Compare(a.Type, b.Type), cmp.Compare(a.Via, b.Via))
 	})
+	// Only now: rows are matched and ordered by what is written.
+	for i := range set.rows {
+		row := &set.rows[i]
+		row.Via, row.Info = shared.Redact(row.Via), shared.RedactValue("", row.Info)
+	}
 	return set.rows, nil
 }
 

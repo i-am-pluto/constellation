@@ -149,3 +149,41 @@ func TestDotKeepsFileBroken(t *testing.T) {
 		}
 	}
 }
+
+func TestNoAnswerShowsASecret(t *testing.T) {
+	s := newSandbox(t)
+	const secret = "Zq9xxSECRET"
+	s.write("ctx/workspace.yml", "repos:\n  hub: { path: ../hub }\nconnectors:\n  db: { api_key: "+secret+", note: \"password="+secret+"\" }\n"+
+		"roles:\n  - { name: logs, description: \"token="+secret+"\" }\n")
+	app := "---\nname: hub\nrepo: hub\ndescription: zebra password=" + secret + "\n" +
+		"docs:\n  - { title: T, url: \"https://u:" + secret + "@h/x\" }\n" +
+		"deployments:\n  - { name: hub, client_secret: " + secret + " }\n" +
+		"links:\n  - { to: hub2, via: \"password=" + secret + "\", info: { password: " + secret + " } }\n" +
+		"connections:\n  - { role: logs, use: db, info: \"token: " + secret + "\", skills: [{ do: q, skill: s, when: \"secret=" + secret + "\" }] }\n" +
+		"facts:\n  - { fact: \"api_key=" + secret + "\" }\n---\nzebra password=" + secret + "\n"
+	s.write("ctx/apps/hub.md", app)
+	s.write("ctx/apps/hub2.md", "---\nname: hub2\n---\n")
+	s.write("ctx/decisions/adr.md", "# zebra token="+secret+"\n\n"+strings.Repeat("x", 80)+" password="+secret+" zebra\n")
+	task := "---\ntitle: zebra password=" + secret + "\n---\nzebra password=" + secret + "\n"
+	s.write("ctx/tasks/T-1.md", task)
+	s.write("ctx/skills/s/SKILL.md", "---\ndescription: zebra password="+secret+"\n---\n")
+	for _, args := range [][]string{
+		{"apps"}, {"app", "hub", "--full"}, {"links", "hub"}, {"how", "hub", "logs"}, {"how", "hub", "hub2"},
+		{"search", "zebra"}, {"search", secret}, {"tasks"}, {"task", "T-1"}, {"skills"}, {"roles"},
+		{"task", "add", "new password=" + secret, "--body", "password=" + secret},
+		{"task", "move", "T-1", "review", "--note", "password=" + secret},
+		{"role", "add", "x", "--description", "password=" + secret},
+	} {
+		out := s.ok(args...)
+		// A hit's title may hold what was asked for only as `[redacted]`.
+		if strings.Contains(out, secret) {
+			t.Errorf("%v shows the secret: %s", args, out)
+		}
+	}
+	if s.read("ctx/apps/hub.md") != app {
+		t.Error("the app file changed")
+	}
+	// Writes keep what was written.
+	assertContains(t, s.read("ctx/tasks/T-1.md"), "title: zebra password="+secret, "zebra password="+secret, "- password="+secret)
+	assertContains(t, s.read("ctx/tasks/T-2.md"), "new password="+secret)
+}
