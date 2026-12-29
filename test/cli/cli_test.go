@@ -26,7 +26,6 @@ func TestHelpSucceeds(t *testing.T) {
 func TestUsageMistakeSaysWhatIsWrongAndPrintsNoAnswer(t *testing.T) {
 	newSandbox(t).failsAll([]mistake{
 		{`(?s)unknown command "link".*links`, []string{"link", "orders"}},
-		{`(?s)unknown command "graph".*graph index`, []string{"graph"}},
 		{`usage: cstl app <name>`, []string{"app"}},
 		{`usage: cstl apps`, []string{"apps", "orders"}},
 		{`does not take --direction`, []string{"apps", "--direction", "in"}},

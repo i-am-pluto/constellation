@@ -15,7 +15,7 @@ func itemCommands() []Command {
 	}
 	kinds := strings.Join(model.Kinds, "|")
 	return append(commands, Command{
-		Name: "install", Group: "Items",
+		Name: "install", Group: "Skills, agents and plugins",
 		synopsis: "<" + kinds + "> <name> [--for " + strings.Join(model.Harnesses, "|") + "] [--dry-run] [--force]",
 		Summary:  "put one into a harness for this user (default " + model.Harnesses[0] + "); --force replaces a different one",
 		min:      2, max: 2, flags: []string{"context", "for", "dry-run", "force"}, Run: installCommand,
@@ -24,7 +24,7 @@ func itemCommands() []Command {
 
 func listCommand(kind string) Command {
 	return Command{
-		Name: kind + "s", Group: "Items", Summary: "every " + kind + " the context repo stores", flags: []string{"context"},
+		Name: kind + "s", Group: "Skills, agents and plugins", Summary: "every " + kind + " the context repo stores", flags: []string{"context"},
 		Run: func(_ []string, f Flags) error {
 			dir, err := requireContextDir(f)
 			if err != nil {

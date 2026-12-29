@@ -5,21 +5,22 @@ import (
 	"constellation/internal/service/graph"
 	"constellation/internal/service/query"
 	"constellation/internal/service/workspace"
+	"constellation/internal/shared"
 )
 
 func upkeepCommands() []Command {
 	return []Command{
-		{Name: "init", Group: "Upkeep", synopsis: "<dir> [--force]", Summary: "create a context repo and point this user at it",
+		{Name: "init", Group: "Setup", synopsis: "<dir> [--force]", Summary: "create a context repo and point this user at it",
 			min: 1, max: 1, flags: []string{"force"}, Run: initCommand},
-		{Name: "check", Group: "Upkeep", Summary: "report unreadable, unusable and missing files; exit 1 if any",
+		{Name: "check", Group: "Setup", Summary: "report unreadable, unusable and missing files; exit 1 if any",
 			flags: contextOnly, Run: checkCommand},
-		{Name: "reindex", Group: "Upkeep", Summary: "rebuild the search index (questions already do when files change)",
+		{Name: "reindex", Group: "Setup", Summary: "rebuild the search index (questions already do when files change)",
 			flags: contextOnly, Run: func(_ []string, f Flags) error { return answer(f, (*query.Index).Reindex) }},
-		{Name: "graph index", Group: "Upkeep", synopsis: "[repo...]", Summary: "index the code and store who calls whom; can take minutes",
+		{Name: "graph index", Group: "Setup", synopsis: "[repo...]", Summary: "index the code and store who calls whom; can take minutes",
 			max: -1, flags: contextOnly, Run: graphIndexCommand},
-		{Name: "graph status", Group: "Upkeep", Summary: "code graph binary, last index and link count",
+		{Name: "graph status", Group: "Setup", Summary: "code graph binary, last index and link count",
 			flags: contextOnly, Run: graphStatusCommand},
-		{Name: "version", Group: "Upkeep", Summary: "the release, and the schema of the answers and files", Run: versionCommand},
+		{Name: "version", Group: "Setup", Summary: "the release, and the schema of the answers and files", Run: versionCommand},
 	}
 }
 
@@ -28,7 +29,14 @@ func initCommand(args []string, f Flags) error {
 	if err != nil {
 		return err
 	}
-	return printJSON(map[string]string{"context": dir})
+	return printJSON(struct {
+		Context string   `json:"context"`
+		Next    []string `json:"next"`
+	}{dir, []string{
+		shared.CLIName + " help files",
+		shared.CLIName + " check",
+		shared.CLIName + " graph index",
+	}})
 }
 
 func checkCommand(_ []string, f Flags) error {
