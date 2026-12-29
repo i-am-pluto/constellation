@@ -1,13 +1,166 @@
 # Constellation
 
-A plugin for Claude Code and omp that keeps your software estate (apps, links, owners, decisions) as markdown in
-git and answers questions about it inside your coding session.
+`cstl` answers which apps exist, who owns them and who calls whom. The answers come from a context repo (markdown
+with YAML frontmatter in git), a local SQLite index and the code graph. Any agent that can run a shell command can
+use it; so can you.
 
-Milestone 1 of 7 is built: list, search, "what calls X?", and the code graph. Onboarding, the board, connectors
-and loops are not built yet.
+## Requirements
 
-- [`plugin/`](plugin/README.md): install and use.
-- [`docs/plugin/design.md`](docs/plugin/design.md) ([page](docs/plugin/design.html)): the design and the plan.
-- [`docs/plugin/spike-results.md`](docs/plugin/spike-results.md): what was tried in each host before building.
+- Node 24 or later, as `node` on PATH.
+- For the code graph only: codebase-memory-mcp **0.13.0**, with `CSTL_CBM_BIN` set to the binary (or
+  `codebase-memory-mcp` on PATH). Do not run its `install` command.
+
+## Install
+
+```sh
+npm install         # also builds dist/cli.js
+npm link            # puts `cstl` on PATH
+cstl init ~/team-context
+cstl check
+```
+
+`init` records the context repo for your user. `--context <dir>`, `CSTL_CONTEXT` or a `workspace.yml` above the
+current directory override it.
+
+## Use from an agent
+
+Add this to the instructions your agent reads (`AGENTS.md`, `CLAUDE.md`, ...):
+
+```markdown
+Before changing how apps talk to each other, or to find an app's owners, docs or logs, run `cstl`:
+`cstl here` (the app you are in), `cstl links <name> --direction in` (what calls it), `cstl app <name>`,
+`cstl apps`, `cstl search <words>`. For work items: `cstl tasks`, `cstl task move <id> <status>` to claim one
+before starting and to hand it over after (`--note "<what was done>"`). Columns vary: see `cstl statuses`. `cstl help` lists everything.
+```
+
+Every command prints one compact JSON value and takes no input. An unknown name answers `{"found":false}` with
+suggestions, `notes` says what an answer may be missing, and `repos` gives the directory of each repo cited as
+evidence. A usage mistake says what was wrong, on stderr with exit code 1.
+
+## Tasks
+
+One file per task, `tasks/<id>.md`, shared through git. Frontmatter: `title`, `status` (a column of the board;
+none means the first) and `apps`; the body holds the description and notes.
+
+```sh
+cstl task add "Add idempotency keys" --app orders --body "POST /v1/charges retries double charge"
+cstl tasks                        # open tasks; --status done|all, --app orders
+cstl task move T-1 in_progress    # claims it
+cstl task move T-1 review --note "PR 12"
+```
+
+### Columns
+
+The board starts with `todo`, `in_progress`, `review`, `done` and `rejected` (the last two closed, so `cstl tasks`
+leaves them out). Make it yours:
+
+```sh
+cstl status add qa --before done
+cstl status rename review code_review     # its tasks move along
+cstl status edit qa --before code_review
+cstl status remove rejected --to done
+cstl statuses
+```
+
+The commands write `statuses` to `workspace.yml`, so the team shares the board. Editing it by hand works too:
+
+```yaml
+statuses: [backlog, doing, { name: shipped, closed: true }]
+```
+
+Claiming is atomic on one machine. Two people on different machines can still claim the same task until they
+pull each other's commits.
+
+## Code graph
+
+List each app's repository in `workspace.yml`, then index:
+
+```yaml
+repos:
+  orders: { path: ~/code/orders }
+  web-checkout: { path: ~/code/web-checkout }
+```
+
+```sh
+cstl graph index
+cstl links orders --direction in
+```
+
+The line cited for a link found in code is where the calling function starts, not the call itself. Calls between
+apps that share one repo are not detected; write those links in the app files.
+
+## File format
+
+One app per file, `apps/<name>.md`; `name` must equal the file name. A link is written in the **source** app's
+file: `to: payments` in `orders.md` means orders calls payments. `decisions/*.md` and `tasks/*.md` are searched
+too.
+
+```markdown
+---
+name: orders
+aliases: [order-service]
+repo: orders
+description: Accepts and tracks customer orders
+owners: [checkout-team]
+docs:
+  - title: Orders runbook
+    url: https://example.com/orders-runbook
+links:
+  - to: payments
+    via: HTTP POST /v1/charges
+    evidence:
+      - { repo: orders, path: app.py, line: 11 }
+    skills:
+      - { do: call, skill: charges-client, when: writing code that calls payments }
+      - { do: debug, skill: trace-checkout, when: a charge fails or times out }
+connections:
+  - role: logs
+    kind: http
+    use: opensearch
+    info: { index: "orders-*", correlate: trace_id }
+    auth: env:OPENSEARCH_TOKEN
+    read: ["GET /orders-*/_search"]
+    skills:
+      - { do: query, skill: opensearch-errors, when: searching orders errors }
+facts:
+  - fact: orders calls payments at POST /v1/charges
+    by: agent
+    confidence: 0.8
+    evidence:
+      - { repo: orders, path: app.py, line: 11, hash: 9c1e44ab }
+---
+# Orders
+
+Keeps the order state machine.
+```
+
+- Only `name` is required in an app. A link needs `to`; a connection needs `role` and `use`.
+- Defaults: `by: person` (or `scanner`, `agent`), `status: current` (or `stale`, `disputed`), link
+  `type: calls`, empty lists.
+- `auth` names an environment variable as `env:NAME`. Never put a secret in these files.
+- `path` is the app's subdirectory when several apps share a repo.
+
+## Develop
+
+```sh
+npm install
+npm test
+npm run typecheck
+npm run build
+```
+
+Source layout, under `src/`:
+
+| Directory | Holds |
+|---|---|
+| `constants.ts` | names, file names and environment variables shared across modules |
+| `cli/` | one entry per command, help and usage errors, JSON output |
+| `context/` | reading, parsing and writing the context repo |
+| `store/` | the SQLite index |
+| `queries/` | list, get, links and search over the index |
+| `tasks/` | the task board |
+| `graph/` | codebase-memory-mcp |
+| `legacy/` | export of the previous app's graph |
+| `shared/` | errors, hashing, redaction |
 
 The earlier Python app (web UI, chat, board) is at git tag `python-app`.
