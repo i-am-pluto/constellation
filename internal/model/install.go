@@ -8,6 +8,7 @@ type InstallRequest struct {
 // Result is what was done. A dry run of a folder shows what would be written, what of it can run,
 // and what would be lost.
 type InstallResult struct {
+	Context    string   `json:"context"`
 	Kind       string   `json:"kind"`
 	Name       string   `json:"name"`
 	For        string   `json:"for"`

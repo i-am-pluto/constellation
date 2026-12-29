@@ -78,6 +78,10 @@ func dispatch(argv []string) error {
 	if c == nil {
 		return unknownCommand(commands, words[0])
 	}
+	// A permission rule matches how the line starts, such as `cstl install`, so nothing may come before the command.
+	if name := strings.Fields(c.Name); !slices.Equal(argv[:len(name)], name) {
+		return fmt.Errorf("the command comes first, before any option or \"--\"\n%s", c.Usage())
+	}
 	if err := c.Validate(args, f); err != nil {
 		return err
 	}

@@ -153,7 +153,7 @@ func TestConnectorSkillCannotLeaveSkillsDirectory(t *testing.T) {
 	}
 }
 
-func TestResolveContextDirOrder(t *testing.T) {
+func TestUserConfigBeatsAncestorWorkspace(t *testing.T) {
 	root := t.TempDir()
 	nested := filepath.Join(root, "tree/sub")
 	if err := os.MkdirAll(nested, 0o755); err != nil {
@@ -166,8 +166,8 @@ func TestResolveContextDirOrder(t *testing.T) {
 	for _, c := range []struct{ name, flag, env, xdg, cwd, want string }{
 		{"flag", at("from-flag"), at("from-env"), at("config"), nested, at("from-flag")},
 		{"environment", "", at("from-env"), at("config"), nested, at("from-env")},
-		{"workspace above cwd", "", "", at("config"), nested, at("tree")},
-		{"user config", "", "", at("config"), root, at("from-config")},
+		{"user config over a workspace above cwd", "", "", at("config"), nested, at("from-config")},
+		{"workspace above cwd without a config", "", "", "", nested, at("tree")},
 		{"nothing", "", "", "", root, ""},
 	} {
 		t.Setenv(model.EnvContext, c.env)

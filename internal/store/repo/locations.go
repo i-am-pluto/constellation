@@ -58,8 +58,8 @@ func configuredContext() string {
 	return resolveFrom(filepath.Dir(file), config.Context)
 }
 
-// ResolveContextDir takes, in order: `--context`, `CSTL_CONTEXT`, a `workspace.yml` at or above cwd,
-// the user config. "" when there is none.
+// ResolveContextDir takes, in order: `--context`, `CSTL_CONTEXT`, the user config, a `workspace.yml` at or above cwd.
+// The config comes first so that a directory cannot take over the context. "" when there is none.
 func ResolveContextDir(flag, cwd string) string {
 	explicit := flag
 	if explicit == "" {
@@ -68,12 +68,15 @@ func ResolveContextDir(flag, cwd string) string {
 	if explicit != "" {
 		return resolveFrom(cwd, explicit)
 	}
+	if configured := configuredContext(); configured != "" {
+		return configured
+	}
 	for dir := filepath.Clean(cwd); ; dir = filepath.Dir(dir) {
 		if HasWorkspaceFile(dir) {
 			return dir
 		}
 		if dir == filepath.Dir(dir) {
-			return configuredContext()
+			return ""
 		}
 	}
 }

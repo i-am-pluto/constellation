@@ -76,7 +76,7 @@ func (s *sandbox) assertNoCalls() {
 func TestSkillIsCopiedWholeAndADryRunWritesNothing(t *testing.T) {
 	s := installSandbox(t)
 	s.writeMode("ctx/skills/charges-client/run.sh", "echo", 0o755)
-	s.assertStatus("installed", "skill", "charges-client", "--dry-run")
+	s.assertStatus("would_install", "skill", "charges-client", "--dry-run")
 	if s.exists(skillTarget) {
 		t.Error("a dry run wrote the skill")
 	}
@@ -327,4 +327,23 @@ func TestFailedReplaceKeepsTheOldOneAndLeavesNoWorkFolder(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != "charges-client" {
 		t.Errorf("skills folder = %v, %v", entries, err)
 	}
+}
+
+func TestDryRunStatus(t *testing.T) {
+	s := installSandbox(t)
+	check := func(status string, args ...string) {
+		t.Helper()
+		got := decode[struct{ Status, Note, Context string }](s, append(append([]string{"install"}, args...), "--dry-run")...)
+		if got.Status != status || got.Note != "" || got.Context != s.context {
+			t.Errorf("install %v --dry-run = %+v, want status %q, no note and context %q", args, got, status, s.context)
+		}
+	}
+	check("would_install", "skill", "charges-client")
+	check("would_install", "agent", "triager")
+	check("would_run", "plugin", "public")
+	s.ok("install", "agent", "triager")
+	check("unchanged", "agent", "triager")
+	s.write(".claude/agents/triager.md", "mine")
+	check("would_replace", "agent", "triager", "--force")
+	s.assertNoCalls()
 }

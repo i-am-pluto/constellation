@@ -47,7 +47,7 @@ func checkCommand(_ []string, f Flags) error {
 	if err != nil {
 		return err
 	}
-	if err := printJSON(map[string]any{"problems": problems}); err != nil {
+	if err := printJSON(map[string]any{"context": dir, "problems": problems}); err != nil {
 		return err
 	}
 	if len(problems) > 0 {

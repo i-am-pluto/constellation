@@ -21,8 +21,9 @@ cstl check
 
 For another machine, `./build.sh` writes Linux and macOS binaries to `dist/`; copy one onto its PATH as `cstl`.
 
-`init` records the context repo for your user. `--context <dir>`, `CSTL_CONTEXT` or a `workspace.yml` above the
-current directory override it.
+`init` records the context repo for your user. The first of these wins: `--context <dir>`, `CSTL_CONTEXT`, the
+recorded one, a `workspace.yml` at or above the current directory. So a checked-out directory cannot take over the
+context of a user who ran `init`. `here`, `check` and `install` answers say which one was used, in `context`.
 
 ## Use from an agent
 
@@ -37,6 +38,9 @@ Before changing how apps talk to each other, or to find an app's owners or docs,
 `cstl apps`, `cstl search <words>`. For work items: `cstl tasks`, `cstl task move <id> <status>` to claim one
 before starting and to hand it over after (`--note "<what was done>"`). Columns vary: see `cstl statuses`. `cstl help` lists everything.
 ```
+
+The command comes first: options go after it (`cstl install ... --context <dir>`), so a permission rule on how a
+line starts, such as `cstl install`, cannot be bypassed. Only `--help` may come before it.
 
 Every command prints one compact JSON value and takes no input. An unknown name answers `{"found":false}` with
 suggestions, `notes` says what an answer may be missing, and `repos` gives the directory of each repo cited as
@@ -76,6 +80,8 @@ cstl skills                                # also: agents, plugins
 cstl install agent triager                 # --for omp; default claude
 cstl install plugin superpowers --dry-run  # shows the files or command, changes nothing
 ```
+
+A dry run answers `status` `would_install`, `would_replace` or `would_run` (or `unchanged`).
 
 `install` is for this user, not one project. It never replaces something different without `--force`. An agent
 gets the settings under its harness's key; with no `tools` there it can use all tools. Stored plugins install into

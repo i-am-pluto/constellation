@@ -43,6 +43,7 @@ func locate(directory string, dirs map[string]string) (key, path string, ok bool
 
 // Here says which app a directory belongs to.
 func (x *Index) Here(directory string) (out model.Here, err error) {
+	out.Context = x.ContextDir
 	err = x.Snapshot(func() error {
 		key, path, ok := locate(directory, repo.RepoDirs(x.ContextDir))
 		apps, err := x.Apps()

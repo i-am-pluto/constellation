@@ -215,9 +215,15 @@ func place(request model.InstallRequest, result model.InstallResult, state strin
 			return nil, err
 		}
 	}
-	result.Status, result.Note = "replaced", newNote
-	if state == absent {
-		result.Status = "installed"
+	switch {
+	case request.DryRun && state == absent:
+		result.Status = "would_install"
+	case request.DryRun:
+		result.Status = "would_replace"
+	case state == absent:
+		result.Status, result.Note = "installed", newNote
+	default:
+		result.Status, result.Note = "replaced", newNote
 	}
 	return &result, nil
 }
@@ -294,9 +300,10 @@ func runPluginInstall(request model.InstallRequest, plugin model.PublishedPlugin
 			return nil, err
 		}
 	}
-	result := &model.InstallResult{Kind: request.Kind, Name: request.Name, For: request.Harness, Status: "ran", Command: command}
+	result := &model.InstallResult{Context: request.ContextDir, Kind: request.Kind, Name: request.Name, For: request.Harness,
+		Status: "ran", Command: command}
 	if request.DryRun {
-		result.DryRun = true
+		result.DryRun, result.Status = true, "would_run"
 		return result, nil
 	}
 	if _, err := runHarness(command); err != nil {
@@ -321,7 +328,7 @@ func Install(request model.InstallRequest) (*model.InstallResult, error) {
 }
 
 func newResult(request model.InstallRequest, dir string) model.InstallResult {
-	return model.InstallResult{Kind: request.Kind, Name: request.Name, For: request.Harness, DryRun: request.DryRun,
+	return model.InstallResult{Context: request.ContextDir, Kind: request.Kind, Name: request.Name, For: request.Harness, DryRun: request.DryRun,
 		Target: filepath.Join(harnessDir(request.Harness), dir, request.Name)}
 }
 

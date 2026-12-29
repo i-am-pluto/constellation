@@ -139,3 +139,32 @@ func TestCheckNamesListedSkillsThatHaveNoFile(t *testing.T) {
 	}
 	s.ok("check")
 }
+
+func TestCommandMustComeFirst(t *testing.T) {
+	s := installSandbox(t)
+	s.failsAll([]mistake{
+		{`the command comes first.*\n.*usage: cstl install`, []string{"--context", s.context, "install", "skill", "charges-client"}},
+		{`the command comes first`, []string{"--context=" + s.context, "install", "skill", "charges-client"}},
+		{`the command comes first`, []string{"--", "install", "skill", "charges-client"}},
+		{`the command comes first`, []string{"--force", "install", "plugin", "public"}},
+		{`the command comes first`, []string{"graph", "--context", s.context, "index"}},
+	})
+	if s.exists(".claude") {
+		t.Error("something was written")
+	}
+	s.assertNoCalls()
+	for _, args := range [][]string{{"--help", "install"}, {"-h", "install"}} {
+		assertContains(t, s.ok(args...), "usage: cstl install")
+	}
+}
+
+func TestAnswersNameTheContext(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/workspace.yml", s.read("ctx/workspace.yml"))
+	for _, command := range []string{"here", "check"} {
+		got := decode[struct{ Context string }](s, command).Context
+		if got != s.context {
+			t.Errorf("%s: context = %q, want %q", command, got, s.context)
+		}
+	}
+}

@@ -19,9 +19,10 @@ type AppAnswer struct {
 }
 
 type Here struct {
-	App   *string  `json:"app"`
-	Repo  *string  `json:"repo"`
-	Notes []string `json:"notes"`
+	Context string   `json:"context"`
+	App     *string  `json:"app"`
+	Repo    *string  `json:"repo"`
+	Notes   []string `json:"notes"`
 }
 
 type HowEntry struct {
