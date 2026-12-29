@@ -42,9 +42,18 @@ before starting and to hand it over after (`--note "<what was done>"`). Columns 
 The command comes first: options go after it (`cstl install ... --context <dir>`), so a permission rule on how a
 line starts, such as `cstl install`, cannot be bypassed. Only `--help` may come before it.
 
-Every command prints one compact JSON value and takes no input. An unknown name answers `{"found":false}` with
-suggestions, `notes` says what an answer may be missing, and `repos` gives the directory of each repo cited as
-evidence. A usage mistake says what was wrong, on stderr with exit code 1.
+Every command prints one compact JSON value and takes no input. An answer that found nothing is `{"found":false}`
+with a `reason`:
+
+| `reason` | Means |
+|---|---|
+| `unknown_app` | no app has this name or alias; see `suggestions`, or `apps` when nothing is close |
+| `file_broken` | the app's `file` cannot be read or parsed; `cstl check` says why |
+| `role_not_recorded` | nobody wrote it down: look in `app_dir`, then add it to `record_in`. `recorded_for` lists apps that have the role |
+| `app_not_linked` | both exist and no link between them is recorded |
+| `unknown_target` | `how`'s second argument is neither a role nor an app; see `suggestions` |
+
+`notes` says what an answer may be missing, and `repos` gives the directory of each repo cited as evidence. A usage mistake says what was wrong, on stderr with exit code 1.
 
 ## Skills
 

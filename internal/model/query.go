@@ -68,13 +68,32 @@ type How struct {
 	Repos   map[string]string `json:"repos"`
 }
 
+// Why a question found nothing.
+const (
+	ReasonUnknownApp      = "unknown_app"
+	ReasonFileBroken      = "file_broken"
+	ReasonRoleNotRecorded = "role_not_recorded"
+	ReasonAppNotLinked    = "app_not_linked"
+	ReasonUnknownTarget   = "unknown_target"
+)
+
+// NoMatch is an app that was found, with nothing recorded for what was asked of it.
 type NoMatch struct {
-	Found bool     `json:"found"`
-	App   string   `json:"app"`
-	Asked string   `json:"asked"`
-	Roles []string `json:"roles"`
-	Links []string `json:"links"`
-	Notes []string `json:"notes"`
+	Found  bool   `json:"found"`
+	App    string `json:"app"`
+	Asked  string `json:"asked"`
+	Reason string `json:"reason"`
+	// File is the broken one, when that is the reason.
+	File        string   `json:"file,omitempty"`
+	Suggestions []string `json:"suggestions,omitempty"`
+	// RecordedFor is the apps that do have the role.
+	RecordedFor []string `json:"recorded_for,omitempty"`
+	// AppDir is where to look for the answer and RecordIn the file to add it to.
+	AppDir   string   `json:"app_dir,omitempty"`
+	RecordIn string   `json:"record_in,omitempty"`
+	Roles    []string `json:"roles"`
+	Links    []string `json:"links"`
+	Notes    []string `json:"notes"`
 }
 
 // LinkRow is one link between two apps, written in a file or found in the code.
@@ -98,9 +117,13 @@ type LinkAnswer struct {
 }
 
 type NotFound struct {
-	Found       bool     `json:"found"`
-	Asked       string   `json:"asked"`
+	Found  bool   `json:"found"`
+	Asked  string `json:"asked"`
+	Reason string `json:"reason"`
+	File   string `json:"file,omitempty"`
+	// Apps is every app, when there is nothing closer to suggest.
 	Suggestions []string `json:"suggestions"`
+	Apps        []string `json:"apps,omitempty"`
 	Notes       []string `json:"notes"`
 }
 

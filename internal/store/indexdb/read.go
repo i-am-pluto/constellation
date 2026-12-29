@@ -82,3 +82,10 @@ func (d *DB) BrokenFiles() (n int, err error) {
 	err = d.db.QueryRow("SELECT COUNT(DISTINCT file) FROM problems").Scan(&n)
 	return n, err
 }
+
+// HasProblem says whether the file had a problem when indexed.
+func (d *DB) HasProblem(file string) (bool, error) {
+	var found bool
+	err := d.db.QueryRow("SELECT EXISTS (SELECT 1 FROM problems WHERE file = ?)", file).Scan(&found)
+	return found, err
+}

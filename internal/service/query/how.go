@@ -117,8 +117,12 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	if ws == nil {
 		notes = append(notes, brokenWorkspaceNote)
 	}
+	if err != nil {
+		return nil, err
+	}
 	if len(matches) == 0 {
-		return &model.NoMatch{Found: false, App: app, Asked: target, Roles: rolesOf(stored), Links: targetsOf(links), Notes: notes}, err
+		miss := &model.NoMatch{Found: false, App: app, Asked: target, Roles: rolesOf(stored), Links: targetsOf(links), Notes: notes}
+		return miss, x.explain(miss, names, stored, ws)
 	}
 	var evidence []model.Evidence
 	for _, m := range matches {

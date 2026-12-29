@@ -3,6 +3,7 @@ package query
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -133,7 +134,28 @@ func (x *Index) notes() ([]string, error) {
 	return notes, err
 }
 
+// brokenAppFile is the path of the app file `name` would be in, when that file could not be used.
+func (x *Index) brokenAppFile(name string) (string, error) {
+	file := model.AppsDir + "/" + normalize(name) + model.MarkdownExt
+	broken, err := x.HasProblem(file)
+	if !broken || err != nil {
+		return "", err
+	}
+	return filepath.Join(x.ContextDir, file), nil
+}
+
 func (x *Index) notFound(asked string, names AppNames) (*model.NotFound, error) {
-	notes, err := x.notes()
-	return &model.NotFound{Asked: asked, Suggestions: names.Suggest(asked), Notes: notes}, err
+	out := &model.NotFound{Asked: asked, Reason: model.ReasonUnknownApp, Suggestions: names.Suggest(asked)}
+	var err error
+	if out.File, err = x.brokenAppFile(asked); err != nil {
+		return nil, err
+	}
+	if out.File != "" {
+		out.Reason = model.ReasonFileBroken
+	}
+	if len(out.Suggestions) == 0 {
+		out.Apps = names.slugs
+	}
+	out.Notes, err = x.notes()
+	return out, err
 }

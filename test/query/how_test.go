@@ -2,6 +2,7 @@ package query_test
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -92,6 +93,7 @@ func TestHowMatchesATargetWithoutAnAppFileWhateverTheCase(t *testing.T) {
 func TestHowWithNoMatchSaysWhatTheAppHas(t *testing.T) {
 	x := setup(t, nil)
 	want(t, answered[*model.NoMatch](t)(x.How("orders", "metrics")), &model.NoMatch{Found: false, App: "orders", Asked: "metrics",
+		Reason: "role_not_recorded", AppDir: filepath.Join(x.ContextDir, "../orders"), RecordIn: filepath.Join(x.ContextDir, "apps/orders.md"),
 		Roles: []string{"logs"}, Links: []string{"payments"}, Notes: []string{noGraphNote}})
 	answered[*model.NotFound](t)(x.How("ordres", "logs"))
 }
@@ -104,5 +106,40 @@ func TestHowLinkReturnsInfo(t *testing.T) {
 	want(t, links(t, x, "hub", "out").Links[0].Info, "reads /api/outcomes")
 	if !hasHit(search(t, x, "outcomes"), "hub") {
 		t.Error("link info is not searched")
+	}
+}
+
+func TestMissReasons(t *testing.T) {
+	x := setup(t, files{
+		"apps/hub.md":        "---\nname: hub\nrepo: orders\npath: web\nconnections:\n  - { role: logs, use: l }\n---\n",
+		"apps/job-hunter.md": "---\nname: job-hunter\nconnections:\n  - { role: database, use: pg }\n---\n",
+		"apps/crm.md":        "---\nname: [broken\n---\n",
+	})
+	miss := func(target string) *model.NoMatch { return answered[*model.NoMatch](t)(x.How("hub", target)) }
+
+	notRecorded := miss("Database")
+	want(t, []any{notRecorded.Reason, notRecorded.RecordedFor, notRecorded.RecordIn, notRecorded.AppDir}, []any{"role_not_recorded",
+		[]string{"job-hunter"}, filepath.Join(x.ContextDir, "apps/hub.md"), filepath.Join(x.ContextDir, "../orders/web")})
+
+	typo := miss("databse")
+	want(t, typo.Reason, "unknown_target")
+	want(t, typo.Suggestions[0], "database")
+	if nothing := miss("zzz"); !slices.Contains(nothing.Suggestions, "logs") {
+		t.Errorf("no roles to choose from in %v", nothing.Suggestions)
+	}
+
+	want(t, miss("job-hunter").Reason, "app_not_linked")
+
+	for _, broken := range []*model.NoMatch{miss("crm")} {
+		want(t, []any{broken.Reason, broken.File}, []any{"file_broken", filepath.Join(x.ContextDir, "apps/crm.md")})
+	}
+	asApp := answered[*model.NotFound](t)(x.How("crm", "logs"))
+	want(t, []any{asApp.Reason, asApp.File}, []any{"file_broken", filepath.Join(x.ContextDir, "apps/crm.md")})
+
+	unknown := answered[*model.NotFound](t)(x.GetApp("zzz"))
+	want(t, unknown.Reason, "unknown_app")
+	want(t, unknown.Apps, []string{"hub", "job-hunter", "orders", "payments", "web-checkout"})
+	if near := answered[*model.NotFound](t)(x.GetApp("ordres")); near.Apps != nil {
+		t.Errorf("apps listed despite suggestions: %v", near.Apps)
 	}
 }
