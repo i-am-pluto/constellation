@@ -127,11 +127,7 @@ func (x *Index) notes() ([]string, error) {
 	if badFiles > 0 {
 		notes = append(notes, fmt.Sprintf("%d files have errors; run %s check", badFiles, shared.CLIName))
 	}
-	indexed, err := x.GraphIndexedAt()
-	if indexed == "" {
-		notes = append(notes, "code graph never indexed; run "+shared.CLIName+" graph index")
-	}
-	return notes, err
+	return notes, nil
 }
 
 // brokenAppFile is the path of the app file `name` would be in, when that file could not be used.

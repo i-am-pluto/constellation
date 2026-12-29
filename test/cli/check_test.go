@@ -18,8 +18,9 @@ func TestCheckReports(t *testing.T) {
 		}, []string{`apps/x.md","message":"conections: `, `links\[0\]\.pth: `, `connections\[0\]\.raed: `, `workspace.yml","message":"status: `,
 			`connectors\.opensearch\.skills\[0\]\.wen: `}},
 		"dangling_link": {map[string]string{
-			"apps/x.md": app("x", "links: [{ to: ghost }, { to: Order-Service }]\n"),
-		}, []string{`apps/x.md","message":"links\[0\]\.to: `}},
+			"apps/x.md":      app("x", "links: [{ to: ghost }, { to: Order-Service }]\n"),
+			"+workspace.yml": "connectors: { opensearch: { app: nowhere } }\n",
+		}, []string{`workspace.yml","message":"connectors\.opensearch\.app: `, `apps/x.md","message":"links\[0\]\.to: `}},
 		"duplicate_alias": {map[string]string{
 			"apps/x.md": app("x", "aliases: [shared, payments]\n"),
 			"apps/y.md": app("y", "aliases: [Shared]\n"),

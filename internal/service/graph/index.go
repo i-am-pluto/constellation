@@ -199,11 +199,21 @@ func Index(x *query.Index, run codegraph.Exec, only []string) (result model.Grap
 		return result, err
 	}
 	r.findDirs()
+	// Read before indexing, so a commit made meanwhile shows as stale.
+	heads, err := x.GraphHeads()
+	if err != nil {
+		return result, err
+	}
+	for _, key := range r.wanted {
+		if dir, ok := r.dirs[key]; ok {
+			heads[key] = repo.Head(dir)
+		}
+	}
 	r.indexRepos()
 	r.linkRepos()
 	raw := r.queryLinks()
 	if len(r.failed) == 0 {
-		if err := x.SaveGraphLinks(r.appLinks(raw), time.Now()); err != nil {
+		if err := x.SaveGraphLinks(r.appLinks(raw), time.Now(), heads); err != nil {
 			return result, err
 		}
 	}

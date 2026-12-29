@@ -1,6 +1,8 @@
 package query_test
 
 import (
+	"encoding/json"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -94,7 +96,7 @@ func TestHowWithNoMatchSaysWhatTheAppHas(t *testing.T) {
 	x := setup(t, nil)
 	want(t, answered[*model.NoMatch](t)(x.How("orders", "metrics")), &model.NoMatch{Found: false, App: "orders", Asked: "metrics",
 		Reason: "role_not_recorded", AppDir: filepath.Join(x.ContextDir, "../orders"), RecordIn: filepath.Join(x.ContextDir, "apps/orders.md"),
-		Roles: []string{"logs"}, Links: []string{"payments"}, Notes: []string{noGraphNote}})
+		Roles: []string{"logs"}, Links: []string{"payments"}, Notes: []string{}})
 	answered[*model.NotFound](t)(x.How("ordres", "logs"))
 }
 
@@ -141,5 +143,38 @@ func TestMissReasons(t *testing.T) {
 	want(t, unknown.Apps, []string{"hub", "job-hunter", "orders", "payments", "web-checkout"})
 	if near := answered[*model.NotFound](t)(x.GetApp("ordres")); near.Apps != nil {
 		t.Errorf("apps listed despite suggestions: %v", near.Apps)
+	}
+}
+
+func TestNoGraphNoteElsewhere(t *testing.T) {
+	x := setup(t, nil)
+	apps, err1 := x.ListApps()
+	here, err2 := x.Here(x.ContextDir)
+	logs, err3 := x.How("orders", "logs")
+	out, err := json.Marshal([]any{apps, here, search(t, x, "orders"), logs})
+	if err := errors.Join(err, err1, err2, err3); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "graph") {
+		t.Errorf("answers talk about the code graph: %s", out)
+	}
+	want(t, how(t, x, "web-checkout", "orders").Coverage.Graph, "never")
+	want(t, answered[*model.AppAnswer](t)(x.GetApp("orders")).Coverage.Graph, "never")
+}
+
+func TestConnectorAppCountsAsLink(t *testing.T) {
+	x := setup(t, files{
+		"apps/pulse.md":  "---\nname: pulse\nconnections:\n  - { role: metrics, use: beacon }\n---\n",
+		"apps/notes.md":  "---\nname: notes\nconnections:\n  - { role: runtime, use: beacon, info: POST /api/ingest }\n---\n",
+		"+workspace.yml": "connectors: { beacon: { app: Pulse }, opensearch: {} }\n",
+	})
+	in := links(t, x, "pulse", "in").Links
+	if len(in) != 1 || in[0].From != "notes" || in[0].To != "pulse" || in[0].Info != "POST /api/ingest" {
+		t.Fatalf("links into pulse = %+v", in)
+	}
+	want(t, how(t, x, "notes", "pulse").Matches[0].Edge, "link")
+	saveGraph(t, x, codeLink("notes", "pulse", 3))
+	if merged := links(t, x, "notes", "out").Links; len(merged) != 1 || len(merged[0].Evidence) != 1 {
+		t.Errorf("code evidence is not on the same link: %+v", merged)
 	}
 }

@@ -21,7 +21,6 @@ import (
 
 const (
 	recordedPrefix = "cstl-rec00000-"
-	noGraphNote    = "code graph never indexed; run cstl graph index"
 )
 
 func recording(t *testing.T, name string) string {
@@ -248,9 +247,7 @@ func TestOneRepoFailingKeepsThePreviousLinks(t *testing.T) {
 func TestFailedFirstRunLeavesTheGraphNeverIndexed(t *testing.T) {
 	_, x := shop(t)
 	want(t, indexGraph(t, x, newReplay(t, x, "orders").exec).Links, 0)
-	if notes := callsToOrders(t, x).Notes; !slices.Contains(notes, noGraphNote) {
-		t.Errorf("notes = %v", notes)
-	}
+	want(t, coverage(t, x).Graph, "never")
 }
 
 func TestRepoWithoutAPathFails(t *testing.T) {
@@ -338,9 +335,7 @@ func TestSharedDatabaseDoesNotMixGraphs(t *testing.T) {
 		t.Fatal(err)
 	}
 	answer := callsToOrders(t, open(t, dir))
-	if !slices.Contains(answer.Notes, noGraphNote) {
-		t.Errorf("notes = %v", answer.Notes)
-	}
+	want(t, answer.Coverage.Graph, "never")
 	for _, l := range answer.Links {
 		if l.FoundIn != "file" {
 			t.Errorf("link from another context: %+v", l)
@@ -421,4 +416,48 @@ func TestCrashingOrGarbageBinaryKeepsThePreviousLinks(t *testing.T) {
 		}
 		want(t, incoming(t, x), []string{"web-checkout calls graph web-checkout/app.py:4"})
 	}
+}
+
+func coverage(t *testing.T, x *query.Index) model.Coverage {
+	t.Helper()
+	return *callsToOrders(t, x).Coverage
+}
+
+func TestCoverageStaleAfterCommit(t *testing.T) {
+	root, x := shop(t)
+	commit := func(sha string) {
+		for name, text := range map[string]string{".git/HEAD": "ref: refs/heads/main\n", ".git/refs/heads/main": sha + "\n"} {
+			file := filepath.Join(root, "orders", name)
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(t, file, text)
+		}
+	}
+	commit("aaaa")
+	want(t, coverage(t, x), model.Coverage{Graph: "never"})
+
+	indexGraph(t, x, newReplay(t, x, "").exec)
+	if got := coverage(t, x); got.Graph != "fresh" || got.IndexedAt == "" || got.StaleRepos != nil {
+		t.Errorf("coverage = %+v", got)
+	}
+
+	commit("bbbb")
+	if got := coverage(t, x); got.Graph != "stale" || !slices.Equal(got.StaleRepos, []string{"orders"}) {
+		t.Errorf("coverage after a commit = %+v", got)
+	}
+
+	// Indexing only the other repo leaves this one as old as it was.
+	if _, err := Index(x, newReplay(t, x, "").exec, []string{"web-checkout"}); err != nil {
+		t.Fatal(err)
+	}
+	want(t, coverage(t, x).StaleRepos, []string{"orders"})
+
+	// A packed ref is the same commit.
+	indexGraph(t, x, newReplay(t, x, "").exec)
+	if err := os.Remove(filepath.Join(root, "orders/.git/refs/heads/main")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(root, "orders/.git/packed-refs"), "# pack-refs\nbbbb refs/heads/main\n")
+	want(t, coverage(t, x).Graph, "fresh")
 }

@@ -33,6 +33,7 @@ Questions:
 <name> is an app name or alias. An unknown one answers {"found":false} with suggestions.
 "reason" says why nothing was found. "role_not_recorded" means nobody wrote it down: look in "app_dir", then add
 it to "record_in".
+"coverage" says whether links found in code are all there: "graph" is never, stale or fresh.
 "notes" in an answer says what it may be missing. "repos" gives the directory of each repo cited in "evidence".
 
 Tasks:

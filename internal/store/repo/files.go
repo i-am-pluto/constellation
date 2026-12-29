@@ -51,7 +51,7 @@ func ListContextMarkdown(contextDir, subdir string) ([]string, error) {
 }
 
 // Raise when files are read differently, so an index built by an older version is rebuilt.
-const parserVersion = "5"
+const parserVersion = "6"
 
 // Fingerprint changes whenever a file Load reads is added, removed or edited.
 func Fingerprint(contextDir string) (string, error) {

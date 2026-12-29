@@ -213,12 +213,23 @@ func (f *findings) apps(ctx model.Context) {
 	}
 }
 
+// connectorApps: the app a connector names counts as linked, so it has to exist.
+func (f *findings) connectorApps(ctx model.Context) {
+	owners := names(ctx.Apps)
+	for _, key := range slices.Sorted(maps.Keys(ctx.Workspace.Connectors)) {
+		if to, _ := ctx.Workspace.Connectors[key].Details["app"].(string); to != "" && len(owners[strings.ToLower(to)]) == 0 {
+			f.add(codeDanglingLink, model.WorkspaceFile, "connectors."+key+".app", "no app has this name or alias")
+		}
+	}
+}
+
 // ContentProblems is what `check` reports about files that load.
 func ContentProblems(contextDir string, ctx model.Context) []model.Problem {
 	f := &findings{}
 	// Without workspace.yml, every repo and connector would look unknown.
 	if !slices.ContainsFunc(ctx.Problems, func(p model.Problem) bool { return p.File == model.WorkspaceFile }) {
 		f.apps(ctx)
+		f.connectorApps(ctx)
 	}
 	f.file(contextDir, model.WorkspaceFile, workspaceShape)
 	for _, subdir := range model.ContextSubdirs {

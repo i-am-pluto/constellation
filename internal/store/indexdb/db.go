@@ -19,6 +19,7 @@ const (
 	metaContext        = "context"
 	metaFingerprint    = "fingerprint"
 	metaGraphIndexedAt = "graph_indexed_at"
+	metaGraphHeads     = "graph_heads"
 )
 
 var tables = []struct{ name, create string }{
@@ -169,7 +170,7 @@ func (d *DB) Claim(context string) error {
 		if err := d.exec("DELETE FROM graph_links"); err != nil {
 			return err
 		}
-		if err := d.exec("DELETE FROM meta WHERE key IN (?, ?)", metaGraphIndexedAt, metaFingerprint); err != nil {
+		if err := d.exec("DELETE FROM meta WHERE key IN (?, ?, ?)", metaGraphIndexedAt, metaGraphHeads, metaFingerprint); err != nil {
 			return err
 		}
 		return d.setMeta(metaContext, context)

@@ -102,7 +102,8 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	links, err := x.links(names, app, "out")
+	ws := repo.TryReadWorkspace(x.ContextDir)
+	links, err := x.links(names, ws, app, "out")
 	if err != nil {
 		return nil, err
 	}
@@ -111,8 +112,8 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	if slug, ok := names.Resolve(target); ok {
 		linked = slug
 	}
-	ws := repo.TryReadWorkspace(x.ContextDir)
-	matches := append(x.connectionMatches(stored, target, ws), x.linkMatches(links, linked)...)
+	linkMatches := x.linkMatches(links, linked)
+	matches := append(x.connectionMatches(stored, target, ws), linkMatches...)
 	notes, err := x.linkNotes(app)
 	if ws == nil {
 		notes = append(notes, brokenWorkspaceNote)
@@ -122,13 +123,21 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	}
 	if len(matches) == 0 {
 		miss := &model.NoMatch{Found: false, App: app, Asked: target, Roles: rolesOf(stored), Links: targetsOf(links), Notes: notes}
-		return miss, x.explain(miss, names, stored, ws)
+		if err := x.explain(miss, names, stored, ws); err != nil || miss.Reason != model.ReasonAppNotLinked {
+			return miss, err
+		}
+		miss.Coverage, err = x.coverage()
+		return miss, err
 	}
 	var evidence []model.Evidence
 	for _, m := range matches {
 		evidence = append(evidence, m.Evidence...)
 	}
-	return &model.How{Found: true, App: app, Asked: target, Matches: matches, Notes: notes, Repos: x.citedRepoDirs(evidence)}, err
+	out := &model.How{Found: true, App: app, Asked: target, Matches: matches, Notes: notes, Repos: x.citedRepoDirs(evidence)}
+	if len(linkMatches) > 0 {
+		out.Coverage, err = x.coverage()
+	}
+	return out, err
 }
 
 func (x *Index) connectionMatches(app model.App, role string, ws *model.Workspace) []model.Match {

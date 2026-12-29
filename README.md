@@ -53,7 +53,9 @@ with a `reason`:
 | `app_not_linked` | both exist and no link between them is recorded |
 | `unknown_target` | `how`'s second argument is neither a role nor an app; see `suggestions` |
 
-`notes` says what an answer may be missing, and `repos` gives the directory of each repo cited as evidence. A usage mistake says what was wrong, on stderr with exit code 1.
+`links`, `app` and `how` towards another app carry `coverage`: `graph` is `never`, `fresh` or `stale` (with
+`stale_repos`, those whose HEAD moved since `cstl graph index`; a repo without git is never stale). `notes` says
+what else an answer may be missing, and `repos` gives the directory of each repo cited as evidence. A usage mistake says what was wrong, on stderr with exit code 1.
 
 ## Skills
 
@@ -70,6 +72,14 @@ connectors:
 `cstl how hub logs` returns the matching connections and links, the edge's skills before the connector's, each with
 the `path` of its file (`missing: true` when there is none; `cstl check` reports those). `cstl how` only says how:
 the agent runs the commands itself, under its own permissions.
+
+A connector that is itself one of your apps says so with `app`. Every connection that uses it then counts as a
+link to that app:
+
+```yaml
+connectors:
+  pulse: { app: pulse }
+```
 
 ## Agents and plugins
 

@@ -50,6 +50,9 @@ func (x *Index) GetApp(name string) (out any, err error) {
 			return err
 		}
 		notes, err := x.notes()
+		if err != nil {
+			return err
+		}
 		var evidence []model.Evidence
 		for _, l := range app.Links {
 			evidence = append(evidence, l.Evidence...)
@@ -60,7 +63,8 @@ func (x *Index) GetApp(name string) (out any, err error) {
 		for _, f := range app.Facts {
 			evidence = append(evidence, f.Evidence...)
 		}
-		out = &model.AppAnswer{Found: true, App: app, Notes: notes, Repos: x.citedRepoDirs(evidence)}
+		coverage, err := x.coverage()
+		out = &model.AppAnswer{Found: true, App: app, Notes: notes, Repos: x.citedRepoDirs(evidence), Coverage: coverage}
 		return err
 	})
 	return out, err

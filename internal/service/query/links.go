@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"constellation/internal/model"
+	"constellation/internal/store/repo"
 )
 
 const sharedRepoNote = "calls between apps in the same repo are not detected in the code"
@@ -27,6 +28,22 @@ func (s *linkSet) addStated(from, to string, link model.Link) {
 	key := [3]string{from, to, link.Type}
 	s.stated[key] = append(s.stated[key], len(s.rows))
 	s.rows = append(s.rows, model.LinkRow{From: from, To: to, FoundIn: "file", Type: link.Type, Origin: link.Origin, Attachments: link.Attachments, Via: link.Via, Call: link.Call})
+}
+
+// addConnection adds the link a connection stands for, unless the file states it too.
+func (s *linkSet) addConnection(from, to string, c model.Connection) {
+	if to = s.canonical(to); from == to || !s.wanted(from, to) {
+		return
+	}
+	key := [3]string{from, to, model.DefaultLinkType}
+	if _, stated := s.stated[key]; stated {
+		return
+	}
+	s.stated[key] = []int{len(s.rows)}
+	s.rows = append(s.rows, model.LinkRow{
+		From: from, To: to, FoundIn: "file", Type: model.DefaultLinkType, Via: c.Role + " connection", Origin: c.Origin,
+		Attachments: c.Attachments, Call: model.Call{Info: c.Info, Auth: c.Auth, Read: c.Read},
+	})
 }
 
 // addFound adds the evidence of a code link to the row a file already states; any other becomes its own row.
@@ -63,10 +80,29 @@ func (x *Index) addStatedLinks(set *linkSet) error {
 	return err
 }
 
+// addConnectionLinks: a connector may name the app behind it, so using it is calling that app.
+func (x *Index) addConnectionLinks(set *linkSet, ws *model.Workspace) error {
+	if ws == nil {
+		return nil
+	}
+	apps, err := x.Apps()
+	for _, a := range apps {
+		for _, c := range a.Connections {
+			if to, _ := ws.Connectors[c.Use].Details["app"].(string); to != "" {
+				set.addConnection(a.Name, to, c)
+			}
+		}
+	}
+	return err
+}
+
 // links merges the links written in files with those found in code.
-func (x *Index) links(names AppNames, app, direction string) ([]model.LinkRow, error) {
+func (x *Index) links(names AppNames, ws *model.Workspace, app, direction string) ([]model.LinkRow, error) {
 	set := &linkSet{names: names, app: app, direction: direction, rows: []model.LinkRow{}, stated: map[[3]string][]int{}}
 	if err := x.addStatedLinks(set); err != nil {
+		return nil, err
+	}
+	if err := x.addConnectionLinks(set, ws); err != nil {
 		return nil, err
 	}
 	found, err := x.GraphLinks()
@@ -107,16 +143,20 @@ func (x *Index) Links(name, direction string) (out any, err error) {
 			out, err = x.notFound(name, names)
 			return err
 		}
-		links, err := x.links(names, app, direction)
+		links, err := x.links(names, repo.TryReadWorkspace(x.ContextDir), app, direction)
 		if err != nil {
 			return err
 		}
 		notes, err := x.linkNotes(app)
+		if err != nil {
+			return err
+		}
 		var evidence []model.Evidence
 		for _, l := range links {
 			evidence = append(evidence, l.Evidence...)
 		}
-		out = &model.LinkAnswer{Found: true, App: app, Links: links, Notes: notes, Repos: x.citedRepoDirs(evidence)}
+		coverage, err := x.coverage()
+		out = &model.LinkAnswer{Found: true, App: app, Links: links, Notes: notes, Repos: x.citedRepoDirs(evidence), Coverage: coverage}
 		return err
 	})
 	return out, err

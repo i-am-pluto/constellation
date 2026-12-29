@@ -12,10 +12,11 @@ type AppList struct {
 }
 
 type AppAnswer struct {
-	Found bool              `json:"found"`
-	App   App               `json:"app"`
-	Notes []string          `json:"notes"`
-	Repos map[string]string `json:"repos"`
+	Found    bool              `json:"found"`
+	App      App               `json:"app"`
+	Notes    []string          `json:"notes"`
+	Repos    map[string]string `json:"repos"`
+	Coverage *Coverage         `json:"coverage"`
 }
 
 type Here struct {
@@ -66,6 +67,8 @@ type How struct {
 	Matches []Match           `json:"matches"`
 	Notes   []string          `json:"notes"`
 	Repos   map[string]string `json:"repos"`
+	// Coverage is set when what was asked for is another app.
+	Coverage *Coverage `json:"coverage,omitempty"`
 }
 
 // Why a question found nothing.
@@ -94,6 +97,8 @@ type NoMatch struct {
 	Roles    []string `json:"roles"`
 	Links    []string `json:"links"`
 	Notes    []string `json:"notes"`
+	// Coverage is set when what was asked for is another app.
+	Coverage *Coverage `json:"coverage,omitempty"`
 }
 
 // LinkRow is one link between two apps, written in a file or found in the code.
@@ -108,12 +113,27 @@ type LinkRow struct {
 	Call
 }
 
+// Coverage says how far the links of an answer can be trusted to be all of them: what was found in code.
+type Coverage struct {
+	Graph      string   `json:"graph"`
+	IndexedAt  string   `json:"indexed_at,omitempty"`
+	StaleRepos []string `json:"stale_repos,omitempty"`
+}
+
+const (
+	GraphNever = "never"
+	GraphStale = "stale"
+	GraphFresh = "fresh"
+)
+
 type LinkAnswer struct {
 	Found bool              `json:"found"`
 	App   string            `json:"app"`
 	Links []LinkRow         `json:"links"`
 	Notes []string          `json:"notes"`
 	Repos map[string]string `json:"repos"`
+	// Coverage is here because an empty list does not mean there are no links.
+	Coverage *Coverage `json:"coverage"`
 }
 
 type NotFound struct {

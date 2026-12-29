@@ -13,10 +13,7 @@ import (
 	. "constellation/internal/service/query"
 )
 
-const (
-	badNote     = "1 files have errors; run cstl check"
-	noGraphNote = "code graph never indexed; run cstl graph index"
-)
+const badNote = "1 files have errors; run cstl check"
 
 var indexedAt = time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
 
@@ -102,7 +99,9 @@ func callers(t *testing.T, x *Index, name string) []string {
 
 func saveGraph(t *testing.T, x *Index, found ...model.GraphLink) {
 	t.Helper()
-	if err := x.SaveGraphLinks(found, indexedAt); err != nil {
+	// The fixture repos have no git directory, so each is at the commit "".
+	heads := map[string]string{"orders": "", "payments": "", "web-checkout": ""}
+	if err := x.SaveGraphLinks(found, indexedAt, heads); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -201,13 +200,11 @@ func TestBadFileIsNotedOnEveryAnswer(t *testing.T) {
 	}
 }
 
-func TestGraphNeverIndexedIsNoted(t *testing.T) {
+func TestCoverageSaysWhetherCodeWasIndexed(t *testing.T) {
 	x := setup(t, nil)
-	if notes := links(t, x, "orders", "in").Notes; !slices.Contains(notes, noGraphNote) {
-		t.Errorf("notes = %v", notes)
-	}
+	want(t, *links(t, x, "orders", "in").Coverage, model.Coverage{Graph: "never"})
 	saveGraph(t, x)
-	want(t, links(t, x, "orders", "in").Notes, []string{})
+	want(t, *links(t, x, "orders", "in").Coverage, model.Coverage{Graph: "fresh", IndexedAt: "2026-12-29T00:00:00.000Z"})
 }
 
 func TestGraphAndFileLinksMergeAndSurviveReindex(t *testing.T) {
