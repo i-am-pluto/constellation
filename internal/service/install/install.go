@@ -321,6 +321,9 @@ func invalid(file string, err error) error {
 }
 
 func Install(request model.InstallRequest) (*model.InstallResult, error) {
+	if err := repo.RequireWorkspaceFile(request.ContextDir); err != nil {
+		return nil, err
+	}
 	item := repo.FindItem(request.ContextDir, request.Kind, request.Name)
 	if item == nil {
 		return nil, model.Errorf(model.CodeNotFound, "no %s %q. Run: %s %ss", request.Kind, request.Name, shared.CLIName, request.Kind)

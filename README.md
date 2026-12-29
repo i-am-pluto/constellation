@@ -179,7 +179,7 @@ none means the first) and `apps`; the body holds the description and notes.
 ```sh
 cstl task add "Add idempotency keys" --app orders --body "POST /v1/charges retries double charge"
 cstl tasks                        # open tasks; --status done|all, --app orders
-cstl task claim T-1 --as agent-1  # first column to second; the same name can retry
+cstl task claim T-1 --as agent-1  # first column to second (must be open); the same name can retry
 cstl task move T-1 review --note "PR 12"
 cstl task move T-1 done --from review   # only if it is still in review
 ```

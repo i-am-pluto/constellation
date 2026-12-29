@@ -133,6 +133,8 @@ type LinkRow struct {
 	Attachments
 	Via string `json:"via,omitempty"`
 	Call
+	// Connection is set when the row stands for one, so `how` can say all that the connection does.
+	Connection *Connection `json:"-"`
 }
 
 // Coverage says how far the links of an answer can be trusted to be all of them: what was found in code.

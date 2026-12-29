@@ -50,7 +50,7 @@ func (x *Index) view(names AppNames, app model.App) (model.AppView, error) {
 		return out, err
 	}
 	for _, l := range links {
-		out.Links = append(out.Links, x.linkMatch(l))
+		out.Links = append(out.Links, x.linkMatch(l, ws))
 	}
 	for _, c := range app.Connections {
 		out.Connections = append(out.Connections, connectionMatch(x.ContextDir, c, ws))

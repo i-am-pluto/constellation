@@ -69,7 +69,10 @@ func TestLinkedLockFileIsRefused(t *testing.T) {
 	s := newSandbox(t)
 	s.write("victim", "keep")
 	s.symlink("victim", "ctx/.cstl.lock")
-	s.fails(`\.cstl\.lock`, "task", "add", "x")
+	s.fails(`\.cstl\.lock: is a link`, "task", "add", "x")
+	if out := s.run("task", "add", "x"); !strings.Contains(out.stderr, `"code":"invalid_file"`) {
+		t.Errorf("exit %d: %s", out.code, out.stderr)
+	}
 	if got := s.read("victim"); got != "keep" {
 		t.Errorf("victim = %q", got)
 	}

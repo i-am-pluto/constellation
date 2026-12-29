@@ -321,11 +321,12 @@ func ItemProblems(contextDir string, ctx model.Context) ([]model.Problem, error)
 			problems = append(problems, model.Problem{File: kindDir(kind), Message: ErrLink.Error()})
 			continue
 		}
+		check := unusableItems
 		// A folder under `skills/` without a SKILL.md is only a problem when something lists it.
 		if kind == "skill" {
-			continue
+			check = linkedSkills
 		}
-		unusable, err := unusableItems(contextDir, kind)
+		unusable, err := check(contextDir, kind)
 		if err != nil {
 			return nil, err
 		}
@@ -371,6 +372,17 @@ func missingItems(contextDir, kind string, listed []listing) []model.Problem {
 		}
 	}
 	return problems
+}
+
+func linkedSkills(contextDir, kind string) ([]model.Problem, error) {
+	names, err := storedNames(contextDir, kind)
+	var problems []model.Problem
+	for _, name := range names {
+		if _, err := storedPath(contextDir, model.SkillsDir, name, model.SkillFile); errors.Is(err, ErrLink) {
+			problems = append(problems, model.Problem{File: filepath.Join(model.SkillsDir, name), Message: ErrLink.Error()})
+		}
+	}
+	return problems, err
 }
 
 func unusableItems(contextDir, kind string) ([]model.Problem, error) {

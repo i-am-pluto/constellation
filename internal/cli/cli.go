@@ -35,7 +35,7 @@ func subcommands(commands []routes.Command, word string) []routes.Command {
 	for _, c := range commands {
 		sub := strings.HasPrefix(c.Name, word+" ")
 		grouped = grouped || sub
-		if sub || c.Name == word+"s" || c.Name == word+"es" {
+		if sub || c.Name == word || c.Name == word+"s" || c.Name == word+"es" {
 			found = append(found, c)
 		}
 	}

@@ -2,9 +2,9 @@
 package cli
 
 import (
-	"fmt"
 	"strings"
 
+	"constellation/internal/model"
 	"constellation/internal/routes"
 )
 
@@ -24,7 +24,7 @@ func parseCommandLine(argv []string) (words []string, f routes.Flags, err error)
 			}
 			i += used - 1
 		case len(arg) > 1 && arg[0] == '-':
-			return nil, f, fmt.Errorf("unknown option '%s'", arg)
+			return nil, f, model.Errorf(model.CodeUsage, "unknown option '%s'", arg)
 		default:
 			words = append(words, arg)
 		}

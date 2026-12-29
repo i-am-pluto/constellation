@@ -193,3 +193,15 @@ func TestEveryConnectionThroughAConnectorAppIsKept(t *testing.T) {
 	}
 	want(t, infos, map[any]int{nil: 0, "one": 1, "two": 1})
 }
+
+// Asked by the app behind it, a connection says the same as asked by its role.
+func TestHowConnectorAppSaysWhatTheConnectionSays(t *testing.T) {
+	x := setup(t, files{
+		"apps/notes.md": "---\nname: notes\nconnections:\n  - { role: metrics, connector: beacon }\n---\n",
+		"+workspace.yml": "connectors:\n  beacon: { app: payments, url: http://beacon, skills: [{ do: q, skill: opensearch-errors, when: w }] }\n" +
+			"roles:\n  - { name: metrics, skills: [{ do: read, skill: reading, when: w }] }\n",
+	})
+	byRole, byApp := how(t, x, "notes", "metrics").Connections[0], how(t, x, "notes", "payments").Links[0]
+	want(t, []any{byApp.ConnectorInfo, byApp.RoleDescription, byApp.HowLists}, []any{byRole.ConnectorInfo, byRole.RoleDescription, byRole.HowLists})
+	want(t, len(byApp.Skills), 2)
+}

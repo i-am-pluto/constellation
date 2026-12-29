@@ -130,9 +130,16 @@ func place(t model.Task, statuses []model.BoardStatus) model.BoardTask {
 	return out
 }
 
-func requireApp(names query.AppNames, name string) (string, error) {
+func requireApp(x *query.Index, names query.AppNames, name string) (string, error) {
 	if slug, ok := names.Resolve(name); ok {
 		return slug, nil
+	}
+	file, err := x.BrokenAppFile(name)
+	if err != nil {
+		return "", err
+	}
+	if file != "" {
+		return "", model.Errorf(model.CodeInvalidFile, "%s cannot be used. Run: %s check", file, shared.CLIName)
 	}
 	missing := model.Errorf(model.CodeNotFound, "no app %q", name)
 	if missing.Suggestions = names.Suggest(name); len(missing.Suggestions) > 0 {
@@ -342,7 +349,7 @@ func resolveApps(x *query.Index, apps []string) ([]string, error) {
 	}
 	slugs := []string{}
 	for _, name := range apps {
-		slug, err := requireApp(names, name)
+		slug, err := requireApp(x, names, name)
 		if err != nil {
 			return nil, err
 		}
@@ -437,6 +444,8 @@ func Claim(x *query.Index, id, as string) (out model.TaskAnswer, err error) {
 			return model.Errorf(model.CodeConflict, "%s is %s; only a task in %s can be claimed", id, out.Task.Status, statuses[0].Name)
 		case len(statuses) < 2:
 			return model.Errorf(model.CodeConflict, "claiming needs a second column; add one with %s status add", shared.CLIName)
+		case statuses[1].Closed:
+			return model.Errorf(model.CodeConflict, "claiming needs an open second column; %s is closed", statuses[1].Name)
 		}
 		out.Task.Status = statuses[1].Name
 		out.Task.Claim = model.Claim{ClaimedBy: as, ClaimedAt: time.Now().UTC().Format(time.RFC3339)}

@@ -121,7 +121,7 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	if slug, ok := names.Resolve(target); ok {
 		linked = slug
 	}
-	linkMatches := x.linkMatches(links, linked)
+	linkMatches := x.linkMatches(links, linked, ws)
 	connectionMatches := x.connectionMatches(stored, target, ws)
 	warnings, err := x.linkWarnings(app)
 	if err != nil {
@@ -156,19 +156,24 @@ func (x *Index) connectionMatches(app model.App, role string, ws *model.Workspac
 	return matches
 }
 
-func (x *Index) linkMatch(l model.LinkRow) model.Match {
-	return model.Match{
-		From: l.From, To: l.To, FoundIn: l.FoundIn, Type: l.Type, Via: l.Via, Origin: brief(l.Origin),
-		Info: l.Info, Auth: l.Auth, ReadOnlyCommands: l.ReadOnlyCommands,
-		HowLists: resolveLists(x.ContextDir, source{model.ListedOnApp, l.Attachments}),
+// linkMatch of a row that stands for a connection says all that the connection does.
+func (x *Index) linkMatch(l model.LinkRow, ws *model.Workspace) model.Match {
+	var m model.Match
+	if l.Connection != nil {
+		m = connectionMatch(x.ContextDir, *l.Connection, ws)
+	} else {
+		m.HowLists = resolveLists(x.ContextDir, source{model.ListedOnApp, l.Attachments})
 	}
+	m.From, m.To, m.FoundIn, m.Type, m.Via, m.Origin = l.From, l.To, l.FoundIn, l.Type, l.Via, brief(l.Origin)
+	m.Info, m.Auth, m.ReadOnlyCommands = l.Info, l.Auth, l.ReadOnlyCommands
+	return m
 }
 
-func (x *Index) linkMatches(links []model.LinkRow, to string) []model.Match {
+func (x *Index) linkMatches(links []model.LinkRow, to string, ws *model.Workspace) []model.Match {
 	var matches []model.Match
 	for _, l := range links {
 		if strings.EqualFold(l.To, to) {
-			matches = append(matches, x.linkMatch(l))
+			matches = append(matches, x.linkMatch(l, ws))
 		}
 	}
 	return matches

@@ -22,6 +22,14 @@ func HasWorkspaceFile(dir string) bool {
 	return err == nil
 }
 
+// RequireWorkspaceFile fails when dir is no context repo, so a moved one does not read as an empty one.
+func RequireWorkspaceFile(dir string) error {
+	if !HasWorkspaceFile(dir) {
+		return model.Errorf(model.CodeUnavailable, "no %s in %s", model.WorkspaceFile, dir)
+	}
+	return nil
+}
+
 func userDir(env string, fallback ...string) string {
 	if dir := os.Getenv(env); dir != "" {
 		return dir

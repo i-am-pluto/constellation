@@ -130,8 +130,8 @@ func (x *Index) warnings() ([]string, error) {
 	return notes, nil
 }
 
-// brokenAppFile is the path of the app file `name` would be in, when that file could not be used.
-func (x *Index) brokenAppFile(name string) (string, error) {
+// BrokenAppFile is the path of the app file `name` would be in, when that file could not be used.
+func (x *Index) BrokenAppFile(name string) (string, error) {
 	file := model.AppsDir + "/" + normalize(name) + model.MarkdownExt
 	broken, err := x.HasProblem(file)
 	if !broken || err != nil {
@@ -144,7 +144,7 @@ func (x *Index) brokenAppFile(name string) (string, error) {
 func (x *Index) NotFound(asked string, names AppNames) (*model.NotFound, error) {
 	out := &model.NotFound{Asked: asked, Reason: model.ReasonUnknownApp, Suggestions: names.Suggest(asked)}
 	var err error
-	if out.File, err = x.brokenAppFile(asked); err != nil {
+	if out.File, err = x.BrokenAppFile(asked); err != nil {
 		return nil, err
 	}
 	if out.File != "" {

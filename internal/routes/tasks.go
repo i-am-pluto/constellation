@@ -22,6 +22,9 @@ func taskCommands() []Command {
 			Summary: "create a task in the first column", min: 1, max: -1, flags: []string{"context", "app", "body"},
 			Run: func(words []string, f Flags) error {
 				return answer(f, func(x *query.Index) (model.TaskAnswer, error) {
+					if err := currentApps(x, f.Values["app"]); err != nil {
+						return model.TaskAnswer{}, err
+					}
 					return board.Add(x, strings.Join(words, " "), f.Values["app"], f.value("body"))
 				})
 			}},
@@ -47,6 +50,9 @@ func tasksCommand(_ []string, f Flags) error {
 		return model.Errorf(model.CodeUsage, "tasks takes one --app")
 	}
 	return answer(f, func(x *query.Index) (any, error) {
+		if err := currentApps(x, f.Values["app"]); err != nil {
+			return nil, err
+		}
 		return board.List(x, f.optional("status"), f.optional("app"))
 	})
 }

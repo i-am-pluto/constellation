@@ -38,7 +38,7 @@ func (x *Index) explain(miss *model.NoMatch, names AppNames, app model.App, ws *
 	case isApp:
 		miss.Reason = model.ReasonAppNotLinked
 	default:
-		if miss.File, err = x.brokenAppFile(miss.Asked); err != nil {
+		if miss.File, err = x.BrokenAppFile(miss.Asked); err != nil {
 			return err
 		}
 		if miss.File != "" {

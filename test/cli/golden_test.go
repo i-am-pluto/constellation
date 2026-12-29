@@ -156,6 +156,7 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{2, []string{"nonsense"}},
 		{2, []string{"tasks", "--status", "nope"}},
+		{2, []string{"apps", "-v"}},
 		{3, []string{"task", "move", "T-9", "review"}},
 		{3, []string{"install", "skill", "nope"}},
 		{4, []string{"task", "claim", "T-1", "--as", "b"}},

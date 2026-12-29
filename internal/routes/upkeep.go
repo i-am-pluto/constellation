@@ -35,7 +35,6 @@ func initCommand(args []string, f Flags) error {
 	}{dir, []string{
 		shared.CLIName + " help files",
 		shared.CLIName + " check",
-		shared.CLIName + " graph index",
 	}})
 }
 

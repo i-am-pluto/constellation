@@ -32,7 +32,7 @@ func (s *linkSet) addStated(from, to string, link model.Link) {
 
 // addConnection adds the link a connection stands for, also beside one the file states: each
 // connection says its own way to call.
-func (s *linkSet) addConnection(from, to string, c model.Connection) {
+func (s *linkSet) addConnection(from, to string, c *model.Connection) {
 	if to = s.canonical(to); from == to || !s.wanted(from, to) {
 		return
 	}
@@ -41,7 +41,7 @@ func (s *linkSet) addConnection(from, to string, c model.Connection) {
 	s.stated[key] = append(s.stated[key], len(s.rows))
 	s.rows = append(s.rows, model.LinkRow{
 		From: from, To: to, FoundIn: model.FoundInContext, Type: model.DefaultLinkType, Via: c.Role + " connection", Origin: c.Origin,
-		Attachments: c.Attachments, Call: model.Call{Info: c.Info, Auth: c.Auth, ReadOnlyCommands: c.ReadOnlyCommands},
+		Attachments: c.Attachments, Connection: c, Call: model.Call{Info: c.Info, Auth: c.Auth, ReadOnlyCommands: c.ReadOnlyCommands},
 	})
 }
 
@@ -85,7 +85,8 @@ func (x *Index) addConnectionLinks(set *linkSet, ws *model.Workspace) error {
 	}
 	apps, err := x.Apps()
 	for _, a := range apps {
-		for _, c := range a.Connections {
+		for i := range a.Connections {
+			c := &a.Connections[i]
 			if to, _ := ws.Connectors[c.Connector].Details["app"].(string); to != "" {
 				set.addConnection(a.Name, to, c)
 			}

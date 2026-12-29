@@ -75,7 +75,7 @@ func (x *Index) AppAt(name, directory string) (string, error) {
 		}
 		apps = append(apps, broken...)
 		owner := AppOwningFile(apps, key, filepath.ToSlash(path))
-		brokenOwner, err := x.brokenAppFile(owner)
+		brokenOwner, err := x.BrokenAppFile(owner)
 		if brokenOwner != "" || slices.ContainsFunc(apps, func(a model.App) bool { return a.Name == owner }) {
 			name = owner
 		}

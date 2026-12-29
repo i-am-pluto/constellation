@@ -27,6 +27,9 @@ func Init(dir string, force bool) (string, error) { return repo.Init(dir, force)
 
 // Check reports unreadable, unusable and missing files.
 func Check(dir string) ([]model.Problem, error) {
+	if err := repo.RequireWorkspaceFile(dir); err != nil {
+		return nil, err
+	}
 	ctx, err := repo.Load(dir)
 	if err != nil {
 		return nil, err
@@ -35,9 +38,18 @@ func Check(dir string) ([]model.Problem, error) {
 	if err != nil {
 		return nil, err
 	}
-	problems = append(problems, repo.ContentProblems(dir, ctx)...)
+	content, err := repo.ContentProblems(dir, ctx)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, content...)
 	return append(ctx.Problems, problems...), nil
 }
 
 // Items lists every skill, agent or plugin the context repo stores.
-func Items(dir, kind string) ([]model.ListedItem, error) { return repo.ListItems(dir, kind) }
+func Items(dir, kind string) ([]model.ListedItem, error) {
+	if err := repo.RequireWorkspaceFile(dir); err != nil {
+		return nil, err
+	}
+	return repo.ListItems(dir, kind)
+}

@@ -11,8 +11,8 @@ import (
 
 // WithFresh runs work against an up to date index of the context repo and closes it afterwards.
 func WithFresh(dir string, work func(*Index) error) (err error) {
-	if !repo.HasWorkspaceFile(dir) {
-		return model.Errorf(model.CodeUnavailable, "no %s in %s", model.WorkspaceFile, dir)
+	if err := repo.RequireWorkspaceFile(dir); err != nil {
+		return err
 	}
 	// SQLite's own messages ("file is not a database") do not say which file.
 	named := func(err error) error {

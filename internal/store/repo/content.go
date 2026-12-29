@@ -108,6 +108,10 @@ func (f *findings) secrets(file, field string, secret bool, value any) {
 		if shared.HoldsSecret(secret, v) {
 			f.add(codePossibleSecret, file, field, "is what looks like a secret; name an environment variable instead")
 		}
+	case int, int64, uint64, float64:
+		if secret {
+			f.add(codePossibleSecret, file, field, "is what looks like a secret; name an environment variable instead")
+		}
 	case []any:
 		for i, item := range v {
 			f.secrets(file, fmt.Sprintf("%s[%d]", field, i), secret, item)
@@ -219,7 +223,7 @@ func (f *findings) connectorApps(ctx model.Context) {
 }
 
 // ContentProblems is what `check` reports about files that load.
-func ContentProblems(contextDir string, ctx model.Context) []model.Problem {
+func ContentProblems(contextDir string, ctx model.Context) ([]model.Problem, error) {
 	f := &findings{}
 	// Without workspace.yml, every repo and connector would look unknown.
 	if !slices.ContainsFunc(ctx.Problems, func(p model.Problem) bool { return p.File == model.WorkspaceFile }) {
@@ -241,5 +245,14 @@ func ContentProblems(contextDir string, ctx model.Context) []model.Problem {
 			f.file(contextDir, file, s)
 		}
 	}
-	return f.problems
+	// Skills, agents and plugins have no shape to check. Their text is read whole, so that a secret
+	// counts also where the frontmatter does not parse.
+	items, err := itemFiles(contextDir)
+	for _, file := range items {
+		// A linked directory is already a problem.
+		if text, err := ReadStored(contextDir, file); err == nil {
+			f.secrets(file, "text", false, string(text))
+		}
+	}
+	return f.problems, err
 }
