@@ -26,11 +26,19 @@ func taskCommands() []Command {
 					return board.Add(x, strings.Join(words, " "), f.Values["app"], f.value("body"))
 				})
 			}},
-		{Name: "task move", Group: "Tasks", synopsis: "<id> <status> [--note <text>]",
-			Summary: "change status; also how you claim a task (fails if already there)", min: 2, max: 2,
-			flags: []string{"context", "note"},
+		{Name: "task claim", Group: "Tasks", synopsis: "<id> --as <name>",
+			Summary: "take a task from the first column into the second; safe to retry", min: 1, max: 1,
+			flags: []string{"context", "as"},
 			Run: func(a []string, f Flags) error {
-				return answer(f, func(x *query.Index) (model.TaskAnswer, error) { return board.Move(x, a[0], a[1], f.value("note")) })
+				return answer(f, func(x *query.Index) (model.TaskAnswer, error) { return board.Claim(x, a[0], f.value("as")) })
+			}},
+		{Name: "task move", Group: "Tasks", synopsis: "<id> <status> [--from <status>] [--note <text>]",
+			Summary: "change status; fails if already there, or if not in --from", min: 2, max: 2,
+			flags: []string{"context", "note", "from"},
+			Run: func(a []string, f Flags) error {
+				return answer(f, func(x *query.Index) (model.TaskAnswer, error) {
+					return board.Move(x, a[0], a[1], f.value("note"), f.optional("from"))
+				})
 			}},
 	}
 }

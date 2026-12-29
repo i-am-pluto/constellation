@@ -177,3 +177,26 @@ func TestUserConfigBeatsAncestorWorkspace(t *testing.T) {
 		}
 	}
 }
+
+func TestInitIgnoresTheLockFile(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
+	dir := filepath.Join(root, "ctx")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ignore := filepath.Join(dir, ".gitignore")
+	if err := os.WriteFile(ignore, []byte("*.swp"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Twice: the line is added once, also to a context that exists.
+	for range 2 {
+		if _, err := Init(dir, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text, err := os.ReadFile(ignore)
+	if err != nil || string(text) != "*.swp\n.cstl.lock\n" {
+		t.Errorf(".gitignore = %q, %v", text, err)
+	}
+}

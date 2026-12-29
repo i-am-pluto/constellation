@@ -7,7 +7,14 @@ type BoardTask struct {
 	Title  string   `json:"title"`
 	Status string   `json:"status"`
 	Apps   []string `json:"apps"`
-	Body   string   `json:"body"`
+	Claim
+	Body string `json:"body"`
+}
+
+// Claim is who is working on a task; absent when nobody said.
+type Claim struct {
+	ClaimedBy string `json:"claimed_by,omitempty"`
+	ClaimedAt string `json:"claimed_at,omitempty"`
 }
 
 type TaskSummary struct {
@@ -15,6 +22,7 @@ type TaskSummary struct {
 	Title  string   `json:"title"`
 	Status string   `json:"status"`
 	Apps   []string `json:"apps"`
+	Claim
 }
 
 type TaskAnswer struct {

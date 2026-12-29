@@ -5,4 +5,6 @@ type Task struct {
 	ID, Title, Status string
 	Apps              []string
 	Body              string
+	// ClaimedBy and ClaimedAt say who took the task with `task claim`, and when.
+	ClaimedBy, ClaimedAt string
 }

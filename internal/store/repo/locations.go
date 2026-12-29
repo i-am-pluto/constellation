@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"constellation/internal/model"
@@ -158,6 +159,9 @@ func createContext(dir string) error {
 			return err
 		}
 	}
+	if err := ignoreLockFile(dir); err != nil {
+		return err
+	}
 	workspace, err := os.OpenFile(filepath.Join(dir, model.WorkspaceFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if errors.Is(err, fs.ErrExist) {
 		return nil
@@ -167,4 +171,21 @@ func createContext(dir string) error {
 	}
 	_, err = workspace.WriteString(model.EmptyWorkspace)
 	return errors.Join(err, workspace.Close())
+}
+
+const gitIgnore = ".gitignore"
+
+// ignoreLockFile adds the lock file to .gitignore. A linked one is left alone.
+func ignoreLockFile(dir string) error {
+	text, err := ReadStored(dir, gitIgnore)
+	if errors.Is(err, ErrLink) || slices.Contains(strings.Split(string(text), "\n"), model.LockFile) {
+		return nil
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if len(text) > 0 && text[len(text)-1] != '\n' {
+		text = append(text, '\n')
+	}
+	return shared.WriteFileAtomically(filepath.Join(dir, gitIgnore), string(text)+model.LockFile+"\n")
 }

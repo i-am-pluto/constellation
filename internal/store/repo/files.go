@@ -113,6 +113,8 @@ func ParseTask(file, text string) (task model.Task, fields []model.Field, err er
 	check(err)
 	task = model.Task{ID: strings.TrimSuffix(path.Base(file), model.MarkdownExt), Title: noteTitle(file, raw, body), Body: body}
 	optional(raw, "status", "", readString, &task.Status)
+	optional(raw, "claimed_by", "", readString, &task.ClaimedBy)
+	optional(raw, "claimed_at", "", readString, &task.ClaimedAt)
 	task.Apps = readList(raw["apps"], "apps", readString)
 	return task, fields, nil
 }

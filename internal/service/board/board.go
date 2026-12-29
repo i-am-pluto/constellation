@@ -1,4 +1,4 @@
-// Package board is the task board and the connection roles. Writes run inside an index transaction,
+// Package board is the task board and the connection roles. Writes hold the context repo's lock,
 // so two processes on one machine cannot claim the same task or take the same id.
 package board
 
@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"constellation/internal/model"
 	"constellation/internal/service/query"
@@ -63,6 +64,24 @@ func writeTask(dir, id string, fields []model.Field, body string) error {
 	return shared.WriteFileAtomically(filepath.Join(dir, taskFile(id)), text)
 }
 
+// write runs work as the only writer of the context repo, with the index held still.
+func write(x *query.Index, work func() error) (err error) {
+	unlock, err := repo.Lock(x.ContextDir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
+	return x.Transaction(work)
+}
+
+// withStatus sets the column. A task in the first one is free: nobody is working on it.
+func withStatus(fields []model.Field, statuses []model.BoardStatus, status string) []model.Field {
+	if status == statuses[0].Name {
+		fields = slices.DeleteFunc(fields, func(f model.Field) bool { return f.Key == "claimed_by" || f.Key == "claimed_at" })
+	}
+	return setField(fields, "status", status)
+}
+
 func setField(fields []model.Field, key string, value any) []model.Field {
 	for i := range fields {
 		if fields[i].Key == key {
@@ -98,7 +117,11 @@ func statusAt(statuses []model.BoardStatus, name string) (int, error) {
 }
 
 func place(t model.Task, statuses []model.BoardStatus) model.BoardTask {
-	return model.BoardTask{ID: t.ID, Title: t.Title, Status: cmp.Or(t.Status, statuses[0].Name), Apps: t.Apps, Body: t.Body}
+	out := model.BoardTask{ID: t.ID, Title: t.Title, Status: cmp.Or(t.Status, statuses[0].Name), Apps: t.Apps, Body: t.Body}
+	if out.Status != statuses[0].Name {
+		out.Claim = model.Claim{ClaimedBy: t.ClaimedBy, ClaimedAt: t.ClaimedAt}
+	}
+	return out
 }
 
 // shown is the task as answered; the file keeps what was written.
@@ -256,7 +279,7 @@ func List(x *query.Index, status, app *string) (out model.ListAnswer, err error)
 	inStatus := statusFilter(statuses, status)
 	for _, t := range all {
 		if inStatus(t) && isAbout(t) {
-			out.Tasks = append(out.Tasks, model.TaskSummary{ID: t.ID, Title: shared.Redact(t.Title), Status: t.Status, Apps: t.Apps})
+			out.Tasks = append(out.Tasks, model.TaskSummary{ID: t.ID, Title: shared.Redact(t.Title), Status: t.Status, Apps: t.Apps, Claim: t.Claim})
 		}
 	}
 	sortByColumn(out.Tasks, columns)
@@ -284,7 +307,7 @@ func Add(x *query.Index, title string, apps []string, body string) (out model.Ta
 		body += "\n"
 	}
 	dir := x.ContextDir
-	err = x.Transaction(func() error {
+	err = write(x, func() error {
 		statuses, err := readStatuses(dir)
 		if err != nil {
 			return err
@@ -341,9 +364,10 @@ func nextID(dir string) (string, error) {
 }
 
 // Move fails when the task is already there, so moving to a working column claims it.
-func Move(x *query.Index, id, status, note string) (out model.TaskAnswer, err error) {
+// With from, it also fails when the task is not there.
+func Move(x *query.Index, id, status, note string, from *string) (out model.TaskAnswer, err error) {
 	dir := x.ContextDir
-	err = x.Transaction(func() error {
+	err = write(x, func() error {
 		statuses, err := readStatuses(dir)
 		if err != nil {
 			return err
@@ -356,6 +380,9 @@ func Move(x *query.Index, id, status, note string) (out model.TaskAnswer, err er
 			return err
 		}
 		out.Task = place(task, statuses)
+		if from != nil && out.Task.Status != *from {
+			return fmt.Errorf("%s is %s, not %s", id, out.Task.Status, *from)
+		}
 		if out.Task.Status == status {
 			return fmt.Errorf("%s is already %s", id, status)
 		}
@@ -366,7 +393,49 @@ func Move(x *query.Index, id, status, note string) (out model.TaskAnswer, err er
 			task.Body += "- " + note + "\n"
 		}
 		out.Task.Status, out.Task.Body = status, task.Body
-		return writeTask(dir, id, setField(fields, "status", status), task.Body)
+		if status == statuses[0].Name {
+			out.Task.Claim = model.Claim{}
+		}
+		return writeTask(dir, id, withStatus(fields, statuses, status), task.Body)
+	})
+	out.Task = shown(out.Task)
+	return out, err
+}
+
+// Claim takes a task from the first column into the second for `as`. Asking again changes nothing,
+// so a claim whose answer was lost can be retried.
+func Claim(x *query.Index, id, as string) (out model.TaskAnswer, err error) {
+	as = strings.TrimSpace(as)
+	if as == "" {
+		return out, errors.New("task claim needs --as <name>")
+	}
+	dir := x.ContextDir
+	err = write(x, func() error {
+		statuses, err := readStatuses(dir)
+		if err != nil {
+			return err
+		}
+		task, fields, err := requireTask(dir, id)
+		if err != nil {
+			return err
+		}
+		out.Task = place(task, statuses)
+		at := slices.IndexFunc(statuses, func(s model.BoardStatus) bool { return s.Name == out.Task.Status })
+		closed := at >= 0 && statuses[at].Closed
+		switch holder := out.Task.ClaimedBy; {
+		case holder == as && !closed:
+			return nil
+		case holder != "" && holder != as:
+			return fmt.Errorf("%s is claimed by %s", id, holder)
+		case out.Task.Status != statuses[0].Name:
+			return fmt.Errorf("%s is %s; only a task in %s can be claimed", id, out.Task.Status, statuses[0].Name)
+		case len(statuses) < 2:
+			return errors.New("claiming needs a second column; add one with " + shared.CLIName + " status add")
+		}
+		out.Task.Status = statuses[1].Name
+		out.Task.Claim = model.Claim{ClaimedBy: as, ClaimedAt: time.Now().UTC().Format(time.RFC3339)}
+		fields = setField(setField(fields, "claimed_by", as), "claimed_at", out.Task.ClaimedAt)
+		return writeTask(dir, id, setField(fields, "status", out.Task.Status), task.Body)
 	})
 	out.Task = shown(out.Task)
 	return out, err

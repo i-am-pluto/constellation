@@ -9,6 +9,8 @@ const (
 	EnvDatabase   = "CSTL_DB"
 	EnvGraphBin   = "CSTL_CBM_BIN"
 	WorkspaceFile = "workspace.yml"
+	// LockFile is what writers hold while they change the context repo; git ignores it.
+	LockFile = ".cstl.lock"
 	// EmptyWorkspace is what `init` writes.
 	EmptyWorkspace = "repos: {}\n"
 	AppsDir        = "apps"

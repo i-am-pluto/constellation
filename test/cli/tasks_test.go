@@ -12,6 +12,8 @@ import (
 
 type task struct {
 	ID, Title, Status, Body string
+	ClaimedBy               string `json:"claimed_by"`
+	ClaimedAt               string `json:"claimed_at"`
 	Apps                    []string
 }
 
@@ -345,4 +347,110 @@ func TestContextDirectoryMayItselfBeALink(t *testing.T) {
 	s.ok("role", "add", "feature-flags")
 	assertContains(t, s.read("ctx/tasks/T-1.md"), "status: review")
 	assertContains(t, s.read("ctx/workspace.yml"), "feature-flags")
+}
+
+func TestClaimConflictNamesHolder(t *testing.T) {
+	s := newSandbox(t)
+	s.ok("task", "add", "first")
+	claimed := s.task("claim", "T-1", "--as", "ann")
+	if claimed.Status != "in_progress" || claimed.ClaimedBy != "ann" || claimed.ClaimedAt == "" {
+		t.Errorf("claimed = %+v", claimed)
+	}
+	s.fails("T-1 is claimed by ann", "task", "claim", "T-1", "--as", "bob")
+	s.failsAll([]mistake{
+		{"needs --as", []string{"task", "claim", "T-1"}},
+		{"needs --as", []string{"task", "claim", "T-1", "--as", " "}},
+		{"no task", []string{"task", "claim", "T-9", "--as", "bob"}},
+	})
+	assertContains(t, s.read("ctx/tasks/T-1.md"), "claimed_by: ann", "claimed_at: ")
+	assertContains(t, s.ok("tasks"), `"claimed_by":"ann"`, `"claimed_at":"`)
+	assertContains(t, s.ok("task", "T-1"), `"claimed_by":"ann"`)
+
+	// Another column keeps the claimant, the first one frees the task.
+	if got := s.task("move", "T-1", "review").ClaimedBy; got != "ann" {
+		t.Errorf("claimed_by in review = %q", got)
+	}
+	if got := s.task("move", "T-1", "todo"); got.ClaimedBy != "" || got.ClaimedAt != "" {
+		t.Errorf("back in todo = %+v", got)
+	}
+	if strings.Contains(s.read("ctx/tasks/T-1.md"), "claimed_") {
+		t.Errorf("claim left in the file:\n%s", s.read("ctx/tasks/T-1.md"))
+	}
+	s.task("claim", "T-1", "--as", "bob")
+	s.ok("status", "remove", "in_progress", "--to", "todo")
+	if got := s.task("T-1").ClaimedBy; got != "" {
+		t.Errorf("claimed_by after its column went to the first = %q", got)
+	}
+}
+
+func TestClaimRetrySucceeds(t *testing.T) {
+	s := newSandbox(t)
+	s.ok("task", "add", "first")
+	first := s.task("claim", "T-1", "--as", "ann")
+	before := s.read("ctx/tasks/T-1.md")
+	if again := s.task("claim", "T-1", "--as", "ann"); again.Status != first.Status || again.ClaimedAt != first.ClaimedAt {
+		t.Errorf("retry = %+v, first = %+v", again, first)
+	}
+	if s.read("ctx/tasks/T-1.md") != before {
+		t.Error("the retry wrote the file")
+	}
+}
+
+func TestClaimDoneTaskRefused(t *testing.T) {
+	s := newSandbox(t)
+	s.ok("task", "add", "first")
+	s.ok("task", "add", "second")
+	s.ok("task", "move", "T-1", "done")
+	s.fails("T-1 is done; only a task in todo can be claimed", "task", "claim", "T-1", "--as", "ann")
+	// Not even by the one who did it.
+	s.ok("task", "claim", "T-2", "--as", "ann")
+	s.ok("task", "move", "T-2", "done")
+	s.fails("T-2 is done", "task", "claim", "T-2", "--as", "ann")
+	s.ok("status", "add", "solo", "--closed")
+	for _, name := range []string{"todo", "in_progress", "review", "done", "rejected"} {
+		s.ok("status", "remove", name, "--to", "solo")
+	}
+	s.ok("task", "add", "third")
+	s.fails("needs a second column", "task", "claim", "T-3", "--as", "ann")
+}
+
+func TestMoveFromMismatch(t *testing.T) {
+	s := newSandbox(t)
+	s.ok("task", "add", "first")
+	s.fails("T-1 is todo, not review", "task", "move", "T-1", "done", "--from", "review")
+	if got := s.task("T-1").Status; got != "todo" {
+		t.Errorf("status = %q", got)
+	}
+	if got := s.task("move", "T-1", "done", "--from", "todo").Status; got != "done" {
+		t.Errorf("status = %q", got)
+	}
+}
+
+func TestWritesLockAcrossIndexes(t *testing.T) {
+	s := newSandbox(t)
+	s.ok("task", "add", "first")
+	other := *s
+	other.db = s.abs("other.db")
+	other.ok("apps")
+	codes := make([]int, 30)
+	var wg sync.WaitGroup
+	for i := range codes {
+		wg.Go(func() {
+			from := []*sandbox{s, &other}[i%2]
+			out, err := from.exec(s.root, "task", "claim", "T-1", "--as", fmt.Sprint("agent-", i))
+			if codes[i] = out.code; err != nil {
+				codes[i] = -1
+			}
+		})
+	}
+	wg.Wait()
+	winners := 0
+	for _, code := range codes {
+		if code == 0 {
+			winners++
+		}
+	}
+	if winners != 1 {
+		t.Errorf("%d winners: %v", winners, codes)
+	}
 }

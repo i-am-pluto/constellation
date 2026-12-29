@@ -100,7 +100,7 @@ func roleEntry(r model.Role) any {
 
 // editRoles reads the roles, lets change edit them and writes them back, one writer at a time.
 func editRoles(x *query.Index, change func([]model.Role) (model.RoleChange, error)) (out model.RoleChange, err error) {
-	err = x.Transaction(func() error {
+	err = write(x, func() error {
 		roles, err := readRoles(x.ContextDir)
 		if err != nil {
 			return err
