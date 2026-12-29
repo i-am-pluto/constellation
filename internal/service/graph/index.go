@@ -219,7 +219,7 @@ func loadIndexable(contextDir string) (model.Context, error) {
 		return ctx, err
 	}
 	for _, p := range ctx.Problems {
-		if p.File == model.WorkspaceFile || strings.HasPrefix(p.File, model.AppsDir+"/") {
+		if p.File == model.WorkspaceFile || p.File == model.AppsDir || strings.HasPrefix(p.File, model.AppsDir+"/") {
 			return ctx, fmt.Errorf("%s: %s; fix it, then index again", p.File, p.Message)
 		}
 	}

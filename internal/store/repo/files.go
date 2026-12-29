@@ -35,7 +35,11 @@ func ListMarkdownFiles(dir string) ([]string, error) {
 }
 
 // ListContextMarkdown is the relative paths of the visible markdown files in one context subdirectory.
+// A linked subdirectory is ErrLink; linked files are listed, and refused when read.
 func ListContextMarkdown(contextDir, subdir string) ([]string, error) {
+	if _, err := storedPath(contextDir, subdir); errors.Is(err, ErrLink) {
+		return nil, fmt.Errorf("%s: %w", subdir, err)
+	}
 	names, err := ListMarkdownFiles(filepath.Join(contextDir, subdir))
 	var files []string
 	for _, name := range names {
@@ -47,21 +51,24 @@ func ListContextMarkdown(contextDir, subdir string) ([]string, error) {
 }
 
 // Raise when files are read differently, so an index built by an older version is rebuilt.
-const parserVersion = "3"
+const parserVersion = "4"
 
 // Fingerprint changes whenever a file Load reads is added, removed or edited.
 func Fingerprint(contextDir string) (string, error) {
 	files := []string{model.WorkspaceFile}
 	for _, subdir := range model.ContextSubdirs {
 		found, err := ListContextMarkdown(contextDir, subdir)
-		if err != nil {
+		if errors.Is(err, ErrLink) {
+			// Nothing is read from it, but Load reports it.
+			found = []string{subdir}
+		} else if err != nil {
 			return "", err
 		}
 		files = append(files, found...)
 	}
 	stamps := []string{}
 	for _, file := range files {
-		if stat, err := os.Stat(filepath.Join(contextDir, file)); err == nil {
+		if stat, err := os.Lstat(filepath.Join(contextDir, file)); err == nil {
 			stamps = append(stamps, fmt.Sprintf("%s:%d:%d", file, stat.ModTime().UnixNano(), stat.Size()))
 		}
 	}

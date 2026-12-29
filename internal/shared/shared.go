@@ -3,6 +3,7 @@ package shared
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -33,11 +34,20 @@ func HomeDir() string {
 }
 
 // WriteFileAtomically replaces the file in one step, so a reader never sees half of it.
-// The temporary file is hidden.
-func WriteFileAtomically(file, content string) error {
-	temporary := filepath.Join(filepath.Dir(file), "."+filepath.Base(file)+".tmp")
-	if err := os.WriteFile(temporary, []byte(content), 0o666); err != nil {
+// The temporary file is hidden and newly created, so a link planted under its name is not written through.
+func WriteFileAtomically(file, content string) (err error) {
+	temporary, err := os.CreateTemp(filepath.Dir(file), "."+filepath.Base(file)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(temporary, file)
+	defer func() {
+		if err != nil {
+			os.Remove(temporary.Name())
+		}
+	}()
+	_, err = temporary.WriteString(content)
+	if err = errors.Join(err, temporary.Chmod(0o644), temporary.Close()); err != nil {
+		return err
+	}
+	return os.Rename(temporary.Name(), file)
 }

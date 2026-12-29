@@ -219,6 +219,8 @@ Keeps the order state machine.
   `type: calls`, empty lists.
 - `auth` names an environment variable as `env:NAME`. Never put a secret in these files.
 - `path` is the app's subdirectory when several apps share a repo.
+- Symlinks inside the context repo are not followed: a linked file or directory is not read or written through,
+  and `cstl check` reports it.
 
 ## Develop
 

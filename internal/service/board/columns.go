@@ -3,7 +3,6 @@ package board
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,8 +15,7 @@ import (
 
 // writeList replaces only one section of workspace.yml, keeping the rest of the file and its comments.
 func writeList(dir, section string, items []any) error {
-	file := filepath.Join(dir, model.WorkspaceFile)
-	text, err := os.ReadFile(file)
+	text, err := repo.ReadStored(dir, model.WorkspaceFile)
 	if err != nil {
 		return err
 	}
@@ -25,7 +23,7 @@ func writeList(dir, section string, items []any) error {
 	if err != nil {
 		return err
 	}
-	return shared.WriteFileAtomically(file, out)
+	return shared.WriteFileAtomically(filepath.Join(dir, model.WorkspaceFile), out)
 }
 
 // editBoard reads the columns, lets change edit them and writes them back, one writer at a time.

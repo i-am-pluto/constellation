@@ -25,17 +25,32 @@ var (
 	urlCredentials    = regexp.MustCompile(`://[^/]*@`)
 )
 
-// isStored says whether parts lead to something without crossing a link, which could point outside the repo.
-func isStored(contextDir string, parts ...string) (string, bool) {
+// ErrLink refuses to read through a symlink, which could point outside the repo.
+var ErrLink = errors.New("is a link; links are not followed")
+
+// storedPath is where parts lead below the context repo, failing when the way there crosses a link.
+func storedPath(contextDir string, parts ...string) (string, error) {
 	at := contextDir
 	for _, part := range parts {
 		at = filepath.Join(at, part)
 		stat, err := os.Lstat(at)
-		if err != nil || stat.Mode()&fs.ModeSymlink != 0 {
-			return "", false
+		if err != nil {
+			return "", err
+		}
+		if stat.Mode()&fs.ModeSymlink != 0 {
+			return "", ErrLink
 		}
 	}
-	return at, true
+	return at, nil
+}
+
+// ReadStored reads a file of the context repo, named by its slash-separated path in it.
+func ReadStored(contextDir, file string) ([]byte, error) {
+	path, err := storedPath(contextDir, strings.Split(file, "/")...)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
 }
 
 // FindItem is nil when there is none, it is reached through a link, or the name could leave its directory.
@@ -48,18 +63,18 @@ func FindItem(contextDir, kind, name string) *model.Item {
 		if kind == "skill" {
 			parts = []string{model.SkillsDir, name, model.SkillFile}
 		}
-		if path, ok := isStored(contextDir, parts...); ok {
+		if path, err := storedPath(contextDir, parts...); err == nil {
 			return &model.Item{Kind: kind, Path: path}
 		}
 		return nil
 	}
-	manifest, hasManifest := isStored(contextDir, append([]string{model.PluginsDir, name}, strings.Split(model.PluginManifest, "/")...)...)
-	published, hasPublished := isStored(contextDir, model.PluginsDir, name, model.PublishedPluginFile)
+	manifest, noManifest := storedPath(contextDir, append([]string{model.PluginsDir, name}, strings.Split(model.PluginManifest, "/")...)...)
+	published, noPublished := storedPath(contextDir, model.PluginsDir, name, model.PublishedPluginFile)
 	// Exactly one form: with both, which one to install would be a guess.
 	switch {
-	case hasManifest && !hasPublished:
+	case noManifest == nil && noPublished != nil:
 		return &model.Item{Kind: kind, Path: manifest}
-	case hasPublished && !hasManifest:
+	case noPublished == nil && noManifest != nil:
 		return &model.Item{Kind: kind, Path: published, Published: true}
 	}
 	return nil

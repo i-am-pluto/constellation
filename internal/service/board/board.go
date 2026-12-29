@@ -32,7 +32,7 @@ func taskIDs(dir string) ([]string, error) {
 }
 
 func readTask(dir, id string) (model.Task, []model.Field, error) {
-	text, err := os.ReadFile(filepath.Join(dir, taskFile(id)))
+	text, err := repo.ReadStored(dir, taskFile(id))
 	if err != nil {
 		return model.Task{}, nil, err
 	}

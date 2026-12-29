@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -14,7 +12,7 @@ import (
 
 // ReadWorkspace fails on a broken workspace.yml: guessing its lists could misfile what is written.
 func ReadWorkspace(contextDir string) (model.Workspace, error) {
-	text, err := os.ReadFile(filepath.Join(contextDir, model.WorkspaceFile))
+	text, err := ReadStored(contextDir, model.WorkspaceFile)
 	if err != nil {
 		return model.Workspace{}, fmt.Errorf("%s: %w", model.WorkspaceFile, err)
 	}
@@ -92,7 +90,7 @@ func (l *loader) report(file, message string) {
 
 // read parses one file, turning a failure into a problem.
 func (l *loader) read(file string, parse func(string) error) {
-	text, err := os.ReadFile(filepath.Join(l.dir, file))
+	text, err := ReadStored(l.dir, file)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = errors.New("not found")
 	} else if err == nil {
@@ -105,6 +103,10 @@ func (l *loader) read(file string, parse func(string) error) {
 
 func (l *loader) readEach(subdir string, parse func(file, text string) error) error {
 	files, err := ListContextMarkdown(l.dir, subdir)
+	if errors.Is(err, ErrLink) {
+		l.report(subdir, ErrLink.Error())
+		return nil
+	}
 	for _, file := range files {
 		l.read(file, func(text string) error { return parse(file, text) })
 	}

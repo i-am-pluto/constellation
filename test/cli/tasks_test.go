@@ -3,6 +3,7 @@ package cli_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -243,5 +244,58 @@ func TestProcessesAtOnceGetDifferentIDsAndOnlyOneClaims(t *testing.T) {
 		if file := fmt.Sprintf("ctx/tasks/T-%d.md", n); !s.exists(file) {
 			t.Errorf("no %s", file)
 		}
+	}
+}
+
+func TestWriteIgnoresPlantedTempLink(t *testing.T) {
+	s := newSandbox(t)
+	s.task("add", "First")
+	s.write("victim", "precious")
+	s.symlink("victim", "ctx/tasks/.T-1.md.tmp")
+	s.task("move", "T-1", "review")
+	if got := s.read("victim"); got != "precious" {
+		t.Errorf("victim = %q", got)
+	}
+	info, err := os.Lstat(s.abs("ctx/tasks/T-1.md"))
+	if err != nil || !info.Mode().IsRegular() {
+		t.Errorf("T-1.md is not a regular file: %v %v", info, err)
+	}
+}
+
+func TestSymlinkedContextFilesAreNotRead(t *testing.T) {
+	s := newSandbox(t)
+	s.write("outside/adr.md", "# zebrafish decision\n")
+	s.write("outside/z.md", "---\nname: z\ndescription: zebrafish app\n---\n")
+	s.write("outside/x.md", "---\ntitle: zebrafish task\n---\n")
+	s.mkdir("ctx/decisions")
+	s.mkdir("ctx/tasks")
+	s.symlink("outside/adr.md", "ctx/decisions/adr.md")
+	s.symlink("outside/z.md", "ctx/apps/z.md")
+	s.symlink("outside/x.md", "ctx/tasks/x.md")
+	assertNoHit := func() {
+		t.Helper()
+		if out := s.ok("search", "zebrafish"); !strings.Contains(out, `"hits":[]`) {
+			t.Errorf("search read through a link: %s", out)
+		}
+	}
+	assertNoHit()
+	s.checkReports(`decisions/adr\.md","message":"is a link`, `apps/z\.md","message":"is a link`,
+		`tasks/x\.md","message":"is a link`)
+	s.fails("is a link", "task", "x")
+
+	// A linked directory is refused as a whole, also for writing.
+	if err := os.RemoveAll(s.abs("ctx/tasks")); err != nil {
+		t.Fatal(err)
+	}
+	s.symlink("outside", "ctx/tasks")
+	assertNoHit()
+	s.checkReports(`"file":"tasks","message":"is a link`)
+	s.failsAll([]mistake{
+		{"tasks: is a link", []string{"tasks"}},
+		{"tasks: is a link", []string{"task", "add", "New"}},
+		{"tasks: is a link", []string{"task", "move", "x", "review"}},
+	})
+	if s.exists("outside/T-1.md") {
+		t.Error("a task was written outside the repo")
 	}
 }

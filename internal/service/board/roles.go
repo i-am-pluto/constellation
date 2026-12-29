@@ -2,7 +2,6 @@ package board
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,7 +17,7 @@ func readAppRoles(dir string) ([]appRoles, error) {
 	files, err := repo.ListContextMarkdown(dir, model.AppsDir)
 	var out []appRoles
 	for _, file := range files {
-		text, readErr := os.ReadFile(filepath.Join(dir, file))
+		text, readErr := repo.ReadStored(dir, file)
 		if readErr != nil {
 			continue
 		}
@@ -50,12 +49,11 @@ func appNamesOf(apps []appRoles) []string {
 
 func replaceRole(dir string, apps []appRoles, from, to string) error {
 	for _, a := range apps {
-		path := filepath.Join(dir, a.file)
-		text, err := os.ReadFile(path)
+		text, err := repo.ReadStored(dir, a.file)
 		if err != nil {
 			return err
 		}
-		if err := shared.WriteFileAtomically(path, repo.ReplaceConnectionRole(string(text), from, to)); err != nil {
+		if err := shared.WriteFileAtomically(filepath.Join(dir, a.file), repo.ReplaceConnectionRole(string(text), from, to)); err != nil {
 			return err
 		}
 	}
