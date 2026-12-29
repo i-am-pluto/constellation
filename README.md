@@ -35,12 +35,17 @@ and read every listed skill file whose `when` fits the job before acting.
 When a listed agent or plugin fits the job, or the user asks for one, run `cstl install <skill|agent|plugin> <name>`.
 Before changing how apps talk to each other, or to find an app's owners or docs, run `cstl`:
 `cstl links <name> --direction in` (what calls it), `cstl app <name>`,
-`cstl apps`, `cstl search <words>`. For work items: `cstl tasks`, `cstl task move <id> <status>` to claim one
-before starting and to hand it over after (`--note "<what was done>"`). Columns vary: see `cstl statuses`. `cstl help` lists everything.
+`cstl apps`, `cstl search <words>`. For work items: `cstl tasks`, `cstl task claim <id> --as <your name>` before
+starting, `cstl task move <id> <status> --note "<what was done>"` to hand it over. Columns vary: see `cstl statuses`.
+`cstl help` lists everything.
 ```
 
 The command comes first: options go after it (`cstl install ... --context <dir>`), so a permission rule on how a
 line starts, such as `cstl install`, cannot be bypassed. Only `--help` may come before it.
+
+No answer shows a secret: text that looks like one reads `[redacted]`, and the files keep what was written. That is
+a safety net, not a place to keep secrets: `cstl check` reports them. References (`env:NAME`, `$NAME`, `${NAME}`),
+placeholders (`<your token>`) and keys that only name a secret (`token_env`, `secret_name`, `password_file`) pass.
 
 Every command prints one compact JSON value and takes no input. An answer that found nothing is `{"found":false}`
 with a `reason`:
@@ -54,7 +59,8 @@ with a `reason`:
 | `unknown_target` | `how`'s second argument is neither a role nor an app; see `suggestions` |
 
 `links`, `app` and `how` towards another app carry `coverage`: `graph` is `never`, `fresh` or `stale` (with
-`stale_repos`, those whose HEAD moved since `cstl graph index`; a repo without git is never stale). `notes` says
+`stale_repos`, those whose HEAD moved since `cstl graph index`; a repo without git is never stale). It is also
+`stale` when `workspace.yml` cannot be read. `notes` says
 what else an answer may be missing, and `repos` gives the directory of each repo cited as evidence. A usage mistake says what was wrong, on stderr with exit code 1.
 
 `<name>` may be `.` for the app of the current directory; a linked git worktree counts as its main checkout.
@@ -79,7 +85,7 @@ the `path` of its file (`missing: true` when there is none; `cstl check` reports
 the agent runs the commands itself, under its own permissions.
 
 A connector that is itself one of your apps says so with `app`. Every connection that uses it then counts as a
-link to that app:
+link to that app, listed beside any link written in the app file:
 
 ```yaml
 connectors:
@@ -123,9 +129,13 @@ none means the first) and `apps`; the body holds the description and notes.
 ```sh
 cstl task add "Add idempotency keys" --app orders --body "POST /v1/charges retries double charge"
 cstl tasks                        # open tasks; --status done|all, --app orders
-cstl task move T-1 in_progress    # claims it
+cstl task claim T-1 --as agent-1  # first column to second; the same name can retry
 cstl task move T-1 review --note "PR 12"
+cstl task move T-1 done --from review   # only if it is still in review
 ```
+
+A claim records `claimed_by` and `claimed_at` in the task file; `tasks` and `task` show them. Moving a task to the
+first column frees it.
 
 ### Columns
 
@@ -146,8 +156,9 @@ The commands write `statuses` to `workspace.yml`, so the team shares the board. 
 statuses: [backlog, doing, { name: shipped, closed: true }]
 ```
 
-Claiming is atomic on one machine. Two people on different machines can still claim the same task until they
-pull each other's commits.
+Claiming is atomic on one machine: writers take `.cstl.lock` in the context repo, which `cstl init` adds to its
+`.gitignore` (run `init` again on an older context repo). Two people on different machines can still claim the same
+task until they pull each other's commits.
 
 ## Connection roles
 
