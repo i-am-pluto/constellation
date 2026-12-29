@@ -1,13 +1,13 @@
 /** One `apps/<name>.md` file into an `App`. */
 import { basename } from 'node:path';
-import { AUTHORS, CONNECTION_KINDS, DEFAULT_LINK_TYPE, MARKDOWN_EXT, STATUSES } from '../constants.ts';
+import { AUTHORS, CONNECTION_KINDS, DEFAULT_LINK_TYPE, MARKDOWN_EXT, NAME_PATTERN, STATUSES } from '../constants.ts';
 import {
   copyIfPresent, fail, isAbsent, readInteger, readList, readMap, readNumber, readOneOf, readString, type Raw,
 } from './fields.ts';
-import type { App, Connection, Deployment, Doc, EdgeSkill, Evidence, Fact, Link, Origin } from './model.ts';
+import type { App, Connection, Deployment, Doc, Evidence, Fact, Link, Origin } from './model.ts';
+import { parseEdgeSkill } from './parse-skill.ts';
 import { splitFrontmatter } from './yaml.ts';
 
-const APP_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const ENV_REFERENCE = /^env:[A-Z0-9_]+$/;
 
 function parseEvidence(value: unknown, field: string): Evidence {
@@ -29,15 +29,6 @@ function parseOrigin(raw: Raw, prefix: string): Origin {
   };
   copyIfPresent(origin, raw, 'confidence', prefix, readNumber);
   return origin;
-}
-
-function parseEdgeSkill(value: unknown, field: string): EdgeSkill {
-  const raw = readMap(value, field);
-  return {
-    do: readString(raw.do, `${field}.do`),
-    skill: readString(raw.skill, `${field}.skill`),
-    when: readString(raw.when, `${field}.when`),
-  };
 }
 
 function parseLink(value: unknown, field: string): Link {
@@ -97,7 +88,7 @@ function parseDeployment(value: unknown, field: string): Deployment {
 
 function parseName(value: unknown, file: string): string {
   const name = readString(value, 'name');
-  if (!APP_NAME.test(name)) fail('name', 'must match ^[a-z0-9][a-z0-9._-]*$');
+  if (!NAME_PATTERN.test(name)) fail('name', `must match ${NAME_PATTERN.source}`);
   const fileName = basename(file, MARKDOWN_EXT);
   if (name !== fileName) fail('name', `must equal the file name "${fileName}"`);
   return name;

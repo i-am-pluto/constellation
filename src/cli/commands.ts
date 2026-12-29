@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DEFAULT_DIRECTION, DIRECTIONS } from '../constants.ts';
 import { initContextRepo } from '../context/init.ts';
 import { loadContext } from '../context/load.ts';
+import { missingSkills } from '../context/skills.ts';
 import { CBM_VERSION, connectCbm } from '../graph/cbm-process.ts';
 import { indexGraph } from '../graph/index-graph.ts';
 import { parseDump, readDump } from '../legacy/dump.ts';
@@ -15,12 +16,13 @@ import { errorMessage } from '../shared/errors.ts';
 import { getMeta, META_KEYS } from '../store/database.ts';
 import { countGraphLinks } from '../store/graph-links.ts';
 import { reindex } from '../store/reindex.ts';
-import { answerApp, answerLinks } from './answers.ts';
+import { answerApp, answerHow, answerLinks } from './answers.ts';
 import type { Flags } from './args.ts';
 import { answer, NONE, ONE, type Command } from './command.ts';
 import { parseDirection } from './direction.ts';
 import { requireContextDir, withFreshIndex } from './index-session.ts';
 import { printJson } from './output.ts';
+import { ROLE_COMMANDS } from './role-commands.ts';
 import { TASK_COMMANDS } from './task-commands.ts';
 
 const DEFAULT_LEGACY_CONTAINER = 'constellation-db-1';
@@ -30,7 +32,9 @@ function initCommand([target]: string[], flags: Flags): void {
 }
 
 function checkCommand(_args: string[], flags: Flags): void {
-  const { problems } = loadContext(requireContextDir(flags.context));
+  const dir = requireContextDir(flags.context);
+  const context = loadContext(dir);
+  const problems = [...context.problems, ...missingSkills(dir, context)];
   printJson({ problems });
   if (problems.length) process.exitCode = 1;
 }
@@ -96,18 +100,25 @@ export const COMMANDS = new Map<string, Command>(Object.entries({
     summary: `"in" is what calls it, "out" is what it calls (default ${DEFAULT_DIRECTION})`,
     args: ONE, flags: ['context', 'direction'], run: linksCommand,
   },
+  how: {
+    group: 'Questions', synopsis: '<app> <role|app>',
+    summary: 'how the app reaches a role (logs, database, ...) or another app, and the skills to read first',
+    args: { min: 2, max: 2 }, flags: ['context'],
+    run: ([app, target], flags) => answer(flags, index => answerHow(index, app, target)),
+  },
   search: {
     group: 'Questions', synopsis: '<words...>', summary: 'search apps, decisions and tasks',
     args: { min: 1, max: Infinity }, flags: ['context'],
     run: (words, flags) => answer(flags, index => search(index, words.join(' '))),
   },
   ...TASK_COMMANDS,
+  ...ROLE_COMMANDS,
   init: {
     group: 'Upkeep', synopsis: '<dir> [--force]', summary: 'create a context repo and point this user at it',
     args: ONE, flags: ['force'], run: initCommand,
   },
   check: {
-    group: 'Upkeep', synopsis: '', summary: 'report files that cannot be read; exit 1 if any',
+    group: 'Upkeep', synopsis: '', summary: 'report unreadable files and missing skill files; exit 1 if any',
     args: NONE, flags: ['context'], run: checkCommand,
   },
   reindex: {

@@ -27,8 +27,10 @@ current directory override it.
 Add this to the instructions your agent reads (`AGENTS.md`, `CLAUDE.md`, ...):
 
 ```markdown
-Before changing how apps talk to each other, or to find an app's owners, docs or logs, run `cstl`:
-`cstl here` (the app you are in), `cstl links <name> --direction in` (what calls it), `cstl app <name>`,
+To read logs, query a database or call another app, run `cstl how <app> <role|app>` (`cstl here` names your app)
+and read every listed skill file whose `when` fits the job before acting.
+Before changing how apps talk to each other, or to find an app's owners or docs, run `cstl`:
+`cstl links <name> --direction in` (what calls it), `cstl app <name>`,
 `cstl apps`, `cstl search <words>`. For work items: `cstl tasks`, `cstl task move <id> <status>` to claim one
 before starting and to hand it over after (`--note "<what was done>"`). Columns vary: see `cstl statuses`. `cstl help` lists everything.
 ```
@@ -36,6 +38,22 @@ before starting and to hand it over after (`--note "<what was done>"`). Columns 
 Every command prints one compact JSON value and takes no input. An unknown name answers `{"found":false}` with
 suggestions, `notes` says what an answer may be missing, and `repos` gives the directory of each repo cited as
 evidence. A usage mistake says what was wrong, on stderr with exit code 1.
+
+## Skills
+
+A skill is a folder `skills/<name>/SKILL.md` in the context repo. List it on an app's link or connection, or on a
+connector in `workspace.yml` to apply it to every connection that uses it:
+
+```yaml
+connectors:
+  docker-logs:
+    skills:
+      - { do: query, skill: docker-logs, when: reading container logs }
+```
+
+`cstl how hub logs` returns the matching connections and links, the edge's skills before the connector's, each with
+the `path` of its file (`missing: true` when there is none; `cstl check` reports those). `cstl` only says how:
+the agent runs the commands itself, under its own permissions.
 
 ## Tasks
 
@@ -70,6 +88,38 @@ statuses: [backlog, doing, { name: shipped, closed: true }]
 
 Claiming is atomic on one machine. Two people on different machines can still claim the same task until they
 pull each other's commits.
+
+## Connection roles
+
+A connection says what it is for with `role` (an app's `logs`) and what serves it with `use` (`opensearch`). The
+roles out of the box: `logs`, `metrics`, `traces`, `alerts`, `runtime`, `database`, `docs`, `tracking`, `comms`,
+`cost`, `source`, `directory`. Make them yours:
+
+```sh
+cstl role add feature-flags --description "where flags are flipped"
+cstl role rename comms chat               # app files are updated too
+cstl role remove cost --to metrics        # --to only when a role is in use
+cstl roles                                # with the apps using each
+```
+
+The commands write `roles` to `workspace.yml`; editing it by hand works too:
+
+```yaml
+roles: [logs, { name: database, description: where the data is kept }]
+```
+
+`cstl check` reports a connection whose role is not on the list, so a typo such as `log` does not pass.
+
+A role can carry skills that tell an agent what it means and how to work with it. Write
+`skills/<name>/SKILL.md` in the context repo, then attach it:
+
+```sh
+cstl role attach logs reading-logs --do query --when "searching any app's logs"
+cstl role detach logs reading-logs
+```
+
+`cstl roles` lists each role's skills with their paths, and `cstl how <app> <role>` adds them after the skills of
+the connection and of its connector (`"source":"role"`).
 
 ## Code graph
 
@@ -159,6 +209,7 @@ Source layout, under `src/`:
 | `store/` | the SQLite index |
 | `queries/` | list, get, links and search over the index |
 | `tasks/` | the task board |
+| `roles/` | connection roles |
 | `graph/` | codebase-memory-mcp |
 | `legacy/` | export of the previous app's graph |
 | `shared/` | errors, hashing, redaction |

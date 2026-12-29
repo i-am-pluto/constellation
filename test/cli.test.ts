@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -75,6 +75,15 @@ test('links cite evidence with the directory of its repo', t => {
   assert.deepEqual(JSON.parse(out.stdout).repos, { orders: join(context, 'code/orders') });
 });
 
+test('how prints the match, its skill paths and the repos it cites', t => {
+  const { context, run } = setup(t);
+  const out = run('how', 'orders', 'payments');
+  assert.equal(out.status, 0, out.stderr);
+  const answer = JSON.parse(out.stdout);
+  assert.equal(answer.matches[0].skills[0].path, join(context, 'skills/charges-client/SKILL.md'));
+  assert.deepEqual(Object.keys(answer.repos), ['orders']);
+});
+
 test('a traversal name is just an unknown app', t => {
   const { root, run } = setup(t);
   writeFileSync(join(root, 'secret.md'), '---\nname: secret\ndescription: outside-the-context\n---\n');
@@ -114,4 +123,21 @@ test('the built command is self-contained', t => {
   execFileSync(process.execPath, [join(project, 'build.mjs'), join(root, 'built')]);
   const out = execFileSync(join(root, 'built/cli.js'), ['apps'], { cwd: root, env, encoding: 'utf8' });
   assert.match(out, /web-checkout/);
+});
+
+test('check names listed skills that have no file', t => {
+  const { context, run } = setup(t);
+  appendFileSync(join(context, 'workspace.yml'),
+    'connectors:\n  opensearch:\n    skills: [{ do: query, skill: opensearch-basics, when: any query }]\n');
+  const names = ['charges-client', 'trace-checkout', 'opensearch-errors', 'opensearch-basics'];
+  rmSync(join(context, 'skills'), { recursive: true });
+  const before = run('check');
+  assert.equal(before.status, 1);
+  for (const name of names) assert.match(before.stdout, new RegExp(`skills/${name}/SKILL.md`));
+  for (const name of names) {
+    mkdirSync(join(context, 'skills', name), { recursive: true });
+    writeFileSync(join(context, 'skills', name, 'SKILL.md'), '# skill\n');
+  }
+  const after = run('check');
+  assert.equal(after.status, 0, after.stdout);
 });

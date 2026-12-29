@@ -22,11 +22,15 @@ export interface App {
   docs: Doc[]; deployments: Deployment[];
   links: Link[]; connections: Connection[]; facts: Fact[]; body: string;
 }
+/** What a connection is for, such as `logs`. Its skills tell an agent what the role means and how to work with it. */
+export interface Role { name: string; description?: string; skills: EdgeSkill[] }
 /** A board column. Their order is the board's; the first one takes new tasks. */
 export interface BoardStatus { name: string; closed: boolean }
+/** A tool named by `use`; its skills apply to every edge that uses it. */
+export type Connector = Record<string, unknown> & { skills: EdgeSkill[] };
 export interface Workspace {
-  team?: string; statuses?: BoardStatus[]; repos: Record<string, { path?: string; url?: string }>;
-  connectors: Record<string, Record<string, unknown>>; parties: Record<string, Record<string, unknown>>;
+  team?: string; statuses?: BoardStatus[]; roles?: Role[]; repos: Record<string, { path?: string; url?: string }>;
+  connectors: Record<string, Connector>; parties: Record<string, Record<string, unknown>>;
 }
 export type NoteKind = 'decision' | 'task';
 export interface Note { kind: NoteKind; file: string; title: string; body: string }

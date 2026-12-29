@@ -8,6 +8,10 @@ type AppSummary = { name: string; description?: string; owners: string[] };
 
 const parseStoredApp = (row: Record<string, unknown>): App => JSON.parse(row.data as string) as App;
 
+/** `slug` must be one that `loadAppNames` resolved. */
+export const getStoredApp = ({ db }: ContextIndex, slug: string): App =>
+  parseStoredApp(db.prepare('SELECT data FROM apps WHERE slug = ?').get(slug)!);
+
 export function listApps(index: ContextIndex): { apps: AppSummary[]; notes: string[] } {
   return readSnapshot(index.db, () => {
     const apps = index.db.prepare('SELECT data FROM apps ORDER BY slug').all().map(row => {
@@ -23,7 +27,6 @@ export function getApp(index: ContextIndex, name: string): { found: true; app: A
     const names = loadAppNames(index);
     const slug = names.resolve(name);
     if (!slug) return appNotFound(index, name, names);
-    const row = index.db.prepare('SELECT data FROM apps WHERE slug = ?').get(slug)!;
-    return { found: true, app: parseStoredApp(row), notes: indexNotes(index) };
+    return { found: true, app: getStoredApp(index, slug), notes: indexNotes(index) };
   });
 }

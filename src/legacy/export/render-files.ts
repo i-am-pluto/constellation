@@ -1,5 +1,5 @@
 /** The export state as context repo files, keyed by relative path. */
-import { APPS_DIR, MARKDOWN_EXT, TASKS_DIR, WORKSPACE_FILE } from '../../constants.ts';
+import { APPS_DIR, DEFAULT_ROLES, MARKDOWN_EXT, TASKS_DIR, WORKSPACE_FILE } from '../../constants.ts';
 import { renderApp } from '../../context/render-app.ts';
 import { renderTaskFile } from '../../context/task.ts';
 import { toYaml } from '../../context/yaml.ts';
@@ -13,8 +13,19 @@ const UNMAPPED_FILE = 'unmapped.yml';
 const bySlug = (sections: Map<string, Section>) =>
   Object.fromEntries([...sections.values()].map(section => [section.slug, section.entry]));
 
-function renderWorkspace({ repos, connectors, parties }: ExportState): string {
-  return toYaml({ repos: bySlug(repos), connectors: bySlug(connectors), parties: bySlug(parties) });
+/** The defaults plus the roles only the old graph had, or undefined when the defaults cover it. */
+function exportedRoles(apps: ExportState['apps']): string[] | undefined {
+  const defaults = DEFAULT_ROLES.map(role => role.name);
+  const extra = new Set([...apps.values()].flatMap(({ app }) => app.connections.map(c => c.role))
+    .filter(role => !defaults.includes(role)));
+  return extra.size ? [...defaults, ...extra] : undefined;
+}
+
+function renderWorkspace({ apps, repos, connectors, parties }: ExportState): string {
+  const roles = exportedRoles(apps);
+  return toYaml({
+    ...(roles && { roles }), repos: bySlug(repos), connectors: bySlug(connectors), parties: bySlug(parties),
+  });
 }
 
 function renderAppEntry({ app, leftovers }: AppEntry): string {

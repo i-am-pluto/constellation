@@ -1,4 +1,4 @@
-import { parse, stringify } from 'yaml';
+import { parse, parseDocument, stringify, type Document } from 'yaml';
 import { fail } from './fields.ts';
 
 const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?\r?\n)??---[ \t]*(?:\r?\n|$)/;
@@ -23,4 +23,13 @@ export function splitFrontmatter(text: string): { data: unknown; body: string } 
   const match = FRONTMATTER.exec(clean);
   if (!match) return { data: undefined, body: clean };
   return { data: parseYaml(match[1] ?? '', 'frontmatter'), body: clean.slice(match[0].length) };
+}
+
+/** Changes the frontmatter in place, keeping its comments, unknown fields and the body. */
+export function editFrontmatter(text: string, edit: (document: Document) => void): string {
+  const match = FRONTMATTER.exec(text.charCodeAt(0) === BYTE_ORDER_MARK ? text.slice(1) : text);
+  if (!match) return text;
+  const document = parseDocument(match[1] ?? '');
+  edit(document);
+  return text.replace(match[1], () => document.toString({ lineWidth: 0 }));
 }

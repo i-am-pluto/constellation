@@ -30,6 +30,9 @@ ${commandList('Questions')}
 Tasks:
 ${commandList('Tasks')}
 
+Roles of connections (an app's logs, database, ...):
+${commandList('Roles')}
+
 Upkeep:
 ${commandList('Upkeep')}
 

@@ -8,6 +8,7 @@ import type { App, Note, NoteKind, Problem, Workspace } from './model.ts';
 import { noteTitle } from './note-title.ts';
 import { parseApp } from './parse-app.ts';
 import { parseWorkspace } from './parse-workspace.ts';
+import { connectionRoles } from './roles.ts';
 import { boardStatuses } from './statuses.ts';
 import { parseTaskFile } from './task.ts';
 import { splitFrontmatter } from './yaml.ts';
@@ -48,6 +49,14 @@ function loadNotes(contextDir: string, read: ReadFile, columns: string[] | undef
   }));
 }
 
+/** Reported but still loaded: the role may have been removed by someone else. */
+function findUnknownRoles(apps: LoadedApp[], workspace: Workspace): Problem[] {
+  const known = new Set(connectionRoles(workspace).map(role => role.name));
+  return apps.flatMap(({ file, connections }) => connections.flatMap(({ role }, i) => known.has(role) ? [] : [{
+    file, message: `connections[${i}].role: not a role; see cstl roles, or add it with cstl role add`,
+  }]));
+}
+
 export function loadContext(contextDir: string): Context {
   const problems: Problem[] = [];
   const read: ReadFile = (file, parse) => {
@@ -63,5 +72,6 @@ export function loadContext(contextDir: string): Context {
   const columns = parsed && boardStatuses(parsed).map(status => status.name);
   const apps = loadApps(contextDir, read);
   const notes = loadNotes(contextDir, read, columns, problems);
+  if (parsed) problems.push(...findUnknownRoles(apps, parsed));
   return { workspace, apps, notes, problems };
 }

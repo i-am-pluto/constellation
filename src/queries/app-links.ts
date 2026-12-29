@@ -67,7 +67,11 @@ function sharesRepo({ db }: ContextIndex, slug: string): boolean {
     .get(slug) !== undefined;
 }
 
-function collectLinks(index: ContextIndex, names: AppNames, app: string, direction: Direction): LinkRow[] {
+/** What an answer about an app's links may be missing. */
+export const linkNotes = (index: ContextIndex, app: string): string[] =>
+  [...indexNotes(index), ...(sharesRepo(index, app) ? [SHARED_REPO_NOTE] : [])];
+
+export function collectLinks(index: ContextIndex, names: AppNames, app: string, direction: Direction): LinkRow[] {
   const canonical: Canonical = end => names.resolve(end) ?? end;
   const isWanted: IsWanted = (from, to) =>
     (direction !== 'in' && from === app) || (direction !== 'out' && to === app);
@@ -82,7 +86,6 @@ export function appLinks(index: ContextIndex, name: string, direction: Direction
     const app = names.resolve(name);
     if (!app) return appNotFound(index, name, names);
     const links = collectLinks(index, names, app, direction);
-    const notes = [...indexNotes(index), ...(sharesRepo(index, app) ? [SHARED_REPO_NOTE] : [])];
-    return { found: true, app, links, notes };
+    return { found: true, app, links, notes: linkNotes(index, app) };
   });
 }

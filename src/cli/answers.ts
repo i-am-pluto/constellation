@@ -3,6 +3,7 @@ import type { Evidence } from '../context/model.ts';
 import { readRepoDirs } from '../context/repos.ts';
 import { appLinks } from '../queries/app-links.ts';
 import { getApp } from '../queries/apps.ts';
+import { how } from '../queries/how.ts';
 import type { Direction } from '../constants.ts';
 import type { ContextIndex } from '../store/context-index.ts';
 
@@ -23,4 +24,10 @@ export function answerApp(index: ContextIndex, name: string) {
   const { links, connections, facts } = result.app;
   const evidence = [...links, ...connections, ...facts].flatMap(claim => claim.evidence);
   return { ...result, repos: citedRepoDirs(index, evidence) };
+}
+
+export function answerHow(index: ContextIndex, app: string, target: string) {
+  const result = how(index, app, target);
+  if (!result.found) return result;
+  return { ...result, repos: citedRepoDirs(index, result.matches.flatMap(match => match.evidence)) };
 }

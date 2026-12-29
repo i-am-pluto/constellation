@@ -112,3 +112,16 @@ test('a YAML error never quotes the file', () => {
   assert.throws(() => app('name: orders\ndescription: *hunter22'),
     (e: Error) => /invalid YAML/.test(e.message) && !e.message.includes('hunter22'));
 });
+
+test('connectors carry skill lists', () => {
+  assert.deepEqual(
+    parseWorkspace('connectors:\n  d:\n    skills: [{ do: query, skill: docker-logs, when: logs }]\n').connectors.d.skills,
+    [{ do: 'query', skill: 'docker-logs', when: 'logs' }]);
+  assert.deepEqual(parseWorkspace('connectors: { d: {} }\n').connectors.d.skills, []);
+});
+
+test('a skill name cannot leave the skills directory', () => {
+  const skills = '[{ do: q, skill: ../x, when: w }]';
+  assert.throws(() => parseWorkspace(`connectors: { d: { skills: ${skills} } }\n`), /connectors\.d\.skills\[0\]\.skill/);
+  assert.throws(() => app(`name: orders\nlinks:\n  - { to: payments, skills: ${skills} }`), /links\[0\]\.skills\[0\]\.skill/);
+});
