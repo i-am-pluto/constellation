@@ -221,12 +221,30 @@ Keeps the order state machine.
 ```
 
 - Only `name` is required in an app. A link needs `to`; a connection needs `role` and `use`.
+- A link says how to call with the same `info`, `auth` and `read` a connection has:
+  `{ to: pulse, info: "GET /api/report", auth: "env:PULSE_TOKEN", read: ["GET /api/report"] }`.
 - Defaults: `by: person` (or `scanner`, `agent`), `status: current` (or `stale`, `disputed`), link
   `type: calls`, empty lists.
 - `auth` names an environment variable as `env:NAME`. Never put a secret in these files.
 - `path` is the app's subdirectory when several apps share a repo.
 - Symlinks inside the context repo are not followed: a linked file or directory is not read or written through,
   and `cstl check` reports it.
+
+### What `check` reports
+
+A file that cannot be read or parsed, a listed skill, agent or plugin without a file, an unknown role or column, and
+these, each with a `code`. Values are never quoted, only the file and field.
+
+| `code` | Means |
+|---|---|
+| `unknown_key` | a key nothing reads, such as `conections:`. Connectors and `parties` are free-form |
+| `dangling_link` | a link `to` no app name or alias |
+| `duplicate_alias` | an alias that is also another app's name or alias |
+| `duplicate_repo_path` | two apps with the same `repo` and `path` |
+| `unknown_repo` | an app `repo` that is not in `workspace.yml` |
+| `unknown_connector` | a `use` that is not in `connectors` (only when the workspace lists any) |
+| `doc_without_target` | a doc with neither `url` nor `path` |
+| `possible_secret` | text that looks like a secret |
 
 ## Develop
 

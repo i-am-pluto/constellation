@@ -1,0 +1,239 @@
+package repo
+
+import (
+	"fmt"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+
+	"constellation/internal/model"
+	"constellation/internal/shared"
+)
+
+// What loads fine but does not do what its author meant. Only `check` looks: nothing here stops a file being read.
+
+const (
+	codeUnknownKey        = "unknown_key"
+	codeDanglingLink      = "dangling_link"
+	codeDuplicateAlias    = "duplicate_alias"
+	codeDuplicateRepoPath = "duplicate_repo_path"
+	codeUnknownRepo       = "unknown_repo"
+	codeUnknownConnector  = "unknown_connector"
+	codeDocWithoutTarget  = "doc_without_target"
+	codePossibleSecret    = "possible_secret"
+)
+
+// shape is the keys a map may have, each with the shape of its value; "*" stands for any other key.
+// A list has the shape of its items. A nil shape is free-form.
+type shape map[string]shape
+
+func keys(names ...string) shape {
+	s := shape{}
+	for _, name := range names {
+		s[name] = nil
+	}
+	return s
+}
+
+func (s shape) with(more shape) shape {
+	out := maps.Clone(s)
+	maps.Copy(out, more)
+	return out
+}
+
+var (
+	attachmentShape = shape{
+		"skills": keys("do", "skill", "when"), "agents": keys("do", "agent", "when"), "plugins": keys("do", "plugin", "when"),
+	}
+	originShape = keys("by", "status", "confidence").with(shape{"evidence": keys("repo", "path", "line", "hash")})
+	linkShape   = originShape.with(attachmentShape).with(keys("to", "type", "via", "info", "auth", "read"))
+	// `on` says what part of the app a connection is about.
+	connectionShape = originShape.with(attachmentShape).with(keys("role", "use", "kind", "info", "auth", "read", "on"))
+	appShape        = keys("name", "aliases", "owners", "deployments", "repo", "path", "description").with(shape{
+		"docs": keys("title", "url", "path"), "links": linkShape, "connections": connectionShape,
+		"facts": originShape.with(keys("fact")),
+	})
+	workspaceShape = keys("team", "parties").with(shape{
+		"repos":    {"*": keys("path", "url")},
+		"statuses": keys("name", "closed"),
+		"roles":    keys("name", "description").with(attachmentShape),
+		// A connector says whatever its users want to know about the tool.
+		"connectors": {"*": attachmentShape.with(keys("*"))},
+	})
+)
+
+type findings struct{ problems []model.Problem }
+
+// add reports one field. A key is part of the field's name, so that is redacted too.
+func (f *findings) add(code, file, field, message string) {
+	f.problems = append(f.problems, model.Problem{Code: code, File: file, Message: shared.Redact(field) + ": " + message})
+}
+
+func child(field, key string) string {
+	if field == "" {
+		return key
+	}
+	return field + "." + key
+}
+
+func (f *findings) unknownKeys(file, field string, value any, s shape) {
+	if s == nil {
+		return
+	}
+	switch v := value.(type) {
+	case []any:
+		for i, item := range v {
+			f.unknownKeys(file, fmt.Sprintf("%s[%d]", field, i), item, s)
+		}
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			next, known := s[key]
+			if !known {
+				if next, known = s["*"]; !known {
+					f.add(codeUnknownKey, file, child(field, key), "unknown key, so it is ignored")
+					continue
+				}
+			}
+			f.unknownKeys(file, child(field, key), v[key], next)
+		}
+	}
+}
+
+// isSecret says whether the text under `key` looks like a secret rather than the name of one.
+func isSecret(key, text string) bool {
+	if _, found := shared.RedactCounting(text); found > 0 {
+		return true
+	}
+	return shared.SecretKey.MatchString(key) && text != "" && !strings.HasPrefix(text, "env:") && text != shared.Redacted
+}
+
+// secrets names each field holding what looks like a secret, never the value.
+func (f *findings) secrets(file, field, key string, value any) {
+	switch v := value.(type) {
+	case string:
+		if isSecret(key, v) {
+			f.add(codePossibleSecret, file, field, "looks like a secret; name an environment variable instead")
+		}
+	case []any:
+		for i, item := range v {
+			f.secrets(file, fmt.Sprintf("%s[%d]", field, i), key, item)
+		}
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			f.secrets(file, child(field, k), k, v[k])
+		}
+	}
+}
+
+// file checks the text of one context file: its frontmatter and, for markdown, its body.
+func (f *findings) file(contextDir, file string, s shape) {
+	text, err := ReadStored(contextDir, file)
+	if err != nil {
+		return
+	}
+	var data any
+	var body string
+	if file == model.WorkspaceFile {
+		data, err = ParseYAML(string(text), "workspace")
+	} else {
+		data, _, body, err = frontmatter(string(text))
+	}
+	// An unreadable file is already a problem.
+	if err != nil {
+		return
+	}
+	f.unknownKeys(file, "", data, s)
+	f.secrets(file, "", "", data)
+	f.secrets(file, "body", "", body)
+}
+
+// names is who answers to each lower-cased app name or alias.
+func names(apps []model.LoadedApp) map[string][]string {
+	owners := map[string][]string{}
+	for _, app := range apps {
+		owners[app.Name] = append(owners[app.Name], app.File)
+	}
+	for _, app := range apps {
+		for _, alias := range app.Aliases {
+			if key := strings.ToLower(alias); !slices.Contains(owners[key], app.File) {
+				owners[key] = append(owners[key], app.File)
+			}
+		}
+	}
+	return owners
+}
+
+func (f *findings) apps(ctx model.Context) {
+	owners := names(ctx.Apps)
+	// An app file that could not be read is reported as that, not as a link to nothing.
+	broken := map[string]bool{}
+	for _, p := range ctx.Problems {
+		broken[p.File] = true
+	}
+	places := map[[2]string]string{}
+	for _, app := range ctx.Apps {
+		for i, alias := range app.Aliases {
+			others := slices.DeleteFunc(slices.Clone(owners[strings.ToLower(alias)]), func(file string) bool { return file == app.File })
+			if len(others) > 0 {
+				f.add(codeDuplicateAlias, app.File, fmt.Sprintf("aliases[%d]", i), "also the name or an alias of "+strings.Join(others, ", "))
+			}
+		}
+		if app.Repo != "" {
+			dir := ""
+			if app.Path != nil {
+				dir = strings.Trim(path.Clean("/"+*app.Path), "/")
+			}
+			if first, taken := places[[2]string{app.Repo, dir}]; taken {
+				f.add(codeDuplicateRepoPath, app.File, "path", "same repo and path as "+first+", so `here` cannot tell them apart")
+			} else {
+				places[[2]string{app.Repo, dir}] = app.File
+			}
+			if _, known := ctx.Workspace.Repos[app.Repo]; !known {
+				f.add(codeUnknownRepo, app.File, "repo", "not a repo in "+model.WorkspaceFile)
+			}
+		}
+		for i, link := range app.Links {
+			to := strings.ToLower(strings.TrimSpace(link.To))
+			if len(owners[to]) == 0 && !broken[model.AppsDir+"/"+to+model.MarkdownExt] && !broken[model.AppsDir] {
+				f.add(codeDanglingLink, app.File, fmt.Sprintf("links[%d].to", i), "no app has this name or alias")
+			}
+		}
+		for i, c := range app.Connections {
+			// A workspace without connectors does not keep a list to check against.
+			if _, known := ctx.Workspace.Connectors[c.Use]; !known && len(ctx.Workspace.Connectors) > 0 {
+				f.add(codeUnknownConnector, app.File, fmt.Sprintf("connections[%d].use", i), "not a connector in "+model.WorkspaceFile)
+			}
+		}
+		for i, doc := range app.Docs {
+			if doc.URL == "" && doc.Path == "" {
+				f.add(codeDocWithoutTarget, app.File, fmt.Sprintf("docs[%d]", i), "needs a url or a path")
+			}
+		}
+	}
+}
+
+// ContentProblems is what `check` reports about files that load.
+func ContentProblems(contextDir string, ctx model.Context) []model.Problem {
+	f := &findings{}
+	// Without workspace.yml, every repo and connector would look unknown.
+	if !slices.ContainsFunc(ctx.Problems, func(p model.Problem) bool { return p.File == model.WorkspaceFile }) {
+		f.apps(ctx)
+	}
+	f.file(contextDir, model.WorkspaceFile, workspaceShape)
+	for _, subdir := range model.ContextSubdirs {
+		// A linked directory is already a problem.
+		files, err := ListContextMarkdown(contextDir, subdir)
+		if err != nil {
+			continue
+		}
+		s := shape(nil)
+		if subdir == model.AppsDir {
+			s = appShape
+		}
+		for _, file := range files {
+			f.file(contextDir, file, s)
+		}
+	}
+	return f.problems
+}

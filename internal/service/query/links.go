@@ -26,7 +26,7 @@ func (s *linkSet) addStated(from, to string, link model.Link) {
 	}
 	key := [3]string{from, to, link.Type}
 	s.stated[key] = append(s.stated[key], len(s.rows))
-	s.rows = append(s.rows, model.LinkRow{From: from, To: to, FoundIn: "file", Type: link.Type, Origin: link.Origin, Attachments: link.Attachments, Via: link.Via})
+	s.rows = append(s.rows, model.LinkRow{From: from, To: to, FoundIn: "file", Type: link.Type, Origin: link.Origin, Attachments: link.Attachments, Via: link.Via, Call: link.Call})
 }
 
 // addFound adds the evidence of a code link to the row a file already states; any other becomes its own row.

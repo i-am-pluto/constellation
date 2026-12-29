@@ -170,31 +170,45 @@ func parseLink(value any, field string) model.Link {
 	link.Origin = parseOrigin(raw, field+".")
 	link.Attachments = readAttachments(raw, field)
 	optional(raw, "via", field+".", readString, &link.Via)
+	link.Call = parseCall(raw, field+".")
 	return link
 }
 
 var envReference = regexp.MustCompile(`^env:[A-Z0-9_]+$`)
 
-func parseConnection(value any, field string) model.Connection {
-	raw := readMap(value, field)
-	prefix := field + "."
-	connection := model.Connection{Role: readString(raw["role"], prefix+"role"), Use: readString(raw["use"], prefix+"use")}
-	connection.Origin = parseOrigin(raw, prefix)
-	connection.Read = readList(raw["read"], prefix+"read", readString)
-	connection.Attachments = readAttachments(raw, field)
-	optional(raw, "kind", prefix, func(v any, f string) string { return readOneOf(v, f, model.ConnectionKinds) }, &connection.Kind)
+// parseCall reads how to reach the other end of a link or connection.
+func parseCall(raw map[string]any, prefix string) (call model.Call) {
 	if v := raw["info"]; v != nil {
 		if _, isText := v.(string); !isText {
 			readMap(v, prefix+"info")
 		}
-		connection.Info = v
+		call.Info = v
 	}
 	if v := raw["auth"]; v != nil {
 		auth, ok := v.(string)
 		if !ok || !envReference.MatchString(auth) {
 			fail(prefix+"auth", "must name an environment variable, as env:NAME")
 		}
-		connection.Auth = auth
+		call.Auth = auth
+	}
+	if read := readList(raw["read"], prefix+"read", readString); len(read) > 0 {
+		call.Read = read
+	}
+	return call
+}
+
+func parseConnection(value any, field string) model.Connection {
+	raw := readMap(value, field)
+	prefix := field + "."
+	connection := model.Connection{Role: readString(raw["role"], prefix+"role"), Use: readString(raw["use"], prefix+"use")}
+	connection.Origin = parseOrigin(raw, prefix)
+	connection.Attachments = readAttachments(raw, field)
+	optional(raw, "kind", prefix, func(v any, f string) string { return readOneOf(v, f, model.ConnectionKinds) }, &connection.Kind)
+	call := parseCall(raw, prefix)
+	connection.Info, connection.Auth = call.Info, call.Auth
+	// A connection always says what may be read, even when that is nothing.
+	if connection.Read = call.Read; connection.Read == nil {
+		connection.Read = []string{}
 	}
 	optional(raw, "on", prefix, readString, &connection.On)
 	return connection

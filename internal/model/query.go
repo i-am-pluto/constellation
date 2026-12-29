@@ -86,6 +86,7 @@ type LinkRow struct {
 	Origin
 	Attachments
 	Via string `json:"via,omitempty"`
+	Call
 }
 
 type LinkAnswer struct {

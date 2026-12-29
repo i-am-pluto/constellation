@@ -47,6 +47,15 @@ func (s *sandbox) assertUsedBy(name string, apps ...string) {
 	}
 }
 
+// onlyUnknownKeys expects `check` to report nothing but billing's own keys, which rewrites must keep.
+func (s *sandbox) onlyUnknownKeys() {
+	s.t.Helper()
+	out := s.run("check").stdout
+	if strings.Count(out, `"file":`) != 2 || strings.Count(out, `"code":"unknown_key","file":"apps/billing.md"`) != 2 {
+		s.t.Errorf("check = %s", out)
+	}
+}
+
 func billingSandbox(t *testing.T) *sandbox {
 	s := newSandbox(t)
 	s.write("ctx/apps/billing.md", billingApp)
@@ -56,7 +65,7 @@ func billingSandbox(t *testing.T) *sandbox {
 func TestRoleIsAddedAndRenamedAndAppFilesFollow(t *testing.T) {
 	s := billingSandbox(t)
 	s.assertUsedBy("logs", "billing", "orders")
-	s.ok("check")
+	s.onlyUnknownKeys()
 	s.ok("role", "add", "feature-flags", "--description", "where flags are flipped")
 	if r := s.role("feature-flags"); r == nil || r.Description != "where flags are flipped" {
 		t.Errorf("feature-flags = %+v", r)
@@ -82,7 +91,7 @@ func TestRoleInUseIsRemovedOnlyWithAReplacement(t *testing.T) {
 	}
 	s.assertUsedBy("metrics", "billing", "orders")
 	s.ok("role", "remove", "cost")
-	s.ok("check")
+	s.onlyUnknownKeys()
 }
 
 func TestRoleNobodyDefinedIsReported(t *testing.T) {
@@ -96,7 +105,7 @@ func TestRoleNobodyDefinedIsReported(t *testing.T) {
 		t.Errorf("the app should still load, connections = %v", app.Connections)
 	}
 	s.ok("role", "add", "log")
-	s.ok("check")
+	s.onlyUnknownKeys()
 }
 
 func TestBadRoleInputChangesNothing(t *testing.T) {

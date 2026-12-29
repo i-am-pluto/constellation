@@ -143,6 +143,7 @@ func (x *Index) linkMatches(links []model.LinkRow, to string) []model.Match {
 		if strings.EqualFold(l.To, to) {
 			matches = append(matches, model.Match{
 				Edge: "link", From: l.From, To: l.To, FoundIn: l.FoundIn, Type: l.Type, Via: l.Via, Origin: l.Origin,
+				Info: l.Info, Auth: l.Auth, Read: l.Read,
 				HowLists: resolveLists(x.ContextDir, source{"edge", l.Attachments}),
 			})
 		}

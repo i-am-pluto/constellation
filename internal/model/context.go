@@ -92,6 +92,14 @@ type Link struct {
 	Origin
 	Attachments
 	Via string `json:"via,omitempty"`
+	Call
+}
+
+// Call is how to reach the other end of a link, written as on a connection.
+type Call struct {
+	Info any      `json:"info,omitempty"`
+	Auth string   `json:"auth,omitempty"`
+	Read []string `json:"read,omitempty"`
 }
 
 type Connection struct {
@@ -166,7 +174,9 @@ type Workspace struct {
 
 type Note struct{ Kind, File, Title, Body string }
 
+// Problem is what `check` reports; Code names the kinds a program can act on.
 type Problem struct {
+	Code    string `json:"code,omitempty"`
 	File    string `json:"file"`
 	Message string `json:"message"`
 }

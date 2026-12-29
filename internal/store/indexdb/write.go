@@ -28,7 +28,7 @@ func searchableText(app model.App) string {
 		parts = append(parts, f.Fact)
 	}
 	for _, l := range app.Links {
-		parts = append(parts, l.Type+" "+l.To+" "+l.Via)
+		parts = append(parts, l.Type+" "+l.To+" "+l.Via+" "+jsonText(l.Info))
 	}
 	for _, c := range app.Connections {
 		parts = append(parts, c.Role+" "+c.Use+" "+jsonText(c.Info))

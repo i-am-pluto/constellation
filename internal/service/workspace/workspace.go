@@ -36,6 +36,7 @@ func Check(dir string) ([]model.Problem, error) {
 	if err != nil {
 		return nil, err
 	}
+	problems = append(problems, repo.ContentProblems(dir, ctx)...)
 	return append(ctx.Problems, problems...), nil
 }
 

@@ -95,3 +95,14 @@ func TestHowWithNoMatchSaysWhatTheAppHas(t *testing.T) {
 		Roles: []string{"logs"}, Links: []string{"payments"}, Notes: []string{noGraphNote}})
 	answered[*model.NotFound](t)(x.How("ordres", "logs"))
 }
+
+func TestHowLinkReturnsInfo(t *testing.T) {
+	x := setup(t, files{"apps/hub.md": "---\nname: hub\nlinks:\n  - to: orders\n    info: reads /api/outcomes\n" +
+		"    auth: env:HUB_TOKEN\n    read: [\"GET /api/outcomes\"]\n---\n"})
+	match := how(t, x, "hub", "orders").Matches[0]
+	want(t, []any{match.Info, match.Auth, match.Read}, []any{"reads /api/outcomes", "env:HUB_TOKEN", []string{"GET /api/outcomes"}})
+	want(t, links(t, x, "hub", "out").Links[0].Info, "reads /api/outcomes")
+	if !hasHit(search(t, x, "outcomes"), "hub") {
+		t.Error("link info is not searched")
+	}
+}
