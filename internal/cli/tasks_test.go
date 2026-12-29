@@ -1,0 +1,247 @@
+package cli_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type task struct {
+	ID, Title, Status, Body string
+	Apps                    []string
+}
+
+func (s *sandbox) task(args ...string) task {
+	s.t.Helper()
+	return decode[struct{ Task task }](s, append([]string{"task"}, args...)...).Task
+}
+
+type taskList struct {
+	Tasks []task
+	Notes []string
+}
+
+func (s *sandbox) taskIDs(args ...string) []string {
+	s.t.Helper()
+	ids := []string{}
+	for _, task := range decode[taskList](s, append([]string{"tasks"}, args...)...).Tasks {
+		ids = append(ids, task.ID)
+	}
+	return ids
+}
+
+func (s *sandbox) assertTasks(want []string, args ...string) {
+	s.t.Helper()
+	if got := s.taskIDs(args...); !slices.Equal(got, want) {
+		s.t.Errorf("tasks %v = %v, want %v", args, got, want)
+	}
+}
+
+// moved runs a status command and returns the tasks it says it moved.
+func (s *sandbox) moved(args ...string) []string {
+	s.t.Helper()
+	return decode[struct{ Moved []string }](s, args...).Moved
+}
+
+func TestTaskIsAddedWithTheNextID(t *testing.T) {
+	s := newSandbox(t)
+	added := s.task("add", "Add", "idempotency keys", "--app", "Orders", "--body", "Retries double charge")
+	got := fmt.Sprint(added.ID, "|", added.Title, "|", added.Status, "|", added.Apps)
+	if want := "T-1|Add idempotency keys|todo|[orders]"; got != want {
+		t.Errorf("added %s, want %s", got, want)
+	}
+	if id := s.task("add", "Second").ID; id != "T-2" {
+		t.Errorf("second task is %s", id)
+	}
+}
+
+func TestTaskIsClaimedNotedAndClosed(t *testing.T) {
+	s := newSandbox(t)
+	s.ok("task", "add", "Add idempotency keys", "--app", "orders", "--body", "Retries double charge")
+	s.ok("task", "add", "Second")
+	s.ok("task", "move", "T-1", "in_progress")
+	s.fails("already in_progress", "task", "move", "T-1", "in_progress")
+	s.assertTasks([]string{"T-2", "T-1"}) // listed in column order
+	s.assertTasks([]string{"T-1"}, "--app", "orders")
+
+	s.ok("task", "move", "T-1", "done", "--note", "PR 12")
+	if body := s.task("T-1").Body; body != "Retries double charge\n- PR 12\n" {
+		t.Errorf("body = %q", body)
+	}
+	s.assertTasks([]string{"T-2"})
+	s.assertTasks([]string{"T-1"}, "--status", "done")
+	s.assertTasks([]string{"T-2", "T-1"}, "--status", "all")
+	assertContains(t, s.ok("search", "idempotency"), "tasks/T-1.md")
+	assertContains(t, s.read("ctx/tasks/T-1.md"), "status: done")
+}
+
+func TestMovingAHandWrittenTaskKeepsWhatTheCommandDoesNotKnow(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/tasks/rotate-keys.md", "---\npriority: high\n---\n# Rotate keys\n")
+	if title := s.task("move", "rotate-keys", "review").Title; title != "Rotate keys" {
+		t.Errorf("title = %q", title)
+	}
+	assertContains(t, s.read("ctx/tasks/rotate-keys.md"), "priority: high", "# Rotate keys")
+}
+
+func TestBadTaskInputChangesNothing(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/secret.md", "# outside tasks\n")
+	s.failsAll([]mistake{
+		{"no task", []string{"task", "../secret"}},
+		{"no task", []string{"task", "move", "../secret", "done"}},
+		{"no task", []string{"task", "move", "T-9", "done"}},
+		{"Did you mean: orders", []string{"task", "add", "x", "--app", "ordres"}},
+		{"title", []string{"task", "add", " "}},
+		{"status must be one of", []string{"tasks", "--status", "open"}},
+	})
+	if s.exists("ctx/tasks/T-1.md") {
+		t.Error("a refused add wrote a task")
+	}
+	if got := s.read("ctx/secret.md"); got != "# outside tasks\n" {
+		t.Errorf("file outside tasks changed: %q", got)
+	}
+}
+
+func TestBrokenTaskFileIsReported(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/tasks/bad.md", "---\nstatus: doing\n---\n")
+	s.assertTasks([]string{"bad"})
+	notes := decode[taskList](s, "tasks").Notes
+	if len(notes) == 0 || !strings.Contains(notes[0], "bad (doing)") {
+		t.Errorf("notes = %v", notes)
+	}
+	s.checkReports(`tasks/bad\.md.*status: must be one of`)
+}
+
+const teamWorkspace = "# team file\nrepos: {} # none yet\n"
+
+// testingBoard has T-1 in a column of its own, "testing".
+func testingBoard(t *testing.T) *sandbox {
+	s := newSandbox(t)
+	s.write("ctx/workspace.yml", teamWorkspace)
+	s.ok("task", "add", "first")
+	s.ok("status", "add", "qa", "--before", "done")
+	s.ok("task", "move", "T-1", "qa")
+	if moved := s.moved("status", "rename", "qa", "testing"); !slices.Equal(moved, []string{"T-1"}) {
+		t.Errorf("rename moved %v", moved)
+	}
+	return s
+}
+
+func TestTasksFollowChangesToTheBoard(t *testing.T) {
+	s := testingBoard(t)
+	if status := s.task("T-1").Status; status != "testing" {
+		t.Errorf("status = %q", status)
+	}
+	s.fails("T-1 is in testing; add --to", "status", "remove", "testing")
+	if moved := s.moved("status", "remove", "testing", "--to", "done"); !slices.Equal(moved, []string{"T-1"}) {
+		t.Errorf("remove moved %v", moved)
+	}
+	s.assertTasks([]string{})
+	s.ok("status", "edit", "done", "--open", "--before", "todo")
+	s.assertTasks([]string{"T-1"})
+	want := []string{"done", "todo", "in_progress", "review", "rejected"}
+	if got := s.statusNames(); !slices.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+	if status := s.task("add", "second").Status; status != "done" {
+		t.Errorf("new task is in %q, want the first column", status)
+	}
+	assertContains(t, s.read("ctx/workspace.yml"), strings.TrimSpace(teamWorkspace))
+}
+
+func (s *sandbox) statusNames() (names []string) {
+	s.t.Helper()
+	for _, status := range decode[struct{ Statuses []struct{ Name string } }](s, "statuses").Statuses {
+		names = append(names, status.Name)
+	}
+	return names
+}
+
+func TestBadStatusInputChangesNothing(t *testing.T) {
+	s := testingBoard(t)
+	before := s.read("ctx/workspace.yml")
+	s.failsAll([]mistake{
+		{"must match", []string{"status", "add", "All Done"}},
+		{"must match", []string{"status", "add", "all"}},
+		{"already exists", []string{"status", "add", "todo"}},
+		{"needs --before", []string{"status", "edit", "todo"}},
+		{"status must be one of", []string{"status", "remove", "qa"}},
+	})
+	if after := s.read("ctx/workspace.yml"); after != before {
+		t.Errorf("workspace changed:\n%s", after)
+	}
+}
+
+func TestEmptyWorkspaceFileCanBeExtended(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/workspace.yml", "")
+	out := s.ok("status", "add", "blocked")
+	var answer struct{ Statuses []map[string]any }
+	if err := json.Unmarshal([]byte(out), &answer); err != nil || len(answer.Statuses) == 0 {
+		t.Fatalf("status add: %v in %s", err, out)
+	}
+	last := answer.Statuses[len(answer.Statuses)-1]
+	if last["name"] != "blocked" || last["closed"] != false {
+		t.Errorf("last status = %v", last)
+	}
+}
+
+func TestHandWrittenBoardWorks(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/workspace.yml", "statuses: [backlog, { name: shipped, closed: true }]\n")
+	if status := s.task("add", "x").Status; status != "backlog" {
+		t.Errorf("status = %q", status)
+	}
+	s.ok("task", "move", "T-1", "shipped")
+	s.assertTasks([]string{})
+	s.write("ctx/workspace.yml", "statuses: []\n")
+	s.fails(`workspace\.yml: statuses: needs at least one`, "tasks")
+}
+
+// atOnce runs the commands in parallel processes and returns how many succeeded.
+func (s *sandbox) atOnce(commands ...[]string) int {
+	s.t.Helper()
+	results := make([]result, len(commands))
+	errs := make([]error, len(commands))
+	var wg sync.WaitGroup
+	for i, args := range commands {
+		wg.Go(func() { results[i], errs[i] = s.exec(s.root, args...) })
+	}
+	wg.Wait()
+	succeeded := 0
+	for i, out := range results {
+		if errs[i] != nil {
+			s.t.Fatalf("cstl %v: %v", commands[i], errs[i])
+		}
+		if out.code == 0 {
+			succeeded++
+		}
+	}
+	return succeeded
+}
+
+func TestProcessesAtOnceGetDifferentIDsAndOnlyOneClaims(t *testing.T) {
+	s := newSandbox(t)
+	s.ok("task", "add", "first")
+	var claims, adds [][]string
+	for i := range 5 {
+		claims = append(claims, []string{"task", "move", "T-1", "in_progress"})
+		adds = append(adds, []string{"task", "add", fmt.Sprint("more ", i)})
+	}
+	if n := s.atOnce(claims...); n != 1 {
+		t.Errorf("%d processes claimed T-1", n)
+	}
+	if n := s.atOnce(adds...); n != 5 {
+		t.Errorf("%d of 5 adds succeeded", n)
+	}
+	for n := 2; n <= 6; n++ {
+		if file := fmt.Sprintf("ctx/tasks/T-%d.md", n); !s.exists(file) {
+			t.Errorf("no %s", file)
+		}
+	}
+}

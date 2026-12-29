@@ -6,18 +6,20 @@ use it; so can you.
 
 ## Requirements
 
-- Node 24 or later, as `node` on PATH.
+- Nothing to run it: `cstl` is one static binary.
+- Go 1.27 or later to build it.
 - For the code graph only: codebase-memory-mcp **0.13.0**, with `CSTL_CBM_BIN` set to the binary (or
   `codebase-memory-mcp` on PATH). Do not run its `install` command.
 
 ## Install
 
 ```sh
-npm install         # also builds dist/cli.js
-npm link            # puts `cstl` on PATH
+GOBIN=~/.local/bin go install ./cmd/cstl   # any directory on PATH
 cstl init ~/team-context
 cstl check
 ```
+
+For another machine, `./build.sh` writes Linux and macOS binaries to `dist/`; copy one onto its PATH as `cstl`.
 
 `init` records the context repo for your user. `--context <dir>`, `CSTL_CONTEXT` or a `workspace.yml` above the
 current directory override it.
@@ -221,26 +223,24 @@ Keeps the order state machine.
 ## Develop
 
 ```sh
-npm install
-npm test
-npm run typecheck
-npm run build
+go test ./...
+go vet ./...
+gofmt -l cmd internal
 ```
 
-Source layout, under `src/`:
+Source layout:
 
 | Directory | Holds |
 |---|---|
-| `constants.ts` | names, file names and environment variables shared across modules |
-| `cli/` | one entry per command, help and usage errors, JSON output |
-| `context/` | reading, parsing and writing the context repo |
-| `store/` | the SQLite index |
-| `queries/` | list, get, links and search over the index |
-| `tasks/` | the task board |
-| `roles/` | connection roles |
-| `install/` | putting skills, agents and plugins into a harness |
-| `graph/` | codebase-memory-mcp |
-| `legacy/` | export of the previous app's graph |
-| `shared/` | errors, hashing, redaction |
+| `cmd/cstl/` | the entry point |
+| `internal/cli/` | one entry per command, help and usage errors, JSON output |
+| `internal/repo/` | reading, parsing and writing the context repo |
+| `internal/index/` | the SQLite index and the questions answered from it |
+| `internal/board/` | the task board and connection roles |
+| `internal/install/` | putting skills, agents and plugins into a harness |
+| `internal/graph/` | codebase-memory-mcp |
+| `internal/legacy/` | export of the previous app's graph |
+| `internal/shared/` | hashing, atomic writes, redaction |
+| `testdata/` | fixture context repo and code repos for the tests |
 
-The earlier Python app (web UI, chat, board) is at git tag `python-app`.
+The earlier Python app (web UI, chat, board) is at git tag `python-app`; the TypeScript CLI is in the git history.
