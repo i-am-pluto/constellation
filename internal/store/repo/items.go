@@ -173,8 +173,27 @@ func describe(listed *model.ListedItem, item model.Item) error {
 	return nil
 }
 
+// linkedKindDir says whether the directory holding a kind is a link, so nothing in it is read.
+func linkedKindDir(contextDir, kind string) bool {
+	_, err := storedPath(contextDir, kindDir(kind))
+	return errors.Is(err, ErrLink)
+}
+
+func kindDir(kind string) string {
+	switch kind {
+	case "skill":
+		return model.SkillsDir
+	case "agent":
+		return model.AgentsDir
+	}
+	return model.PluginsDir
+}
+
 // storedNames is every visible name in a kind's directory, whether or not it is usable.
 func storedNames(contextDir, kind string) ([]string, error) {
+	if linkedKindDir(contextDir, kind) {
+		return nil, fmt.Errorf("%s: %w", kindDir(kind), ErrLink)
+	}
 	var names []string
 	if kind == "agent" {
 		files, err := ListMarkdownFiles(filepath.Join(contextDir, model.AgentsDir))
@@ -185,11 +204,7 @@ func storedNames(contextDir, kind string) ([]string, error) {
 		}
 		return names, err
 	}
-	dir := model.PluginsDir
-	if kind == "skill" {
-		dir = model.SkillsDir
-	}
-	entries, err := os.ReadDir(filepath.Join(contextDir, dir))
+	entries, err := os.ReadDir(filepath.Join(contextDir, kindDir(kind)))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -250,6 +265,10 @@ func ItemProblems(contextDir string, ctx model.Context) ([]model.Problem, error)
 	listed := listings(ctx)
 	for _, kind := range model.Kinds {
 		problems = append(problems, missingItems(contextDir, kind, listed)...)
+		if linkedKindDir(contextDir, kind) {
+			problems = append(problems, model.Problem{File: kindDir(kind), Message: ErrLink.Error()})
+			continue
+		}
 		// A folder under `skills/` without a SKILL.md is only a problem when something lists it.
 		if kind == "skill" {
 			continue
