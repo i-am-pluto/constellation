@@ -107,7 +107,7 @@ func Connect(timeout time.Duration) (Exec, error) {
 	if version != Version {
 		is := "not " + Name
 		if version != "" {
-			is = "version " + shared.Redact(version)
+			is = "version " + version
 		}
 		return nil, fmt.Errorf("%s is %s; version %s is required (set %s)", bin, is, Version, model.EnvGraphBin)
 	}
@@ -177,7 +177,7 @@ func ParseCrossLinks(stdout string) ([]model.RawLink, error) {
 			route = c[8]
 		}
 		route = strings.TrimSpace(c[6] + " " + route)
-		links = append(links, model.RawLink{Relation: c[0], FromProject: c[1], FromPath: c[2], FromLine: line, ToProject: c[4], ToPath: c[5], Route: shared.Redact(route)})
+		links = append(links, model.RawLink{Relation: c[0], FromProject: c[1], FromPath: c[2], FromLine: line, ToProject: c[4], ToPath: c[5], Route: route})
 	}
 	if value["has_more"] == true || value["truncated"] == true {
 		return nil, fmt.Errorf("%s returned only part of the cross-repo links", Name)

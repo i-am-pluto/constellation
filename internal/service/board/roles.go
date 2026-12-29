@@ -114,20 +114,7 @@ func editRoles(x *query.Index, change func([]model.Role) (model.RoleChange, erro
 		}
 		return writeList(x.ContextDir, "roles", items)
 	})
-	for i := range out.Roles {
-		redactRole(&out.Roles[i])
-	}
 	return out, err
-}
-
-// redactRole is for the answer only, after the file is written.
-func redactRole(r *model.Role) {
-	r.Description = shared.Redact(r.Description)
-	for _, kind := range model.Kinds {
-		for i, e := range *r.List(kind) {
-			(*r.List(kind))[i].When = shared.Redact(e.When)
-		}
-	}
 }
 
 // Roles is every role, where what it lists is, and the apps that have a connection for it.
@@ -142,7 +129,7 @@ func Roles(x *query.Index) (model.RoleList, error) {
 		return out, err
 	}
 	for _, r := range roles {
-		use := model.RoleUse{Name: r.Name, Description: shared.Redact(r.Description), Skills: []model.LocatedEntry{}, UsedBy: []string{}}
+		use := model.RoleUse{Name: r.Name, Description: r.Description, Skills: []model.LocatedEntry{}, UsedBy: []string{}}
 		for _, a := range apps {
 			if slices.Contains(a.roles, r.Name) {
 				use.UsedBy = append(use.UsedBy, a.app)

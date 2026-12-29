@@ -41,3 +41,30 @@ func TestMoveOutOfTheFirstColumnDropsAnOldClaim(t *testing.T) {
 		t.Errorf("claimed_by: move answered %q, then task answers %q", moved.ClaimedBy, after.ClaimedBy)
 	}
 }
+
+// Removing the first column moves its tasks on: a claim left in one of them does not come along.
+func TestRemovingTheFirstColumnDropsAnOldClaim(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/tasks/T-1.md", "---\ntitle: x\nstatus: todo\nclaimed_by: ghost\n---\n")
+	s.ok("status", "remove", "todo", "--to", "review")
+	if after := s.task("T-1"); after.ClaimedBy != "" {
+		t.Errorf("claimed_by = %q", after.ClaimedBy)
+	}
+}
+
+// The redaction of a whole answer takes numbers and maps under a secret key, and leaves a repo's
+// directory alone whatever the repo is called.
+func TestSecretKeysCoverMapsAndNumbersButNotRepoNames(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/workspace.yml", "repos:\n  token-service: { path: code/ts }\n")
+	s.write("ctx/apps/hub.md", "---\nname: hub\nrepo: token-service\nconnections:\n"+
+		"  - { role: logs, use: db, info: { credentials: { pin: 90210, deep: [LEAK] }, token_env: KEPT } }\n---\n")
+	out := s.ok("app", "hub")
+	if strings.Contains(out, "90210") || strings.Contains(out, "LEAK") {
+		t.Errorf("shows a secret: %s", out)
+	}
+	assertContains(t, out, `"token_env":"KEPT"`, `"token-service":"`+s.abs("ctx/code/ts")+`"`)
+	if check := s.run("check").stdout; strings.Contains(check, `"file":"workspace.yml"`) {
+		t.Errorf("check = %s", check)
+	}
+}

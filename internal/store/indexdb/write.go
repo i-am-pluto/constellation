@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"constellation/internal/model"
+	"constellation/internal/shared"
 )
 
 // Replace swaps the indexed files for those of ctx; fingerprint tells later whether they changed.
@@ -28,10 +29,10 @@ func searchableText(app model.App) string {
 		parts = append(parts, f.Fact)
 	}
 	for _, l := range app.Links {
-		parts = append(parts, l.Type+" "+l.To+" "+l.Via+" "+jsonText(l.Info))
+		parts = append(parts, l.Type+" "+l.To+" "+l.Via+" "+jsonText(shared.RedactValue(l.Info)))
 	}
 	for _, c := range app.Connections {
-		parts = append(parts, c.Role+" "+c.Use+" "+jsonText(c.Info))
+		parts = append(parts, c.Role+" "+c.Use+" "+jsonText(shared.RedactValue(c.Info)))
 	}
 	for _, d := range app.Docs {
 		parts = append(parts, d.Title+" "+cmp.Or(d.URL, d.Path))

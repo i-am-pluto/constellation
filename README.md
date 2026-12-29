@@ -43,7 +43,8 @@ starting, `cstl task move <id> <status> --note "<what was done>"` to hand it ove
 The command comes first: options go after it (`cstl install ... --context <dir>`), so a permission rule on how a
 line starts, such as `cstl install`, cannot be bypassed. Only `--help` may come before it.
 
-No answer shows a secret: text that looks like one reads `[redacted]`, and the files keep what was written. That is
+No answer shows a secret: text that looks like one, and anything under a key such as `password` or `api_key`,
+reads `[redacted]`; the files keep what was written. That is
 a safety net, not a place to keep secrets: `cstl check` reports them. References (`env:NAME`, `$NAME`, `${NAME}`),
 placeholders (`<your token>`) and keys that only name a secret (`token_env`, `secret_name`, `password_file`) pass.
 

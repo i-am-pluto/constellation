@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"constellation/internal/model"
-	"constellation/internal/shared"
 	"constellation/internal/store/repo"
 )
 
@@ -44,14 +43,14 @@ func resolveLists(contextDir string, sources ...source) model.HowLists {
 }
 
 func connectionMatch(contextDir string, c model.Connection, ws *model.Workspace) model.Match {
-	m := model.Match{Edge: "connection", Role: c.Role, Use: c.Use, Read: c.Read, Kind: c.Kind, Info: shared.RedactValue("", c.Info), Auth: c.Auth, On: c.On, Origin: c.Origin}
+	m := model.Match{Edge: "connection", Role: c.Role, Use: c.Use, Read: c.Read, Kind: c.Kind, Info: c.Info, Auth: c.Auth, On: c.On, Origin: c.Origin}
 	sources := []source{{"edge", c.Attachments}}
 	if ws != nil {
 		if connector, ok := ws.Connectors[c.Use]; ok {
 			details := map[string]any{}
 			for k, v := range connector.Details {
 				if !isResidue(k) {
-					details[k] = shared.RedactValue(k, v)
+					details[k] = v
 				}
 			}
 			m.Connector = details
@@ -59,7 +58,7 @@ func connectionMatch(contextDir string, c model.Connection, ws *model.Workspace)
 		}
 		for _, role := range repo.ConnectionRoles(*ws) {
 			if role.Name == c.Role {
-				m.RoleDescription = shared.Redact(role.Description)
+				m.RoleDescription = role.Description
 				sources = append(sources, source{"role", role.Attachments})
 				break
 			}

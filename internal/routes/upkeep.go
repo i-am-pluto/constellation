@@ -1,7 +1,6 @@
 package routes
 
 import (
-
 	"constellation/internal/model"
 	"constellation/internal/service/graph"
 	"constellation/internal/service/query"

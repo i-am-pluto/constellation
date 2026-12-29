@@ -32,7 +32,7 @@ var reference = regexp.MustCompile(`(?i)^(?:(?:bearer|basic)\s+)?(?:env:.*|\[red
 const secretValue = `(?!["']?(?:env:|\[redacted\]|(?:bearer|basic)\s|` + placeholder + `|` +
 	variable + `(?=["']?(?:[\s;&,)}\]` + "`" + `]|\.(?:\s|\z)|\z))))` +
 	// Prose: "the api_key: required." or "password: see the vault".
-	`(?!(?:see|required|optional|the|an?|your|use[ds]?|ask|stored|kept|set|unset|none|null|empty|missing|true|false|redacted|not|in|from|is|todo|tbd)(?=[.,;:!?)]*(?:[\s` + "`" + `]|\z)))` +
+	`(?!(?:see|must|required|optional|the|an?|your|use[ds]?|ask|stored|kept|set|unset|none|null|empty|missing|true|false|redacted|not|in|from|is|todo|tbd)(?=[.,;:!?)]*(?:[\s` + "`" + `]|\z)))` +
 	`(?:"(?:[^"\\\n]|\\.)+"|'[^'\n]+'|["']?[^\s"'` + "`" + `]+)`
 
 var secretPatterns = []*regexp2.Regexp{
@@ -80,42 +80,49 @@ func RedactCounting(text string) (string, int) {
 	return text, found
 }
 
-// secretByKey says whether the key alone makes the text a secret.
-func secretByKey(key, text string) bool {
-	return SecretKey.MatchString(key) && !namingKey.MatchString(key) && !reference.MatchString(text)
+// SecretUnder says whether what is under key is a secret; secret says the map holding it already is one.
+func SecretUnder(secret bool, key string) bool {
+	return !namingKey.MatchString(key) && (secret || SecretKey.MatchString(key))
 }
 
-// HoldsSecret says whether the text under `key` looks like a secret rather than the name of one.
-func HoldsSecret(key, text string) bool {
-	_, found := RedactCounting(text)
-	return found > 0 || secretByKey(key, text)
-}
-
-// RedactField is the text under `key` as it may be shown: by the same rules as HoldsSecret.
-func RedactField(key, text string) string {
-	if secretByKey(key, text) {
+// redactString is the text as it may be shown; secret says it is under a secret-named key.
+func redactString(secret bool, text string) string {
+	if secret && !reference.MatchString(text) {
 		return Redacted
 	}
 	return Redact(text)
 }
 
-// RedactValue is a copy of a decoded YAML or JSON value with every string in it redacted.
-func RedactValue(key string, value any) any {
+// HoldsSecret says whether the text looks like a secret rather than the name of one.
+func HoldsSecret(secret bool, text string) bool {
+	_, found := RedactCounting(text)
+	return found > 0 || (secret && !reference.MatchString(text))
+}
+
+// RedactValue is a redacted copy of a decoded YAML or JSON value: every string, and everything
+// but booleans and nulls under a secret-named key.
+func RedactValue(value any) any { return redactValue(false, value) }
+
+func redactValue(secret bool, value any) any {
 	switch v := value.(type) {
 	case string:
-		return RedactField(key, v)
+		return redactString(secret, v)
 	case []any:
 		out := make([]any, len(v))
 		for i, item := range v {
-			out[i] = RedactValue(key, item)
+			out[i] = redactValue(secret, item)
 		}
 		return out
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for k, item := range v {
-			out[k] = RedactValue(k, item)
+			out[k] = redactValue(SecretUnder(secret, k), item)
 		}
 		return out
+	case int, int64, uint64, float64:
+		if secret {
+			return Redacted
+		}
 	}
 	return value
 }

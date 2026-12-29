@@ -77,9 +77,13 @@ func write(x *query.Index, work func() error) (err error) {
 // withStatus sets the column. A task in the first one is free: nobody is working on it.
 func withStatus(fields []model.Field, statuses []model.BoardStatus, status string) []model.Field {
 	if status == statuses[0].Name {
-		fields = slices.DeleteFunc(fields, func(f model.Field) bool { return f.Key == "claimed_by" || f.Key == "claimed_at" })
+		fields = dropClaim(fields)
 	}
 	return setField(fields, "status", status)
+}
+
+func dropClaim(fields []model.Field) []model.Field {
+	return slices.DeleteFunc(fields, func(f model.Field) bool { return f.Key == "claimed_by" || f.Key == "claimed_at" })
 }
 
 func setField(fields []model.Field, key string, value any) []model.Field {
@@ -122,12 +126,6 @@ func place(t model.Task, statuses []model.BoardStatus) model.BoardTask {
 		out.Claim = model.Claim{ClaimedBy: t.ClaimedBy, ClaimedAt: t.ClaimedAt}
 	}
 	return out
-}
-
-// shown is the task as answered; the file keeps what was written.
-func shown(t model.BoardTask) model.BoardTask {
-	t.Title, t.Body = shared.Redact(t.Title), shared.Redact(t.Body)
-	return t
 }
 
 func requireApp(names query.AppNames, name string) (string, error) {
@@ -279,7 +277,7 @@ func List(x *query.Index, status, app *string) (out model.ListAnswer, err error)
 	inStatus := statusFilter(statuses, status)
 	for _, t := range all {
 		if inStatus(t) && isAbout(t) {
-			out.Tasks = append(out.Tasks, model.TaskSummary{ID: t.ID, Title: shared.Redact(t.Title), Status: t.Status, Apps: t.Apps, Claim: t.Claim})
+			out.Tasks = append(out.Tasks, model.TaskSummary{ID: t.ID, Title: t.Title, Status: t.Status, Apps: t.Apps, Claim: t.Claim})
 		}
 	}
 	sortByColumn(out.Tasks, columns)
@@ -295,7 +293,7 @@ func Show(x *query.Index, id string) (model.TaskAnswer, error) {
 	if err != nil {
 		return model.TaskAnswer{}, err
 	}
-	return model.TaskAnswer{Task: shown(place(task, statuses))}, nil
+	return model.TaskAnswer{Task: place(task, statuses)}, nil
 }
 
 func Add(x *query.Index, title string, apps []string, body string) (out model.TaskAnswer, err error) {
@@ -327,7 +325,6 @@ func Add(x *query.Index, title string, apps []string, body string) (out model.Ta
 		fields := []model.Field{{Key: "title", Value: title}, {Key: "status", Value: statuses[0].Name}, {Key: "apps", Value: slugs}}
 		return writeTask(dir, id, fields, body)
 	})
-	out.Task = shown(out.Task)
 	return out, err
 }
 
@@ -392,13 +389,16 @@ func Move(x *query.Index, id, status, note string, from *string) (out model.Task
 			}
 			task.Body += "- " + note + "\n"
 		}
+		// A claim in a task of the first column is left over: it must not come back with the move.
+		if out.Task.Status == statuses[0].Name {
+			fields = dropClaim(fields)
+		}
 		out.Task.Status, out.Task.Body = status, task.Body
 		if status == statuses[0].Name {
 			out.Task.Claim = model.Claim{}
 		}
 		return writeTask(dir, id, withStatus(fields, statuses, status), task.Body)
 	})
-	out.Task = shown(out.Task)
 	return out, err
 }
 
@@ -437,6 +437,5 @@ func Claim(x *query.Index, id, as string) (out model.TaskAnswer, err error) {
 		fields = setField(setField(fields, "claimed_by", as), "claimed_at", out.Task.ClaimedAt)
 		return writeTask(dir, id, setField(fields, "status", out.Task.Status), task.Body)
 	})
-	out.Task = shown(out.Task)
 	return out, err
 }

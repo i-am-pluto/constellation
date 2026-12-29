@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"constellation/internal/model"
-	"constellation/internal/shared"
 	"constellation/internal/store/repo"
 )
 
@@ -19,7 +18,7 @@ func (x *Index) ListApps() (out model.AppList, err error) {
 		}
 		out.Apps = []model.AppSummary{}
 		for _, a := range apps {
-			out.Apps = append(out.Apps, model.AppSummary{Name: a.Name, Description: shared.Redact(a.Description), Owners: a.Owners})
+			out.Apps = append(out.Apps, model.AppSummary{Name: a.Name, Description: a.Description, Owners: a.Owners})
 		}
 		out.Notes, err = x.notes()
 		return err
@@ -63,23 +62,10 @@ func (x *Index) view(names AppNames, app model.App) (model.AppView, error) {
 			}
 		}
 	}
-	for i, deployment := range out.Deployments {
+	for _, deployment := range out.Deployments {
 		maps.DeleteFunc(deployment, func(key string, _ any) bool { return isResidue(key) })
-		out.Deployments[i] = shared.RedactValue("", deployment).(map[string]any)
 	}
-	redactText(&out)
 	return out, nil
-}
-
-// redactText removes secrets from the free text that is shown as written.
-func redactText(out *model.AppView) {
-	out.Description, out.Body = shared.Redact(out.Description), shared.Redact(out.Body)
-	for i := range out.Facts {
-		out.Facts[i].Fact = shared.Redact(out.Facts[i].Fact)
-	}
-	for i, doc := range out.Docs {
-		out.Docs[i].Title, out.Docs[i].URL = shared.Redact(doc.Title), shared.Redact(doc.URL)
-	}
 }
 
 // GetApp answers with an *AppAnswer or a *NotFound.

@@ -65,9 +65,10 @@ var (
 
 type findings struct{ problems []model.Problem }
 
-// add reports one field. A key is part of the field's name, so that is redacted too.
+// add reports one field. What follows a secret-named field starts with a word such as "is" or "not",
+// so that redacting the answer leaves the message whole.
 func (f *findings) add(code, file, field, message string) {
-	f.problems = append(f.problems, model.Problem{Code: code, File: file, Message: shared.Redact(field) + ": " + message})
+	f.problems = append(f.problems, model.Problem{Code: code, File: file, Message: field + ": " + message})
 }
 
 func child(field, key string) string {
@@ -91,7 +92,7 @@ func (f *findings) unknownKeys(file, field string, value any, s shape) {
 			next, known := s[key]
 			if !known {
 				if next, known = s["*"]; !known {
-					f.add(codeUnknownKey, file, child(field, key), "unknown key, so it is ignored")
+					f.add(codeUnknownKey, file, child(field, key), "not a key that is read, so it is ignored")
 					continue
 				}
 			}
@@ -101,19 +102,21 @@ func (f *findings) unknownKeys(file, field string, value any, s shape) {
 }
 
 // secrets names each field holding what looks like a secret, never the value.
-func (f *findings) secrets(file, field, key string, value any) {
+func (f *findings) secrets(file, field string, secret bool, value any) {
 	switch v := value.(type) {
 	case string:
-		if shared.HoldsSecret(key, v) {
-			f.add(codePossibleSecret, file, field, "looks like a secret; name an environment variable instead")
+		if shared.HoldsSecret(secret, v) {
+			f.add(codePossibleSecret, file, field, "is what looks like a secret; name an environment variable instead")
 		}
 	case []any:
 		for i, item := range v {
-			f.secrets(file, fmt.Sprintf("%s[%d]", field, i), key, item)
+			f.secrets(file, fmt.Sprintf("%s[%d]", field, i), secret, item)
 		}
 	case map[string]any:
 		for _, k := range slices.Sorted(maps.Keys(v)) {
-			f.secrets(file, child(field, k), k, v[k])
+			// In these the keys are names: a repo called `token-service` holds no secret by that.
+			named := field == "repos" || field == "connectors" || field == "parties"
+			f.secrets(file, child(field, k), !named && shared.SecretUnder(secret, k), v[k])
 		}
 	}
 }
@@ -136,8 +139,8 @@ func (f *findings) file(contextDir, file string, s shape) {
 		return
 	}
 	f.unknownKeys(file, "", data, s)
-	f.secrets(file, "", "", data)
-	f.secrets(file, "body", "", body)
+	f.secrets(file, "", false, data)
+	f.secrets(file, "body", false, body)
 }
 
 // names is who answers to each lower-cased app name or alias.

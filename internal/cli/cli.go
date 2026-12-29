@@ -115,7 +115,7 @@ func Main(argv []string) int {
 		return 0
 	}
 	if !errors.Is(err, routes.ErrReported) {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, shared.Redact(err.Error()))
 	}
 	return 1
 }

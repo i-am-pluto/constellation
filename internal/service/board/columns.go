@@ -63,11 +63,15 @@ func tasksIn(dir string, statuses []model.BoardStatus, column string) ([]string,
 	return found, err
 }
 
-func setStatus(dir string, ids []string, statuses []model.BoardStatus, status string) error {
+// setStatus moves tasks to a column; free says they come from the first one, where no claim holds.
+func setStatus(dir string, ids []string, statuses []model.BoardStatus, status string, free bool) error {
 	for _, id := range ids {
 		task, fields, err := readTask(dir, id)
 		if err != nil {
 			return err
+		}
+		if free {
+			fields = dropClaim(fields)
 		}
 		if err := writeTask(dir, id, withStatus(fields, statuses, status), task.Body); err != nil {
 			return err
@@ -150,7 +154,7 @@ func RenameStatus(x *query.Index, from, to string) (model.StatusChange, error) {
 			return model.StatusChange{}, err
 		}
 		statuses[at].Name = to
-		if err := setStatus(x.ContextDir, moved, statuses, to); err != nil {
+		if err := setStatus(x.ContextDir, moved, statuses, to, at == 0); err != nil {
 			return model.StatusChange{}, err
 		}
 		return model.StatusChange{Statuses: statuses, Moved: moved}, nil
@@ -176,7 +180,7 @@ func RemoveStatus(x *query.Index, name string, to *string) (model.StatusChange, 
 			if _, err := statusAt(remaining, *to); err != nil {
 				return model.StatusChange{}, err
 			}
-			if err := setStatus(x.ContextDir, moved, remaining, *to); err != nil {
+			if err := setStatus(x.ContextDir, moved, remaining, *to, at == 0); err != nil {
 				return model.StatusChange{}, err
 			}
 		} else if len(moved) > 0 {
