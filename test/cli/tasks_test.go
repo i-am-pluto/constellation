@@ -299,3 +299,50 @@ func TestSymlinkedContextFilesAreNotRead(t *testing.T) {
 		t.Error("a task was written outside the repo")
 	}
 }
+
+func TestLinkedWorkspaceFileIsNeitherReadNorWritten(t *testing.T) {
+	s := newSandbox(t)
+	s.write("outside.yml", "repos:\n  zebrafish: { path: /tmp/zebrafish }\n")
+	before := s.read("outside.yml")
+	if err := os.Remove(s.abs("ctx/workspace.yml")); err != nil {
+		t.Fatal(err)
+	}
+	s.symlink("outside.yml", "ctx/workspace.yml")
+	s.checkReports(`"file":"workspace.yml","message":"is a link`)
+	s.failsAll([]mistake{
+		{"workspace.yml: is a link", []string{"roles"}},
+		{"workspace.yml: is a link", []string{"role", "add", "x"}},
+		{"workspace.yml: is a link", []string{"status", "add", "qa"}},
+		{"workspace.yml: is a link", []string{"task", "add", "New"}},
+	})
+	info, err := os.Lstat(s.abs("ctx/workspace.yml"))
+	if err != nil || info.Mode()&os.ModeSymlink == 0 || s.read("outside.yml") != before {
+		t.Errorf("the link or its target changed: %v %v", info, err)
+	}
+}
+
+func TestLinkedAppsDirectoryIsRefused(t *testing.T) {
+	s := newSandbox(t)
+	if err := os.Rename(s.abs("ctx/apps"), s.abs("outside")); err != nil {
+		t.Fatal(err)
+	}
+	s.symlink("outside", "ctx/apps")
+	if out := s.ok("apps"); !strings.Contains(out, `"apps":[]`) {
+		t.Errorf("apps read through a link: %s", out)
+	}
+	s.checkReports(`"file":"apps","message":"is a link`)
+	s.fails("apps: is a link", "role", "rename", "logs", "journal")
+}
+
+func TestContextDirectoryMayItselfBeALink(t *testing.T) {
+	s := newSandbox(t)
+	s.symlink("ctx", "linked")
+	s.context = s.abs("linked")
+	s.ok("check")
+	assertContains(t, s.ok("apps"), `"name":"orders"`)
+	s.task("add", "Through the link")
+	s.task("move", "T-1", "review")
+	s.ok("role", "add", "feature-flags")
+	assertContains(t, s.read("ctx/tasks/T-1.md"), "status: review")
+	assertContains(t, s.read("ctx/workspace.yml"), "feature-flags")
+}

@@ -308,6 +308,29 @@ func TestBrokenAppFileKeepsThePreviousLinks(t *testing.T) {
 	want(t, incoming(t, x), []string{"web-checkout calls graph web-checkout/app.py:4"})
 }
 
+func TestLinkedAppsDirectoryKeepsThePreviousLinks(t *testing.T) {
+	root, x := indexed(t)
+	apps, moved := filepath.Join(x.ContextDir, "apps"), filepath.Join(root, "moved-apps")
+	if err := os.Rename(apps, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, apps); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Index(x, newReplay(t, x, "").exec, nil)
+	if err == nil || !strings.Contains(err.Error(), "apps: is a link") {
+		t.Errorf("error = %v", err)
+	}
+	if err := os.Remove(apps); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(moved, apps); err != nil {
+		t.Fatal(err)
+	}
+	refresh(t, x)
+	want(t, incoming(t, x), []string{"web-checkout calls graph web-checkout/app.py:4"})
+}
+
 func TestSharedDatabaseDoesNotMixGraphs(t *testing.T) {
 	root, x := indexed(t)
 	dir := filepath.Join(root, "other")
