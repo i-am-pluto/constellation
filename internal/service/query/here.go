@@ -41,11 +41,33 @@ func locate(directory string, dirs map[string]string) (key, path string, ok bool
 	return key, path, ok
 }
 
+// place is the repo holding a directory. A linked worktree counts as its main checkout.
+func place(directory string, dirs map[string]string) (key, path string, ok bool) {
+	if main, linked := repo.MainCheckout(directory); linked {
+		if key, path, ok = locate(main, dirs); ok {
+			return key, path, ok
+		}
+	}
+	return locate(directory, dirs)
+}
+
+// AppAt is the app a command was given: "." is the app of the directory, and stays "." when there is none.
+func (x *Index) AppAt(name, directory string) (string, error) {
+	if name != "." {
+		return name, nil
+	}
+	here, err := x.Here(directory)
+	if err != nil || here.App == nil {
+		return name, err
+	}
+	return *here.App, nil
+}
+
 // Here says which app a directory belongs to.
 func (x *Index) Here(directory string) (out model.Here, err error) {
 	out.Context = x.ContextDir
 	err = x.Snapshot(func() error {
-		key, path, ok := locate(directory, repo.RepoDirs(x.ContextDir))
+		key, path, ok := place(directory, repo.RepoDirs(x.ContextDir))
 		apps, err := x.Apps()
 		if err != nil {
 			return err

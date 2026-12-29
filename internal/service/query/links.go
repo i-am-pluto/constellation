@@ -156,7 +156,7 @@ func (x *Index) Links(name, direction string) (out any, err error) {
 			evidence = append(evidence, l.Evidence...)
 		}
 		coverage, err := x.coverage()
-		out = &model.LinkAnswer{Found: true, App: app, Links: links, Notes: notes, Repos: x.citedRepoDirs(evidence), Coverage: coverage}
+		out = &model.LinkAnswer{Found: true, App: app, Links: links, Notes: notes, Repos: x.citedRepoDirs("", evidence), Coverage: coverage}
 		return err
 	})
 	return out, err

@@ -57,6 +57,11 @@ with a `reason`:
 `stale_repos`, those whose HEAD moved since `cstl graph index`; a repo without git is never stale). `notes` says
 what else an answer may be missing, and `repos` gives the directory of each repo cited as evidence. A usage mistake says what was wrong, on stderr with exit code 1.
 
+`<name>` may be `.` for the app of the current directory; a linked git worktree counts as its main checkout.
+`app` gives links and connections as `how` does; `app --full` adds the text of the app's file. `search` also looks
+through skills, agents and plugins, gives each hit's `path` (and a task's `id`), and says `truncated` when more
+than 20 matched.
+
 ## Skills
 
 A skill is a folder `skills/<name>/SKILL.md` in the context repo. List it on an app's link or connection, or on a

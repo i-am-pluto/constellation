@@ -45,6 +45,11 @@ func (x *Index) Reindex() (counts model.IndexCounts, err error) {
 		for _, app := range ctx.Apps {
 			counts.Links += len(app.Links)
 		}
+		items, err := repo.ItemNotes(x.ContextDir)
+		if err != nil {
+			return err
+		}
+		ctx.Notes = append(ctx.Notes, items...)
 		return x.Replace(ctx, fingerprint)
 	})
 	return counts, err

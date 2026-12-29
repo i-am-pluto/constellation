@@ -2,6 +2,10 @@
 package query
 
 import (
+	"maps"
+	"path/filepath"
+	"slices"
+
 	"constellation/internal/model"
 	"constellation/internal/store/repo"
 )
@@ -22,15 +26,46 @@ func (x *Index) ListApps() (out model.AppList, err error) {
 	return out, err
 }
 
-// citedRepoDirs gives the directory of every repo cited, so evidence can be opened.
-func (x *Index) citedRepoDirs(evidence []model.Evidence) map[string]string {
+// citedRepoDirs gives the directory of every repo cited, and of the app's own, so that files can be opened.
+func (x *Index) citedRepoDirs(own string, evidence []model.Evidence) map[string]string {
 	dirs, cited := repo.RepoDirs(x.ContextDir), map[string]string{}
-	for _, e := range evidence {
-		if dir, ok := dirs[e.Repo]; ok {
-			cited[e.Repo] = dir
+	add := func(key string) {
+		if dir, ok := dirs[key]; ok {
+			cited[key] = dir
 		}
 	}
+	add(own)
+	for _, e := range evidence {
+		add(e.Repo)
+	}
 	return cited
+}
+
+// view is the app with its links and connections as `how` answers them, and paths that can be opened.
+func (x *Index) view(names AppNames, app model.App) (model.AppView, error) {
+	out := model.AppView{App: app, Links: []model.Match{}, Connections: []model.Match{}, Body: app.Body}
+	ws := repo.TryReadWorkspace(x.ContextDir)
+	links, err := x.links(names, ws, app.Name, "out")
+	if err != nil {
+		return out, err
+	}
+	for _, l := range links {
+		out.Links = append(out.Links, x.linkMatch(l))
+	}
+	for _, c := range app.Connections {
+		out.Connections = append(out.Connections, connectionMatch(x.ContextDir, c, ws))
+	}
+	if dir, ok := repo.RepoDirs(x.ContextDir)[app.Repo]; ok {
+		for i, doc := range out.Docs {
+			if doc.Path != "" && !filepath.IsAbs(doc.Path) {
+				out.Docs[i].Path = filepath.Join(dir, doc.Path)
+			}
+		}
+	}
+	for _, deployment := range out.Deployments {
+		maps.DeleteFunc(deployment, func(key string, _ any) bool { return isResidue(key) })
+	}
+	return out, nil
 }
 
 // GetApp answers with an *AppAnswer or a *NotFound.
@@ -49,22 +84,26 @@ func (x *Index) GetApp(name string) (out any, err error) {
 		if err != nil {
 			return err
 		}
-		notes, err := x.notes()
+		view, err := x.view(names, app)
 		if err != nil {
 			return err
 		}
-		var evidence []model.Evidence
-		for _, l := range app.Links {
-			evidence = append(evidence, l.Evidence...)
+		notes, err := x.linkNotes(slug)
+		if err != nil {
+			return err
 		}
-		for _, c := range app.Connections {
-			evidence = append(evidence, c.Evidence...)
+		if repo.TryReadWorkspace(x.ContextDir) == nil {
+			notes = append(notes, brokenWorkspaceNote)
+		}
+		var evidence []model.Evidence
+		for _, m := range slices.Concat(view.Links, view.Connections) {
+			evidence = append(evidence, m.Evidence...)
 		}
 		for _, f := range app.Facts {
 			evidence = append(evidence, f.Evidence...)
 		}
 		coverage, err := x.coverage()
-		out = &model.AppAnswer{Found: true, App: app, Notes: notes, Repos: x.citedRepoDirs(evidence), Coverage: coverage}
+		out = &model.AppAnswer{Found: true, App: view, Notes: notes, Repos: x.citedRepoDirs(app.Repo, evidence), Coverage: coverage}
 		return err
 	})
 	return out, err

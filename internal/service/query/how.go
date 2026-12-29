@@ -49,7 +49,7 @@ func connectionMatch(contextDir string, c model.Connection, ws *model.Workspace)
 		if connector, ok := ws.Connectors[c.Use]; ok {
 			details := map[string]any{}
 			for k, v := range connector.Details {
-				if k != "legacy" {
+				if !isResidue(k) {
 					details[k] = v
 				}
 			}
@@ -133,7 +133,7 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	for _, m := range matches {
 		evidence = append(evidence, m.Evidence...)
 	}
-	out := &model.How{Found: true, App: app, Asked: target, Matches: matches, Notes: notes, Repos: x.citedRepoDirs(evidence)}
+	out := &model.How{Found: true, App: app, Asked: target, Matches: matches, Notes: notes, Repos: x.citedRepoDirs(stored.Repo, evidence)}
 	if len(linkMatches) > 0 {
 		out.Coverage, err = x.coverage()
 	}
@@ -150,19 +150,26 @@ func (x *Index) connectionMatches(app model.App, role string, ws *model.Workspac
 	return matches
 }
 
+func (x *Index) linkMatch(l model.LinkRow) model.Match {
+	return model.Match{
+		Edge: "link", From: l.From, To: l.To, FoundIn: l.FoundIn, Type: l.Type, Via: l.Via, Origin: l.Origin,
+		Info: l.Info, Auth: l.Auth, Read: l.Read,
+		HowLists: resolveLists(x.ContextDir, source{"edge", l.Attachments}),
+	}
+}
+
 func (x *Index) linkMatches(links []model.LinkRow, to string) []model.Match {
 	var matches []model.Match
 	for _, l := range links {
 		if strings.EqualFold(l.To, to) {
-			matches = append(matches, model.Match{
-				Edge: "link", From: l.From, To: l.To, FoundIn: l.FoundIn, Type: l.Type, Via: l.Via, Origin: l.Origin,
-				Info: l.Info, Auth: l.Auth, Read: l.Read,
-				HowLists: resolveLists(x.ContextDir, source{"edge", l.Attachments}),
-			})
+			matches = append(matches, x.linkMatch(l))
 		}
 	}
 	return matches
 }
+
+// isResidue: keys left by the import from the previous app say nothing to a reader.
+func isResidue(key string) bool { return strings.HasPrefix(key, "legacy") }
 
 func rolesOf(app model.App) []string {
 	roles := []string{}

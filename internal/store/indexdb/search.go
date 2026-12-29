@@ -3,21 +3,27 @@ package indexdb
 import (
 	"database/sql"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"constellation/internal/model"
 )
 
+// MaxHits is how many documents a search lists.
+const MaxHits = 20
+
+// One more than is listed, so that a longer list is known to be cut.
+var limit = " LIMIT " + strconv.Itoa(MaxHits+1)
+
 const (
-	maxHits = "20"
 	// The trigram index cannot MATCH anything shorter.
 	minMatchLength = 3
 	selectDocs     = "SELECT ref, kind, title, body FROM docs_fts WHERE "
 	likeEscape     = `ESCAPE '\'`
 )
 
-// SearchDocs is the best documents holding every word.
+// SearchDocs is the best documents holding every word, at most one more than MaxHits.
 func (d *DB) SearchDocs(words []string) (docs []model.SearchDoc, err error) {
 	build := matchQuery
 	if slices.ContainsFunc(words, func(w string) bool { return utf8.RuneCountInString(w) < minMatchLength }) {
@@ -39,7 +45,7 @@ func matchQuery(words []string) (string, []any) {
 	for i, w := range words {
 		quoted[i] = `"` + strings.ReplaceAll(w, `"`, `""`) + `"`
 	}
-	statement := selectDocs + "docs_fts MATCH ? ORDER BY bm25(docs_fts, 0, 0, 10, 1), ref LIMIT " + maxHits
+	statement := selectDocs + "docs_fts MATCH ? ORDER BY bm25(docs_fts, 0, 0, 10, 1), ref" + limit
 	return statement, []any{strings.Join(quoted, " ")}
 }
 
@@ -53,6 +59,6 @@ func likeQuery(words []string) (string, []any) {
 		pattern := "%" + escape.Replace(w) + "%"
 		args = append(args, pattern, pattern)
 	}
-	statement := selectDocs + strings.Join(where, " AND ") + " ORDER BY (title LIKE ? " + likeEscape + ") DESC, ref LIMIT " + maxHits
+	statement := selectDocs + strings.Join(where, " AND ") + " ORDER BY (title LIKE ? " + likeEscape + ") DESC, ref" + limit
 	return statement, append(args, args[0])
 }

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"constellation/internal/shared"
 )
 
 // What is read from the `.git` files of a code repo; no git process is run.
@@ -64,4 +66,29 @@ func Head(dir string) string {
 		}
 	}
 	return ""
+}
+
+// MainCheckout is where a directory of a linked worktree is in the main checkout; directories that
+// only the worktree has are left off.
+func MainCheckout(dir string) (string, bool) {
+	here, err := shared.RealPath(dir)
+	if err != nil {
+		return "", false
+	}
+	root, gitDir, ok := checkout(here)
+	if !ok {
+		return "", false
+	}
+	common, linked := commonDir(gitDir)
+	rel, err := filepath.Rel(root, here)
+	if !linked || err != nil || filepath.Base(common) != ".git" {
+		return "", false
+	}
+	main := filepath.Dir(common)
+	for at := filepath.Join(main, rel); at != main; at = filepath.Dir(at) {
+		if _, err := os.Stat(at); err == nil {
+			return at, true
+		}
+	}
+	return main, true
 }

@@ -1,11 +1,15 @@
 package query
 
 import (
+	"path"
+	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"constellation/internal/model"
+	"constellation/internal/store/indexdb"
+	"constellation/internal/store/repo"
 )
 
 const (
@@ -28,22 +32,41 @@ func snippet(body string, words []string) string {
 	return strings.Join(strings.FieldsFunc(cut, unicode.IsSpace), " ")
 }
 
-func (x *Index) findHits(query string) ([]model.Hit, error) {
+// hit points at the file behind a document.
+func (x *Index) hit(d model.SearchDoc, words []string) model.Hit {
+	out := model.Hit{Kind: d.Kind, Ref: d.Ref, Title: d.Title, Snippet: snippet(d.Body, words)}
+	switch d.Kind {
+	case "app":
+		out.Path = filepath.Join(x.ContextDir, model.AppsDir, d.Ref+model.MarkdownExt)
+	case "decision", "task":
+		out.Path = filepath.Join(x.ContextDir, d.Ref)
+		if d.Kind == "task" {
+			out.ID = strings.TrimSuffix(path.Base(d.Ref), model.MarkdownExt)
+		}
+	default:
+		if item := repo.FindItem(x.ContextDir, d.Kind, d.Ref); item != nil {
+			out.Path = item.Path
+		}
+	}
+	return out
+}
+
+func (x *Index) findHits(query string) (hits []model.Hit, truncated bool, err error) {
 	words := strings.Fields(strings.ReplaceAll(query, "\x00", " "))
-	hits := []model.Hit{}
+	hits = []model.Hit{}
 	if len(words) == 0 {
-		return hits, nil
+		return hits, false, nil
 	}
 	docs, err := x.SearchDocs(words)
-	for _, d := range docs {
-		hits = append(hits, model.Hit{Kind: d.Kind, Ref: d.Ref, Title: d.Title, Snippet: snippet(d.Body, words)})
+	for _, d := range docs[:min(len(docs), indexdb.MaxHits)] {
+		hits = append(hits, x.hit(d, words))
 	}
-	return hits, err
+	return hits, len(docs) > indexdb.MaxHits, err
 }
 
 func (x *Index) Search(query string) (out model.SearchAnswer, err error) {
 	err = x.Snapshot(func() error {
-		if out.Hits, err = x.findHits(query); err != nil {
+		if out.Hits, out.Truncated, err = x.findHits(query); err != nil {
 			return err
 		}
 		out.Notes, err = x.notes()

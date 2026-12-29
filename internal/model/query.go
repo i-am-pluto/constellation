@@ -11,9 +11,18 @@ type AppList struct {
 	Notes []string     `json:"notes"`
 }
 
+// AppView is an app as answered: links and connections as `how` gives them, the other fields as written.
+type AppView struct {
+	App
+	Links       []Match `json:"links"`
+	Connections []Match `json:"connections"`
+	// Body is only there when asked for.
+	Body string `json:"body,omitempty"`
+}
+
 type AppAnswer struct {
 	Found    bool              `json:"found"`
-	App      App               `json:"app"`
+	App      AppView           `json:"app"`
 	Notes    []string          `json:"notes"`
 	Repos    map[string]string `json:"repos"`
 	Coverage *Coverage         `json:"coverage"`
@@ -148,13 +157,18 @@ type NotFound struct {
 }
 
 type Hit struct {
-	Kind    string `json:"kind"`
-	Ref     string `json:"ref"`
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
+	// ID is what `task` takes, on task hits.
+	ID      string `json:"id,omitempty"`
 	Title   string `json:"title"`
 	Snippet string `json:"snippet"`
+	Path    string `json:"path,omitempty"`
 }
 
 type SearchAnswer struct {
-	Hits  []Hit    `json:"hits"`
-	Notes []string `json:"notes"`
+	Hits []Hit `json:"hits"`
+	// Truncated says more documents matched than are listed.
+	Truncated bool     `json:"truncated"`
+	Notes     []string `json:"notes"`
 }

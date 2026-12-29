@@ -9,7 +9,7 @@ var options = map[string]option{
 	"context": {text: true}, "force": {}, "direction": {text: true}, "out": {text: true}, "container": {text: true},
 	"input": {text: true}, "status": {text: true}, "app": {text: true}, "body": {text: true},
 	"note": {text: true}, "description": {text: true}, "do": {text: true}, "when": {text: true}, "before": {text: true},
-	"closed": {}, "open": {}, "to": {text: true}, "type": {text: true}, "for": {text: true}, "dry-run": {}, "help": {},
+	"closed": {}, "open": {}, "to": {text: true}, "type": {text: true}, "for": {text: true}, "dry-run": {}, "help": {}, "full": {},
 }
 
 func (f Flags) Has(name string) bool { _, ok := f.Values[name]; return ok }

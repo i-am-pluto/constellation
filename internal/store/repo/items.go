@@ -216,6 +216,57 @@ func storedNames(contextDir, kind string) ([]string, error) {
 	return names, err
 }
 
+// ItemNotes is what search looks at in each usable skill, agent and plugin.
+func ItemNotes(contextDir string) ([]model.Note, error) {
+	var notes []model.Note
+	for _, kind := range model.Kinds {
+		items, err := ListItems(contextDir, kind)
+		// Nothing is read through a linked directory; `check` says so.
+		if errors.Is(err, ErrLink) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range items {
+			if item.Error != "" {
+				continue
+			}
+			text, err := os.ReadFile(item.Path)
+			if err != nil {
+				return nil, err
+			}
+			notes = append(notes, model.Note{Kind: kind, File: item.Name, Title: item.Name, Body: item.Description + "\n" + string(text)})
+		}
+	}
+	return notes, nil
+}
+
+// itemFiles is the file behind each skill, agent and plugin, relative to the context repo.
+func itemFiles(contextDir string) ([]string, error) {
+	var files []string
+	for _, kind := range model.Kinds {
+		names, err := storedNames(contextDir, kind)
+		if errors.Is(err, ErrLink) {
+			files = append(files, kindDir(kind))
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			if item := FindItem(contextDir, kind, name); item != nil {
+				file, err := filepath.Rel(contextDir, item.Path)
+				if err != nil {
+					return nil, err
+				}
+				files = append(files, file)
+			}
+		}
+	}
+	return files, nil
+}
+
 func itemFile(kind, name string) string {
 	switch kind {
 	case "skill":

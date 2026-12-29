@@ -14,11 +14,9 @@ func questionCommands() []Command {
 			flags: contextOnly, Run: hereCommand},
 		{Name: "apps", Group: "Questions", Summary: "every app with its description and owners", flags: contextOnly,
 			Run: func(_ []string, f Flags) error { return answer(f, (*query.Index).ListApps) }},
-		{Name: "app", Group: "Questions", synopsis: "<name>", Summary: "one app: owners, docs, links, connections, facts",
-			min: 1, max: 1, flags: contextOnly,
-			Run: func(a []string, f Flags) error {
-				return answer(f, func(x *query.Index) (any, error) { return x.GetApp(a[0]) })
-			}},
+		{Name: "app", Group: "Questions", synopsis: "<name> [--full]",
+			Summary: "one app: owners, docs, links, connections, facts; --full adds the text of its file",
+			min:     1, max: 1, flags: []string{"context", "full"}, Run: appCommand},
 		{Name: "links", Group: "Questions", synopsis: "<name> [--direction " + strings.Join(directions, "|") + "]",
 			Summary: `"in" is what calls it, "out" is what it calls (default ` + defaultDirection + ")",
 			min:     1, max: 1, flags: []string{"context", "direction"}, Run: linksCommand},
@@ -26,14 +24,46 @@ func questionCommands() []Command {
 			Summary: "how the app reaches a role (logs, database, ...) or another app, and what to use for it",
 			min:     2, max: 2, flags: contextOnly,
 			Run: func(a []string, f Flags) error {
-				return answer(f, func(x *query.Index) (any, error) { return x.How(a[0], a[1]) })
+				return answer(f, func(x *query.Index) (any, error) {
+					if err := currentApps(x, a); err != nil {
+						return nil, err
+					}
+					return x.How(a[0], a[1])
+				})
 			}},
-		{Name: "search", Group: "Questions", synopsis: "<words...>", Summary: "search apps, decisions and tasks",
+		{Name: "search", Group: "Questions", synopsis: "<words...>", Summary: "search apps, decisions, tasks, skills, agents and plugins",
 			min: 1, max: -1, flags: contextOnly,
 			Run: func(words []string, f Flags) error {
 				return answer(f, func(x *query.Index) (model.SearchAnswer, error) { return x.Search(strings.Join(words, " ")) })
 			}},
 	}
+}
+
+// currentApps replaces each "." with the app of the current directory.
+func currentApps(x *query.Index, args []string) error {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	for i, arg := range args {
+		if args[i], err = x.AppAt(arg, cwd); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func appCommand(args []string, f Flags) error {
+	return answer(f, func(x *query.Index) (any, error) {
+		if err := currentApps(x, args); err != nil {
+			return nil, err
+		}
+		out, err := x.GetApp(args[0])
+		if found, ok := out.(*model.AppAnswer); ok && !f.Has("full") {
+			found.App.Body = ""
+		}
+		return out, err
+	})
 }
 
 func hereCommand(_ []string, f Flags) error {
@@ -59,5 +89,10 @@ func linksCommand(args []string, f Flags) error {
 	if err != nil {
 		return err
 	}
-	return answer(f, func(x *query.Index) (any, error) { return x.Links(args[0], direction) })
+	return answer(f, func(x *query.Index) (any, error) {
+		if err := currentApps(x, args); err != nil {
+			return nil, err
+		}
+		return x.Links(args[0], direction)
+	})
 }

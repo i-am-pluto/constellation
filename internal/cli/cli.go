@@ -30,7 +30,7 @@ usage: ` + shared.CLIName + ` <command> [--context <dir>]
 Questions:
 ` + group("Questions") + `
 
-<name> is an app name or alias. An unknown one answers {"found":false} with suggestions.
+<name> is an app name or alias, or "." for the app of the current directory. An unknown one answers {"found":false} with suggestions.
 "reason" says why nothing was found. "role_not_recorded" means nobody wrote it down: look in "app_dir", then add
 it to "record_in".
 "coverage" says whether links found in code are all there: "graph" is never, stale or fresh.

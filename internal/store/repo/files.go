@@ -51,11 +51,15 @@ func ListContextMarkdown(contextDir, subdir string) ([]string, error) {
 }
 
 // Raise when files are read differently, so an index built by an older version is rebuilt.
-const parserVersion = "6"
+const parserVersion = "7"
 
-// Fingerprint changes whenever a file Load reads is added, removed or edited.
+// Fingerprint changes whenever an indexed file is added, removed or edited.
 func Fingerprint(contextDir string) (string, error) {
-	files := []string{model.WorkspaceFile}
+	files, err := itemFiles(contextDir)
+	if err != nil {
+		return "", err
+	}
+	files = append(files, model.WorkspaceFile)
 	for _, subdir := range model.ContextSubdirs {
 		found, err := ListContextMarkdown(contextDir, subdir)
 		if errors.Is(err, ErrLink) {
