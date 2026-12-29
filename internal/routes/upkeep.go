@@ -1,16 +1,12 @@
 package routes
 
 import (
-	"errors"
 
 	"constellation/internal/model"
 	"constellation/internal/service/graph"
-	"constellation/internal/service/legacy"
 	"constellation/internal/service/query"
 	"constellation/internal/service/workspace"
 )
-
-const defaultLegacyContainer = "constellation-db-1"
 
 func upkeepCommands() []Command {
 	return []Command{
@@ -24,9 +20,6 @@ func upkeepCommands() []Command {
 			max: -1, flags: contextOnly, Run: graphIndexCommand},
 		{Name: "graph status", Group: "Upkeep", Summary: "code graph binary, last index and link count",
 			flags: contextOnly, Run: graphStatusCommand},
-		{Name: "export-legacy", Group: "Upkeep", synopsis: "--out <dir> [--container <name>] [--input <dump.json>] [--force]",
-			Summary: "write the previous app's graph as context files (container " + defaultLegacyContainer + ")",
-			flags:   []string{"out", "container", "input", "force"}, Run: exportLegacyCommand},
 	}
 }
 
@@ -75,19 +68,3 @@ func graphIndexCommand(repos []string, f Flags) error {
 }
 
 func graphStatusCommand(_ []string, f Flags) error { return answer(f, graph.Status) }
-
-func exportLegacyCommand(_ []string, f Flags) error {
-	out := f.value("out")
-	if out == "" {
-		return errors.New("export-legacy needs --out <dir>")
-	}
-	container := defaultLegacyContainer
-	if f.Has("container") {
-		container = f.value("container")
-	}
-	result, err := legacy.Run(out, f.value("input"), container, f.Has("force"))
-	if err != nil {
-		return err
-	}
-	return printJSON(result)
-}

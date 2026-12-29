@@ -296,11 +296,11 @@ Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.
 | `cmd/cstl/` | the entry point |
 | `internal/cli/` | argument parsing, help, running the matched route |
 | `internal/routes/` | one file per command group: what each command calls |
-| `internal/service/` | the logic: `workspace`, `query`, `board`, `graph`, `install`, `legacy` |
+| `internal/service/` | the logic: `workspace`, `query`, `board`, `graph`, `install` |
 | `internal/store/` | data access: `repo` (context files), `indexdb` (all SQL), `codegraph` (codebase-memory-mcp) |
 | `internal/model/` | the data types shared by the layers; no I/O |
 | `internal/shared/` | hashing, atomic writes, redaction |
 | `test/` | the tests, one directory per package |
-| `testdata/` | fixtures: context repo, code repos, legacy graph dump |
+| `testdata/` | fixtures: context repo, code repos, recorded graph output |
 
 The earlier Python app (web UI, chat, board) is at git tag `python-app`; the TypeScript CLI is in the git history.

@@ -31,7 +31,6 @@ func TestUsageMistakeSaysWhatIsWrongAndPrintsNoAnswer(t *testing.T) {
 		{`usage: cstl apps`, []string{"apps", "orders"}},
 		{`does not take --direction`, []string{"apps", "--direction", "in"}},
 		{`in, out, both`, []string{"links", "orders", "--direction", "up"}},
-		{`--out`, []string{"export-legacy"}},
 	})
 }
 
