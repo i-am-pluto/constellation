@@ -90,6 +90,9 @@ esac
 "$cstl" init "$context" $force >/dev/null
 [ -e "$context/.git" ] || git -C "$context" init --quiet
 echo "install: context repo $context"
+# Without an author the agent cannot commit what it records.
+git -C "$context" config user.email >/dev/null ||
+	echo "install: set git user.name and user.email, or your agent cannot commit to the context repo"
 
 for h in $harnesses; do
 	case $h in
@@ -110,3 +113,4 @@ esac
 command -v codebase-memory-mcp >/dev/null 2>&1 || [ -n "${CSTL_CBM_BIN:-}" ] ||
 	echo "install: optional: codebase-memory-mcp 0.13.0 lets 'cstl graph index' find links in code"
 echo "install: done. Restart your coding agent, open a repo and ask it to onboard it into cstl."
+echo "install: to build the context from your past work, ask it for 'cstl learn'."

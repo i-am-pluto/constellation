@@ -16,7 +16,9 @@ block to its `CLAUDE.md` or `AGENTS.md`. It needs Go and git. Run it again to up
 
 Then open a repo in your agent. It offers to onboard the repo, and after each task it records what it had to work out:
 hosts and clusters it reached, the commands that ran a job or triggered a workflow (as skills), new calls between
-apps, decisions and tasks. The skill also takes `init` (rewrite the block), `onboard` and `update`:
+apps, decisions and tasks. `learn` builds the context from work you already did (agent sessions, shell and git
+history); it asks before reading them and before writing. The skill also takes `init` (rewrite the block), `onboard`
+and `update`:
 `/cstl onboard` in Claude Code, `$cstl onboard` in Codex, `/skill:cstl onboard` in omp and pi.
 `sh <skills directory>/cstl/init.sh --remove <agent>` takes the block out.
 
