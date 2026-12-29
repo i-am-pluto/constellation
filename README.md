@@ -228,19 +228,18 @@ go vet ./...
 gofmt -l cmd internal
 ```
 
-Source layout:
+Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.
 
 | Directory | Holds |
 |---|---|
 | `cmd/cstl/` | the entry point |
-| `internal/cli/` | one entry per command, help and usage errors, JSON output |
-| `internal/repo/` | reading, parsing and writing the context repo |
-| `internal/index/` | the SQLite index and the questions answered from it |
-| `internal/board/` | the task board and connection roles |
-| `internal/install/` | putting skills, agents and plugins into a harness |
-| `internal/graph/` | codebase-memory-mcp |
-| `internal/legacy/` | export of the previous app's graph |
+| `internal/cli/` | argument parsing, help, running the matched route |
+| `internal/routes/` | one file per command group: what each command calls |
+| `internal/service/` | the logic: `workspace`, `query`, `board`, `graph`, `install`, `legacy` |
+| `internal/store/` | data access: `repo` (context files), `indexdb` (all SQL), `codegraph` (codebase-memory-mcp) |
+| `internal/model/` | the data types shared by the layers; no I/O |
 | `internal/shared/` | hashing, atomic writes, redaction |
-| `testdata/` | fixture context repo and code repos for the tests |
+| `test/` | the tests, one directory per package |
+| `testdata/` | fixtures: context repo, code repos, legacy graph dump |
 
 The earlier Python app (web UI, chat, board) is at git tag `python-app`; the TypeScript CLI is in the git history.

@@ -1,0 +1,172 @@
+package model
+
+type LoadedApp struct {
+	App
+	File string
+}
+
+type Context struct {
+	Workspace Workspace
+	Apps      []LoadedApp
+	Notes     []Note
+	Problems  []Problem
+}
+
+// The shape of what a context repo holds. JSON tags are what `cstl` prints and stores in its index.
+
+type Evidence struct {
+	Repo string `json:"repo" yaml:"repo"`
+	Path string `json:"path" yaml:"path"`
+	Line *int   `json:"line,omitempty" yaml:"line,omitempty"`
+	Hash string `json:"hash,omitempty" yaml:"hash,omitempty"`
+}
+
+// Same says whether both point at the same place; the hash is not part of it.
+func (e Evidence) Same(other Evidence) bool {
+	sameLine := e.Line == other.Line || (e.Line != nil && other.Line != nil && *e.Line == *other.Line)
+	return e.Repo == other.Repo && e.Path == other.Path && sameLine
+}
+
+// Origin is who claimed something, whether it still holds, and what backs it.
+type Origin struct {
+	By         string     `json:"by" yaml:"by"`
+	Status     string     `json:"status" yaml:"status"`
+	Evidence   []Evidence `json:"evidence" yaml:"evidence,omitempty"`
+	Confidence *float64   `json:"confidence,omitempty" yaml:"confidence,omitempty"`
+}
+
+// Entry is one `{ do, skill|agent|plugin, when }` line: the field of its kind holds the name.
+type Entry struct {
+	Do     string `json:"do" yaml:"do"`
+	Skill  string `json:"skill,omitempty" yaml:"skill,omitempty"`
+	Agent  string `json:"agent,omitempty" yaml:"agent,omitempty"`
+	Plugin string `json:"plugin,omitempty" yaml:"plugin,omitempty"`
+	When   string `json:"when" yaml:"when"`
+}
+
+// NewEntry names the item in the field of its kind.
+func NewEntry(kind, do, name, when string) Entry {
+	e := Entry{Do: do, When: when}
+	switch kind {
+	case "skill":
+		e.Skill = name
+	case "agent":
+		e.Agent = name
+	case "plugin":
+		e.Plugin = name
+	}
+	return e
+}
+
+func (e Entry) Name(kind string) string {
+	switch kind {
+	case "skill":
+		return e.Skill
+	case "agent":
+		return e.Agent
+	}
+	return e.Plugin
+}
+
+// Attachments is what an edge, connector or role lists. Agents and Plugins are absent when empty.
+type Attachments struct {
+	Skills  []Entry `json:"skills" yaml:"skills,omitempty"`
+	Agents  []Entry `json:"agents,omitempty" yaml:"agents,omitempty"`
+	Plugins []Entry `json:"plugins,omitempty" yaml:"plugins,omitempty"`
+}
+
+// List is the list of one kind, for reading or changing.
+func (a *Attachments) List(kind string) *[]Entry {
+	switch kind {
+	case "skill":
+		return &a.Skills
+	case "agent":
+		return &a.Agents
+	}
+	return &a.Plugins
+}
+
+type Link struct {
+	To   string `json:"to"`
+	Type string `json:"type"`
+	Origin
+	Attachments
+	Via string `json:"via,omitempty"`
+}
+
+type Connection struct {
+	Role string `json:"role"`
+	Use  string `json:"use"`
+	Origin
+	Read []string `json:"read"`
+	Attachments
+	Kind string `json:"kind,omitempty"`
+	Info any    `json:"info,omitempty"`
+	Auth string `json:"auth,omitempty"`
+	On   string `json:"on,omitempty"`
+}
+
+type Fact struct {
+	Fact string `json:"fact"`
+	Origin
+}
+
+type Doc struct {
+	Title string `json:"title"`
+	URL   string `json:"url,omitempty"`
+	Path  string `json:"path,omitempty"`
+}
+
+type App struct {
+	Name        string           `json:"name"`
+	Aliases     []string         `json:"aliases"`
+	Owners      []string         `json:"owners"`
+	Docs        []Doc            `json:"docs"`
+	Deployments []map[string]any `json:"deployments"`
+	Links       []Link           `json:"links"`
+	Connections []Connection     `json:"connections"`
+	Facts       []Fact           `json:"facts"`
+	Body        string           `json:"body"`
+	Repo        string           `json:"repo,omitempty"`
+	Path        *string          `json:"path,omitempty"`
+	Description string           `json:"description,omitempty"`
+}
+
+// Role is what a connection is for, such as `logs`. Its skills say what the role means and how to work with it.
+type Role struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Attachments
+}
+
+// BoardStatus is a board column. Their order is the board's; the first one takes new tasks.
+type BoardStatus struct {
+	Name   string `json:"name"`
+	Closed bool   `json:"closed"`
+}
+
+// Connector is a tool named by `use`; what it lists applies to every edge that uses it.
+type Connector struct {
+	Details map[string]any
+	Attachments
+}
+
+type RepoRef struct{ Path, URL string }
+
+type Workspace struct {
+	Team     string
+	Statuses []BoardStatus // nil when not defined
+	Roles    []Role        // nil when not defined
+	Repos    map[string]RepoRef
+	// RepoKeys keeps the order repos are written in.
+	RepoKeys   []string
+	Connectors map[string]Connector
+	Parties    map[string]map[string]any
+}
+
+type Note struct{ Kind, File, Title, Body string }
+
+type Problem struct {
+	File    string `json:"file"`
+	Message string `json:"message"`
+}

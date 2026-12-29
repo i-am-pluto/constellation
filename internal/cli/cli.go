@@ -1,43 +1,24 @@
-// Package cli is the `cstl` command: it matches the command line to a command and prints its answer.
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 
+	"constellation/internal/routes"
 	"constellation/internal/shared"
 )
 
 const helpHint = "Run: " + shared.CLIName + " help"
 
-// printJSON prints one compact JSON value per command: an agent pays for every byte.
-func printJSON(value any) error {
-	encoder := json.NewEncoder(os.Stdout)
-	encoder.SetEscapeHTML(false)
-	return encoder.Encode(value)
-}
-
-func (c command) signature() string {
-	if c.synopsis == "" {
-		return c.name
-	}
-	return c.name + " " + c.synopsis
-}
-
-func (c command) usage() string {
-	return "usage: " + shared.CLIName + " " + c.signature() + "\n  " + c.summary
-}
-
-func helpText(commands []command) string {
+func helpText(commands []routes.Command) string {
 	group := func(name string) string {
 		var lines []string
 		for _, c := range commands {
-			if c.group == name {
-				lines = append(lines, "  "+c.signature()+"\n      "+c.summary)
+			if c.Group == name {
+				lines = append(lines, "  "+c.Signature()+"\n      "+c.Summary)
 			}
 		}
 		return strings.Join(lines, "\n")
@@ -68,10 +49,10 @@ Every command prints one JSON value on stdout. Errors are text on stderr with ex
 }
 
 // findCommand matches subcommands first; nil when the first words name no command.
-func findCommand(commands []command, words []string) (*command, []string) {
+func findCommand(commands []routes.Command, words []string) (*routes.Command, []string) {
 	for length := min(2, len(words)); length >= 1; length-- {
 		name := strings.Join(words[:length], " ")
-		if i := slices.IndexFunc(commands, func(c command) bool { return c.name == name }); i >= 0 {
+		if i := slices.IndexFunc(commands, func(c routes.Command) bool { return c.Name == name }); i >= 0 {
 			return &commands[i], words[length:]
 		}
 	}
@@ -83,53 +64,41 @@ func dispatch(argv []string) error {
 	if err != nil {
 		return err
 	}
-	commands := commandList()
+	commands := routes.CommandList()
 	// `help`, `help <command>` and `<command> --help`.
 	switch {
 	case len(words) == 0:
 		return printHelp(commands, nil)
 	case words[0] == "help":
 		return printHelp(commands, words[1:])
-	case f.has("help"):
+	case f.Has("help"):
 		return printHelp(commands, words)
 	}
 	c, args := findCommand(commands, words)
 	if c == nil {
 		return unknownCommand(commands, words[0])
 	}
-	if err := c.validate(args, f); err != nil {
+	if err := c.Validate(args, f); err != nil {
 		return err
 	}
-	return c.run(args, f)
+	return c.Run(args, f)
 }
 
-func printHelp(commands []command, words []string) error {
+func printHelp(commands []routes.Command, words []string) error {
 	if found, _ := findCommand(commands, words); found != nil {
-		fmt.Println(found.usage())
+		fmt.Println(found.Usage())
 	} else {
 		fmt.Println(helpText(commands))
 	}
 	return nil
 }
 
-func unknownCommand(commands []command, word string) error {
+func unknownCommand(commands []routes.Command, word string) error {
 	names := make([]string, len(commands))
 	for i, c := range commands {
-		names[i] = c.name
+		names[i] = c.Name
 	}
 	return fmt.Errorf("unknown command %q. Commands: %s. %s", word, strings.Join(names, ", "), helpHint)
-}
-
-func (c command) validate(args []string, f flags) error {
-	for _, name := range f.order {
-		if !slices.Contains(c.flags, name) {
-			return fmt.Errorf("%s %s does not take --%s\n%s", shared.CLIName, c.name, name, c.usage())
-		}
-	}
-	if len(args) < c.min || (c.max >= 0 && len(args) > c.max) {
-		return fmt.Errorf("wrong number of arguments\n%s", c.usage())
-	}
-	return nil
 }
 
 // Main runs one command and returns the exit code.
@@ -138,7 +107,7 @@ func Main(argv []string) int {
 	if err == nil {
 		return 0
 	}
-	if !errors.Is(err, errReported) {
+	if !errors.Is(err, routes.ErrReported) {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	return 1

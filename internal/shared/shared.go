@@ -1,4 +1,3 @@
-// Package shared holds small helpers with no knowledge of the context repo.
 package shared
 
 import (

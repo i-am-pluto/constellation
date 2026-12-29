@@ -1,0 +1,115 @@
+package model
+
+type AppSummary struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Owners      []string `json:"owners"`
+}
+
+type AppList struct {
+	Apps  []AppSummary `json:"apps"`
+	Notes []string     `json:"notes"`
+}
+
+type AppAnswer struct {
+	Found bool              `json:"found"`
+	App   App               `json:"app"`
+	Notes []string          `json:"notes"`
+	Repos map[string]string `json:"repos"`
+}
+
+type Here struct {
+	App   *string  `json:"app"`
+	Repo  *string  `json:"repo"`
+	Notes []string `json:"notes"`
+}
+
+type HowEntry struct {
+	LocatedEntry
+	Source string `json:"source"`
+}
+
+type HowLists struct {
+	Skills  []HowEntry `json:"skills"`
+	Agents  []HowEntry `json:"agents,omitempty"`
+	Plugins []HowEntry `json:"plugins,omitempty"`
+}
+
+// Match is one edge behind a role or a linked app, with the skills to read first.
+type Match struct {
+	Edge string `json:"edge"`
+	// Connection matches.
+	Role string `json:"role,omitempty"`
+	Use  string `json:"use,omitempty"`
+	// Link matches.
+	From    string `json:"from,omitempty"`
+	To      string `json:"to,omitempty"`
+	FoundIn string `json:"origin,omitempty"`
+	Type    string `json:"type,omitempty"`
+	Origin
+	Read            []string       `json:"read,omitzero"`
+	Kind            string         `json:"kind,omitempty"`
+	Info            any            `json:"info,omitempty"`
+	Auth            string         `json:"auth,omitempty"`
+	On              string         `json:"on,omitempty"`
+	RoleDescription string         `json:"role_description,omitempty"`
+	Connector       map[string]any `json:"connector,omitempty"`
+	Via             string         `json:"via,omitempty"`
+	HowLists
+}
+
+type How struct {
+	Found   bool              `json:"found"`
+	App     string            `json:"app"`
+	Asked   string            `json:"asked"`
+	Matches []Match           `json:"matches"`
+	Notes   []string          `json:"notes"`
+	Repos   map[string]string `json:"repos"`
+}
+
+type NoMatch struct {
+	Found bool     `json:"found"`
+	App   string   `json:"app"`
+	Asked string   `json:"asked"`
+	Roles []string `json:"roles"`
+	Links []string `json:"links"`
+	Notes []string `json:"notes"`
+}
+
+// LinkRow is one link between two apps, written in a file or found in the code.
+type LinkRow struct {
+	From    string `json:"from"`
+	To      string `json:"to"`
+	FoundIn string `json:"origin"`
+	Type    string `json:"type"`
+	Origin
+	Attachments
+	Via string `json:"via,omitempty"`
+}
+
+type LinkAnswer struct {
+	Found bool              `json:"found"`
+	App   string            `json:"app"`
+	Links []LinkRow         `json:"links"`
+	Notes []string          `json:"notes"`
+	Repos map[string]string `json:"repos"`
+}
+
+type NotFound struct {
+	Found       bool     `json:"found"`
+	Asked       string   `json:"asked"`
+	Suggestions []string `json:"suggestions"`
+	Notes       []string `json:"notes"`
+}
+
+type Hit struct {
+	Kind    string `json:"kind"`
+	Ref     string `json:"ref"`
+	Title   string `json:"title"`
+	Snippet string `json:"snippet"`
+}
+
+type SearchAnswer struct {
+	Hits  []Hit    `json:"hits"`
+	Notes []string `json:"notes"`
+}
