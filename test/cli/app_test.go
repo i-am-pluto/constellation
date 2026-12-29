@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -130,6 +131,21 @@ func TestHereInLinkedWorktree(t *testing.T) {
 		out := s.runIn(s.abs(outside+"/web/new"), "here")
 		if !strings.Contains(out.stdout, `"app":"web"`) || !strings.Contains(out.stdout, `"repo":"mono"`) {
 			t.Errorf("here in %s: %s%s", outside, out.stdout, out.stderr)
+		}
+	}
+}
+
+func TestDotKeepsFileBroken(t *testing.T) {
+	// The second file is not named like its repo.
+	for _, name := range []string{"hub", "portal"} {
+		s := hubSandbox(t)
+		if err := os.Remove(s.abs("ctx/apps/hub.md")); err != nil {
+			t.Fatal(err)
+		}
+		s.write("ctx/apps/"+name+".md", "---\nname: "+name+"\nrepo: hub\nlinks: [\n---\n")
+		for _, args := range [][]string{{"app", "."}, {"links", "."}, {"how", ".", "logs"}} {
+			out := s.runIn(s.abs("hub/web"), args...)
+			assertContains(t, out.stdout, `"reason":"file_broken"`, name+".md")
 		}
 	}
 }

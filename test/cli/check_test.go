@@ -71,3 +71,13 @@ func TestContentProblemsDoNotMarkAnswersAsBroken(t *testing.T) {
 		t.Errorf("apps = %s", out)
 	}
 }
+
+func TestCheckPassesWhatOnlyNamesASecret(t *testing.T) {
+	s := newSandbox(t)
+	s.write("ctx/apps/x.md", app("x", "connections:\n  - role: logs\n    use: u\n    info: { token_env: ORDERS_TOKEN, secret_name: db, token_type: opaque, "+
+		"api_key_header: X-Key, password_file: /run/pw, password: \"${PGPASSWORD}\", token: \"<your token>\" }\n")+
+		"password=${PGPASSWORD}\nPGPASSWORD=$PGPASSWORD\ntoken: <your token>\nThe api_key: required.\nsee the password: see the vault\n")
+	if out := s.run("check").stdout; strings.Contains(out, "possible_secret") {
+		t.Errorf("check = %s", out)
+	}
+}

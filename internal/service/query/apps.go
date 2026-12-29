@@ -92,9 +92,6 @@ func (x *Index) GetApp(name string) (out any, err error) {
 		if err != nil {
 			return err
 		}
-		if repo.TryReadWorkspace(x.ContextDir) == nil {
-			notes = append(notes, brokenWorkspaceNote)
-		}
 		var evidence []model.Evidence
 		for _, m := range slices.Concat(view.Links, view.Connections) {
 			evidence = append(evidence, m.Evidence...)

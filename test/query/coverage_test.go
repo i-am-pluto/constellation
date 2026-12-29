@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"constellation/internal/model"
@@ -80,5 +81,17 @@ func TestSearchPicksUpAnEditedSkill(t *testing.T) {
 	refresh(t, x)
 	if !hasHit(search(t, x, "quagga"), "opensearch-errors") {
 		t.Error("an edited skill is not reindexed")
+	}
+}
+
+func TestCoverageIsNotFreshWhenTheWorkspaceCannotBeRead(t *testing.T) {
+	x := setup(t, nil)
+	saveGraph(t, x)
+	files{"workspace.yml": "repos: [\n"}.writeTo(t, x.ContextDir)
+	refresh(t, x)
+	answer := links(t, x, "orders", "in")
+	want(t, answer.Coverage.Graph, "stale")
+	if !strings.Contains(strings.Join(answer.Notes, ";"), "workspace.yml cannot be read") {
+		t.Errorf("notes = %v", answer.Notes)
 	}
 }

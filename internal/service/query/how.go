@@ -115,9 +115,6 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	linkMatches := x.linkMatches(links, linked)
 	matches := append(x.connectionMatches(stored, target, ws), linkMatches...)
 	notes, err := x.linkNotes(app)
-	if ws == nil {
-		notes = append(notes, brokenWorkspaceNote)
-	}
 	if err != nil {
 		return nil, err
 	}

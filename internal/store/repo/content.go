@@ -100,19 +100,11 @@ func (f *findings) unknownKeys(file, field string, value any, s shape) {
 	}
 }
 
-// isSecret says whether the text under `key` looks like a secret rather than the name of one.
-func isSecret(key, text string) bool {
-	if _, found := shared.RedactCounting(text); found > 0 {
-		return true
-	}
-	return shared.SecretKey.MatchString(key) && text != "" && !strings.HasPrefix(text, "env:") && text != shared.Redacted
-}
-
 // secrets names each field holding what looks like a secret, never the value.
 func (f *findings) secrets(file, field, key string, value any) {
 	switch v := value.(type) {
 	case string:
-		if isSecret(key, v) {
+		if shared.HoldsSecret(key, v) {
 			f.add(codePossibleSecret, file, field, "looks like a secret; name an environment variable instead")
 		}
 	case []any:
@@ -185,7 +177,7 @@ func (f *findings) apps(ctx model.Context) {
 				dir = strings.Trim(path.Clean("/"+*app.Path), "/")
 			}
 			if first, taken := places[[2]string{app.Repo, dir}]; taken {
-				f.add(codeDuplicateRepoPath, app.File, "path", "same repo and path as "+first+", so `here` cannot tell them apart")
+				f.add(codeDuplicateRepoPath, app.File, "path", "same repo and path as "+first+", so `here` cannot name both; give each its own path")
 			} else {
 				places[[2]string{app.Repo, dir}] = app.File
 			}

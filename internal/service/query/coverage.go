@@ -19,6 +19,11 @@ func (x *Index) coverage() (*model.Coverage, error) {
 		return nil, err
 	}
 	out := &model.Coverage{Graph: model.GraphFresh, IndexedAt: at}
+	// Without workspace.yml the repos are unknown, so none can be said to be current.
+	if repo.TryReadWorkspace(x.ContextDir) == nil {
+		out.Graph = model.GraphStale
+		return out, nil
+	}
 	dirs := repo.RepoDirs(x.ContextDir)
 	for _, key := range slices.Sorted(maps.Keys(dirs)) {
 		if head, indexed := heads[key]; !indexed || head != repo.Head(dirs[key]) {

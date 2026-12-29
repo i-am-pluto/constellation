@@ -44,3 +44,25 @@ func TestRedactLeavesWhatIsNotASecret(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaceholdersReferencesAndProseAreNotSecrets(t *testing.T) {
+	for _, text := range []string{
+		"password=${PGPASSWORD}", "PGPASSWORD=$PGPASSWORD psql", `password="${db_password}";host=x`,
+		"mysql --password $MYSQL_PWD -h db", "postgres://svc:${PGPASSWORD}@db/x", "token: <your token>",
+		"The api_key: required.", "see the password: see the vault", "token_env: ORDERS_TOKEN",
+		"secret_name: db-credentials", "token_type: opaque", "api_key_header: X-Key", "password_file: /run/pw",
+		"--password-file /run/pw",
+	} {
+		if got := Redact(text); got != text {
+			t.Errorf("Redact(%q) = %q, want it unchanged", text, got)
+		}
+	}
+	for _, text := range []string{
+		"password=$Zq9@xx", "password=${PW:-Zq9xx}", "password: Zq9xx.", "password: seeZq9xx",
+		`password="the Zq9xx horse"`, "token: <Zq9xx", "password_prod=Zq9xx", "secret_token: Zq9xx",
+	} {
+		if got := Redact(text); strings.Contains(got, "Zq9") {
+			t.Errorf("Redact(%q) = %q", text, got)
+		}
+	}
+}

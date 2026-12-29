@@ -178,3 +178,17 @@ func TestConnectorAppCountsAsLink(t *testing.T) {
 		t.Errorf("code evidence is not on the same link: %+v", merged)
 	}
 }
+
+func TestEveryConnectionThroughAConnectorAppIsKept(t *testing.T) {
+	x := setup(t, files{
+		"+workspace.yml": "connectors:\n  pulse: { app: payments }\n",
+		"apps/x.md": "---\nname: x\nlinks: [{ to: payments }]\nconnections:\n" +
+			"  - { role: logs, use: pulse, info: one, read: [a] }\n" +
+			"  - { role: metrics, use: pulse, info: two, skills: [{ do: q, skill: opensearch-errors, when: w }] }\n---\n",
+	})
+	infos := map[any]int{}
+	for _, m := range how(t, x, "x", "payments").Matches {
+		infos[m.Info] = len(m.Read) + len(m.Skills)
+	}
+	want(t, infos, map[any]int{nil: 0, "one": 1, "two": 1})
+}

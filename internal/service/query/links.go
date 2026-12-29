@@ -30,16 +30,15 @@ func (s *linkSet) addStated(from, to string, link model.Link) {
 	s.rows = append(s.rows, model.LinkRow{From: from, To: to, FoundIn: "file", Type: link.Type, Origin: link.Origin, Attachments: link.Attachments, Via: link.Via, Call: link.Call})
 }
 
-// addConnection adds the link a connection stands for, unless the file states it too.
+// addConnection adds the link a connection stands for, also beside one the file states: each
+// connection says its own way to call.
 func (s *linkSet) addConnection(from, to string, c model.Connection) {
 	if to = s.canonical(to); from == to || !s.wanted(from, to) {
 		return
 	}
 	key := [3]string{from, to, model.DefaultLinkType}
-	if _, stated := s.stated[key]; stated {
-		return
-	}
-	s.stated[key] = []int{len(s.rows)}
+	// After any row the file states, so evidence found in code goes to that one.
+	s.stated[key] = append(s.stated[key], len(s.rows))
 	s.rows = append(s.rows, model.LinkRow{
 		From: from, To: to, FoundIn: "file", Type: model.DefaultLinkType, Via: c.Role + " connection", Origin: c.Origin,
 		Attachments: c.Attachments, Call: model.Call{Info: c.Info, Auth: c.Auth, Read: c.Read},
@@ -127,6 +126,9 @@ func (x *Index) linkNotes(app string) ([]string, error) {
 	shares, err := x.SharesRepo(app)
 	if shares {
 		notes = append(notes, sharedRepoNote)
+	}
+	if repo.TryReadWorkspace(x.ContextDir) == nil {
+		notes = append(notes, brokenWorkspaceNote)
 	}
 	return notes, err
 }
