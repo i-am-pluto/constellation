@@ -49,7 +49,8 @@ func (f *Flags) ParseLong(argv []string) (int, error) {
 	case !o.text && inline:
 		return 0, fmt.Errorf("option '--%s' does not take an argument", name)
 	case o.text && !inline:
-		if len(argv) < 2 || (len(argv[1]) > 1 && argv[1][0] == '-') {
+		// The next argument is the value whatever it starts with, such as `- [ ] a` or `-x`.
+		if len(argv) < 2 {
 			return 0, fmt.Errorf("option '--%s <value>' argument missing", name)
 		}
 		value, used = argv[1], 2

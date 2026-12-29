@@ -167,6 +167,10 @@ func (d *DB) Claim(context string) error {
 		return err
 	}
 	return d.Transaction(func() error {
+		// Unless another process got here first: clearing again would drop what it indexed.
+		if owner, err := d.meta(metaContext); err != nil || owner == context {
+			return err
+		}
 		if err := d.exec("DELETE FROM graph_links"); err != nil {
 			return err
 		}

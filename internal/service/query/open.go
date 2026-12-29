@@ -37,33 +37,52 @@ func (x *Index) Reindex() (counts model.IndexCounts, err error) {
 		if err != nil {
 			return err
 		}
-		ctx, err := repo.Load(x.ContextDir)
-		if err != nil {
-			return err
-		}
-		counts = model.IndexCounts{Apps: len(ctx.Apps), Problems: len(ctx.Problems)}
-		for _, app := range ctx.Apps {
-			counts.Links += len(app.Links)
-		}
-		items, err := repo.ItemNotes(x.ContextDir)
-		if err != nil {
-			return err
-		}
-		ctx.Notes = append(ctx.Notes, items...)
-		return x.Replace(ctx, fingerprint)
+		counts, err = x.load(fingerprint)
+		return err
 	})
 	return counts, err
 }
 
-func (x *Index) ReindexIfStale() error {
+// load replaces what is indexed with the files. The caller holds the transaction.
+func (x *Index) load(fingerprint string) (counts model.IndexCounts, err error) {
+	ctx, err := repo.Load(x.ContextDir)
+	if err != nil {
+		return counts, err
+	}
+	counts = model.IndexCounts{Apps: len(ctx.Apps), Problems: len(ctx.Problems)}
+	for _, app := range ctx.Apps {
+		counts.Links += len(app.Links)
+	}
+	items, err := repo.ItemNotes(x.ContextDir)
+	if err != nil {
+		return counts, err
+	}
+	ctx.Notes = append(ctx.Notes, items...)
+	return counts, x.Replace(ctx, fingerprint)
+}
+
+// stale is the fingerprint of the files, and whether the index is of other ones.
+func (x *Index) stale() (current string, is bool, err error) {
 	stored, err := x.Fingerprint()
 	if err != nil {
+		return "", false, err
+	}
+	current, err = repo.Fingerprint(x.ContextDir)
+	return current, err == nil && stored != current, err
+}
+
+func (x *Index) ReindexIfStale() error {
+	// Without the write lock first: an up to date index must answer while another process writes.
+	if _, is, err := x.stale(); !is {
 		return err
 	}
-	current, err := repo.Fingerprint(x.ContextDir)
-	if err != nil || stored == current {
+	return x.Transaction(func() error {
+		// Looked at again: processes that waited here find the work done, and do not queue up to repeat it.
+		current, is, err := x.stale()
+		if !is {
+			return err
+		}
+		_, err = x.load(current)
 		return err
-	}
-	_, err = x.Reindex()
-	return err
+	})
 }

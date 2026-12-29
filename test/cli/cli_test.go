@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"database/sql"
+	"fmt"
 	"maps"
 	_ "modernc.org/sqlite"
 	"os"
@@ -167,4 +168,35 @@ func TestAnswersNameTheContext(t *testing.T) {
 			t.Errorf("%s: context = %q, want %q", command, got, s.context)
 		}
 	}
+}
+
+func TestParallelReindexNoBusy(t *testing.T) {
+	s := newSandbox(t)
+	for i := range 500 {
+		s.write(fmt.Sprintf("ctx/apps/a%d.md", i), fmt.Sprintf("---\nname: a%d\nlinks: [{ to: orders }]\n---\n%s", i, strings.Repeat("words ", 1000)))
+	}
+	s.ok("apps")
+	s.write("ctx/apps/late.md", "---\nname: late\n---\n")
+	var commands [][]string
+	for range 40 {
+		commands = append(commands, []string{"app", "late"})
+	}
+	if n := s.atOnce(commands...); n != 40 {
+		t.Errorf("%d of 40 questions succeeded", n)
+	}
+}
+
+func TestDashValues(t *testing.T) {
+	s := newSandbox(t)
+	if body := s.task("add", "x", "--body", "- [ ] a").Body; body != "- [ ] a\n" {
+		t.Errorf("body = %q", body)
+	}
+	for i, args := range [][]string{{"--note", "-x"}, {"--note=-x"}} {
+		status := []string{"review", "done"}[i]
+		if body := s.task(append([]string{"move", "T-1", status}, args...)...).Body; !strings.HasSuffix(body, "- -x\n") {
+			t.Errorf("body = %q", body)
+		}
+	}
+	assertContains(t, s.ok("role", "add", "flags", "--description", "- y"), `"description":"- y"`)
+	s.fails("argument missing", "task", "move", "T-1", "todo", "--note")
 }
