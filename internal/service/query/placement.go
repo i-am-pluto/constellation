@@ -2,6 +2,7 @@ package query
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -12,7 +13,7 @@ import (
 )
 
 // maxExpansion is the most commands one recorded command may stand for.
-const maxExpansion = 50
+const maxExpansion = 200
 
 var (
 	// placeholder is what a level name in a command looks like, used when the levels cannot be read.
@@ -22,7 +23,8 @@ var (
 	programName = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 	// runsAnother takes the program to run from a later word.
 	runsAnother = []string{"env", "timeout", "nohup", "time", "nice", "ionice", "xargs", "stdbuf", "setsid", "taskset",
-		"chroot", "flock", "watch", "sudo", "doas", "su", "sh", "bash", "zsh", "dash", "eval", "exec", "command"}
+		"chroot", "flock", "watch", "sudo", "doas", "su", "sh", "bash", "zsh", "dash", "eval", "exec", "command",
+		".", "source", "builtin", "coproc", "trap", "busybox", "strace", "unshare", "parallel", "runuser"}
 )
 
 // Expander turns a recorded command with `<level>` in it into one command for each place the app runs.
@@ -48,6 +50,25 @@ func unfilled(command string, filled []string) string {
 	return ""
 }
 
+// bareBrace says whether the command has a `{` outside quotes, `%{format}` aside.
+func bareBrace(command string) bool {
+	var quote, previous rune
+	for _, r := range command {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '\'' || r == '"':
+			quote = r
+		case r == '{' && previous != '%':
+			return true
+		}
+		previous = r
+	}
+	return false
+}
+
 // chooses says why a value put at mark could decide more than an argument, "" when it cannot. It
 // does not try to follow what a shell or a wrapper would make of the command, and refuses instead.
 func chooses(command, mark string) string {
@@ -55,11 +76,21 @@ func chooses(command, mark string) string {
 	if strings.ContainsAny(command, "$`\\") {
 		return mark + " cannot be filled in a command with $, a backslash or a backquote"
 	}
+	// A shell would make several words, maybe flags, of `{a,b}`.
+	if bareBrace(command) {
+		return mark + " cannot be filled in a command with an unquoted brace"
+	}
 	words := strings.Fields(command)
 	// Quotes are taken out: the program that gets the word does not see them.
 	unquote := strings.NewReplacer(`"`, "", "'", "")
 	for _, word := range words {
-		if bare := unquote.Replace(word); strings.HasPrefix(bare, "-") && strings.HasPrefix(strings.TrimLeft(bare, "-"), mark) {
+		bare := unquote.Replace(word)
+		at := strings.Index(bare, mark)
+		if at < 0 {
+			continue
+		}
+		// In a flag, a value may only follow `=`: `-d<cell>` would spell `-delete`.
+		if strings.HasPrefix(bare, "-") && !strings.Contains(bare[:at], "=") {
 			return mark + " would choose a flag"
 		}
 	}
@@ -136,7 +167,7 @@ func (e Expander) Expand(p *model.Placement, command string) (commands []string,
 	case !matched:
 		return nil, "no listed target matches its placement"
 	case len(commands) > maxExpansion:
-		return nil, fmt.Sprintf("it stands for %d commands, more than %d; narrow where", len(commands), maxExpansion)
+		return nil, fmt.Sprintf("it stands for %d commands, more than %d", len(commands), maxExpansion)
 	}
 	return commands, ""
 }
@@ -154,6 +185,10 @@ func placed(contextDir string, p *model.Placement) (*model.Placement, []string) 
 	case env == nil:
 		return p, []string{"there is no " + model.EnvironmentFile + ": the targets of the placement are not listed"}
 	}
+	var warnings []string
+	if env.Source != nil {
+		warnings = append(warnings, "the targets listed in "+model.EnvironmentFile+" may not be all of them; its source says where the full list is")
+	}
 	out := *p
 	out.Targets = slices.Clone(p.Targets)
 	for i := range out.Targets {
@@ -162,8 +197,18 @@ func placed(contextDir string, p *model.Placement) (*model.Placement, []string) 
 				out.Targets[i].Matched = append(out.Targets[i].Matched, target)
 			}
 		}
+		if len(out.Targets[i].Matched) == 0 {
+			warnings = append(warnings, fmt.Sprintf("placement.targets[%d] matches no listed target", i))
+		}
+		for _, level := range slices.Sorted(maps.Keys(out.Targets[i].Where)) {
+			for j, value := range out.Targets[i].Where[level] {
+				if !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return t[level] == value }) {
+					warnings = append(warnings, fmt.Sprintf("no listed target has placement.targets[%d].where.%s[%d]", i, level, j))
+				}
+			}
+		}
 	}
-	return &out, nil
+	return &out, warnings
 }
 
 // LookupRefusal is why a command that looks up a placement cannot run: nothing fills it in.

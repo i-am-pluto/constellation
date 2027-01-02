@@ -39,12 +39,16 @@ without placement if the user declines. With one, find where this app runs, each
 
 - listed: `placement: { targets: [{ where: { <level>: [<value>] }, info: "namespace shop" }] }`, from its manifests,
   overlays or CI matrix. `where: {}` is every target.
+  One selector or matrix is one entry. `In` is a list. `NotIn` has no form of its own: list the other values,
+  keep the rule in `info`, and tell the user it must be updated when a value is added. A value that repeats under
+  several parents (a cell name in every stability) needs the parent in `where` too.
 - looked up: `placement: { lookup: { info: "…", read_only_commands: [...] } }`, when a system knows.
-- `placement: { none: "<why>" }`.
+- `placement: { none: "<why>" }`, with `not_applicable` for `runtime`.
 
-Placement says where; how to deploy and roll back stays on the `runtime` connection. A command that differs only by
-target is recorded once with `<level>` in it (`kubectl --context <cluster> get pods`). A target the environment
-lacks is reported to the user, not added here. Preview it with the rest in step 5.
+Placement says where; how to deploy and roll back stays on the `runtime` connection. A command is recorded once
+with `<level>` in it (`kubectl --context <cluster> get pods`) only when everything else in it is the same on every
+target of the app. A looked-up app cannot use `<level>`: record a command that covers all its places, or report the
+gap. A target the environment lacks is reported to the user, not added here. Preview it with the rest in step 5.
 
 ## 3. Skills, agents and plugins
 
@@ -87,7 +91,7 @@ show them to the user, ask once, then run those approved.
   as another user: fix the record.
 - Else not runnable (`why`): rewrite it as one plain command (no pipes or variables), or, if that cannot be done and it
   only reads, run it with your own tools. Either way, show the exact text and ask first.
-- A command with `<level>` is filled in for each target: run one target of it and ask before running the others.
+- A command with `<level>` is filled in for each target: run it for the first target in rollout order, and ask before running the others.
 - Every command of the entry worked (for one with `<level>`, one target is enough) (`"ok":true`, output as the entry promises): set `checked: <today>`. Else leave it
   without `checked`, removing an old one, and report it. A failed command still makes `verify run` exit 0.
 

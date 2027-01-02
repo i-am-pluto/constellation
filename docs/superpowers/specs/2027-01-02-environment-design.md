@@ -78,9 +78,9 @@ byte. `app` and `how` show the entry as written.
 
 An entry is listed once as not runnable, with the reason, and skipped by loops, when: there is no listed placement
 or matching target; a target lacks a used level; a value does not match `^[A-Za-z0-9][A-Za-z0-9._-]*$` (so it
-cannot add an argument or break quoting); a placeholder is right after a word's leading dashes; the command with a
+cannot add an argument or break quoting); a placeholder is in a flag before any `=`, or the command has an unquoted brace; the command with a
 placeholder does not start with a plain program name (an assignment, a wrapper or a shell) or holds `$`, a backslash
-or a backquote; it would expand to more than 50 commands; or `environment.md` cannot be read. A loop allows at most 200
+or a backquote; it would expand to more than 200 commands; or `environment.md` cannot be read. A loop allows at most 200
 commands and lists the rest as skipped. `lookup` commands are listed by `verify` (`"for":"placement"`), are not
 expanded and are not used by loops. `checked` on a templated entry means it worked on at least one target.
 `environment.md` now affects what runs for every app: review it like code.

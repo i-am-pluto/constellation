@@ -198,12 +198,12 @@ func TestExpansionCap(t *testing.T) {
 		}
 		return out
 	}
-	dir := placedRepo(t, targetsOf(values(50)...), everywhere, "echo <cluster>")
-	if got := list(t, dir, "hub"); len(got) != 50 || !got[0].Runnable || !got[49].Runnable {
-		t.Errorf("50: %d entries %+v", len(got), got[:1])
+	dir := placedRepo(t, targetsOf(values(200)...), everywhere, "echo <cluster>")
+	if got := list(t, dir, "hub"); len(got) != 200 || !got[0].Runnable || !got[199].Runnable {
+		t.Errorf("200: %d entries %+v", len(got), got[:1])
 	}
-	dir = placedRepo(t, targetsOf(values(51)...), everywhere, "echo <cluster>")
-	notRunnable(t, dir, "echo <cluster>", "more than 50")
+	dir = placedRepo(t, targetsOf(values(201)...), everywhere, "echo <cluster>")
+	notRunnable(t, dir, "echo <cluster>", "more than 200")
 
 	// The cap counts commands, not targets.
 	var env strings.Builder
@@ -298,6 +298,9 @@ func TestLinkCommandsExpandWithTheRecordingAppsPlacement(t *testing.T) {
 func TestExpansionDoesNotChooseMoreThanAnArgument(t *testing.T) {
 	env := "---\nlevels: [cell, cluster]\ntargets:\n  - { cell: x, cluster: sh }\n---\n"
 	for command, why := range map[string]string{
+		`find /d -d<cell>`:                          "would choose a flag",
+		`find /d {-<cell>,-print}`:                  "an unquoted brace",
+		`. <cluster>`:                               "starts with the program it runs",
 		"AWS_PROFILE=x <cluster> get":               "starts with the program it runs",
 		"env <cluster>":                             "starts with the program it runs",
 		"timeout 5 <cluster>":                       "starts with the program it runs",

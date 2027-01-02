@@ -453,9 +453,10 @@ A `read_only_commands` entry may hold `<level>`, as in `kubectl --context <clust
 command for each distinct value among the targets the recording app runs on; `cstl verify` lists them and
 `verify run` takes them byte for byte. Loops use the same list. An entry is listed with the reason, and not run, when
 the app has no listed placement or matching target, a target lacks the level, a value is not letters, digits, `.`,
-`_` and `-`, the placeholder comes right after the dashes of a flag, the command does not start with a plain program
-name (an assignment, a wrapper such as `env` or `timeout`, or a shell) or holds `$`, a backslash or a backquote, there would be more than 50 commands, or
-`environment.md` cannot be read. An app with a placement also has any other `<name>` but `<window>` refused, so a
+`_` and `-`, the placeholder is in a flag before any `=`, or the command has an unquoted brace, the command does not start with a plain program
+name (an assignment, a wrapper such as `env` or `timeout`, or a shell) or holds `$`, a backslash or a backquote, there would be more than 200 commands, or
+`environment.md` cannot be read. This catches mistakes, not a hostile
+command: approving the expanded text is the boundary. An app with a placement also has any other `<name>` but `<window>` refused, so a
 misspelled level never runs as text. A loop allows at most 200 commands. A `lookup` command is listed with
 `"for":"placement"` and is not filled in. `environment.md` and `placement` decide what runs: review them like code.
 

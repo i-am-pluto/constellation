@@ -471,3 +471,13 @@ func TestHowRuntimeWarnsOfABrokenEnvironment(t *testing.T) {
 		t.Errorf("warnings = %q", how.Warnings)
 	}
 }
+
+func TestHowWarnsWhereAPlacementSaysLessThanItSeems(t *testing.T) {
+	s := loopSandbox(t)
+	s.write("ctx/environment.md", "---\nlevels: [cluster]\ntargets:\n  - { cluster: a }\nsource: { info: the inventory }\n---\n")
+	s.write("ctx/apps/w.md", app("w", "placement: { targets: [{ where: { cluster: [a, gone] } }, { where: { cluster: [b] } }] }\n"))
+	out := s.ok("how", "w", "runtime")
+	for _, want := range []string{"may not be all of them", "where.cluster[1]", "placement.targets[1] matches no listed target"} {
+		assertContains(t, out, want)
+	}
+}

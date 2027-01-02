@@ -145,6 +145,7 @@ func Plan(x *query.Index, loop model.Loop, app model.AppView, window string) (mo
 		return plan, err
 	}
 	readable := map[string]bool{}
+	over := 0
 	for _, command := range commands {
 		why := command.why
 		if why == "" {
@@ -153,6 +154,7 @@ func Plan(x *query.Index, loop model.Loop, app model.AppView, window string) (mo
 		listed := slices.Contains(plan.Allow, command.text)
 		if why == "" && !listed && len(plan.Allow) == maxAllowed {
 			why = fmt.Sprintf("a run is allowed at most %d commands", maxAllowed)
+			over++
 		}
 		switch {
 		case why != "":
@@ -179,6 +181,10 @@ func Plan(x *query.Index, loop model.Loop, app model.AppView, window string) (mo
 	}
 	for _, command := range plan.Allow {
 		permitted += "    " + command + "\n"
+	}
+	// Without this a run would take what it was given for everything there is.
+	if over > 0 {
+		permitted += fmt.Sprintf("\n%d recorded commands are over the limit and left out: report what they would read as not checked.\n", over)
 	}
 	// The context repo is shared, so what goes into a prompt is redacted like any answer.
 	plan.Prompt = shared.Redact(prompt) + permitted

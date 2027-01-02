@@ -18,8 +18,12 @@ Look in the current repo, and in the repos of `workspace.yml` or a deployment re
 | Helm values or kustomize overlays per environment | level names and values |
 | CI deploy matrix, pipeline stages | levels, rollout order |
 | Terraform or Pulumi workspaces and modules | regions, cells, clusters |
+| an inventory file or service (`clusters.yaml`) | the targets and their labels |
 | README, runbooks | the team's own words for the levels |
 | kubeconfig context names (`kubectl config get-contexts -o name`) | clusters. Ask first |
+
+Every label a deploy selector uses is a level too, even if it is not a layer (`role: web`): without it a
+placement selects too much. Leave out decommissioned targets and name them in the preview.
 
 ## 3. Ask
 
@@ -30,7 +34,8 @@ answer: stop and write nothing. One level is fine.
 ## 4. Preview, then write
 
 Show the file with where each part came from, and wait for approval. Never put a secret in it: `source.auth` is
-`env:NAME`. Values are text, so quote numbers. Use values that are safe in a command (letters, digits, `.`, `_`, `-`).
+`env:NAME`. Values are text, so quote numbers. Use values that are safe in a command (letters, digits, `.`, `_`, `-`); for a
+context name like an EKS ARN, ask the team for a short alias.
 `source` takes `info` and `auth` only. The body says in prose how deployment and rollout work.
 
 ## 5. Done when
