@@ -33,6 +33,8 @@ type collector struct {
 	// calls are the ids counted, as a resumed session copies the earlier ones; yielded are the sources
 	// that a call was found in.
 	calls, yielded map[string]bool
+	// opened are the sources that had a file to read.
+	opened map[string]bool
 	places         places
 	wanted         map[string]bool
 	since          string
@@ -82,7 +84,7 @@ func Repos(req model.ScanRequest) (model.ReposAnswer, error) {
 
 func newCollector(req model.ScanRequest) *collector {
 	c := &collector{secret: map[string]bool{}, found: map[string]*model.ScanCommand{}, match: req.Match,
-		calls: map[string]bool{}, yielded: map[string]bool{}, since: req.Since,
+		calls: map[string]bool{}, yielded: map[string]bool{}, opened: map[string]bool{}, since: req.Since,
 		places: places{home: shared.HomeDir(), names: map[string]string{}}}
 	if len(req.Repos) > 0 {
 		c.wanted = c.places.wanted(req.Repos)
@@ -99,11 +101,11 @@ func (c *collector) read(sources []string) error {
 		// A file not written since then holds nothing newer.
 		if c.since != "" {
 			if stat, err := os.Stat(file.Path); err == nil && stat.ModTime().UTC().Format(time.DateOnly) < c.since {
-				c.yielded[file.Source] = true
 				continue
 			}
 		}
 		c.source, c.at = file.Source, origin{}
+		c.opened[file.Source] = true
 		var session history.Session
 		read := func(line []byte) { c.transcript(&session, line) }
 		var shell shellLines
@@ -134,8 +136,7 @@ func (c *collector) read(sources []string) error {
 	}
 	// A format that changed must not read as a history with nothing in it.
 	for _, source := range sources {
-		if source != model.SourceShell && !c.yielded[source] &&
-			slices.ContainsFunc(files, func(f history.File) bool { return f.Source == source }) {
+		if source != model.SourceShell && c.opened[source] && !c.yielded[source] {
 			c.answer.Unrecognized = append(c.answer.Unrecognized, source)
 		}
 	}
@@ -190,16 +191,17 @@ func (c *collector) transcript(session *history.Session, line []byte) {
 	}
 	for _, call := range calls {
 		c.yielded[c.source] = true
+		c.at = origin{repo: c.places.repo(call.Dir), day: day(call.Time)}
+		if c.wanted != nil && !c.wanted[c.at.repo] || c.since != "" && c.at.day < c.since {
+			continue
+		}
+		// Some providers number calls per conversation, so the id alone does not tell two apart.
 		if call.ID != "" {
-			id := c.source + "\x00" + call.ID
+			id := strings.Join([]string{c.source, call.ID, call.Time, call.Command}, "\x00")
 			if c.calls[id] {
 				continue
 			}
 			c.calls[id] = true
-		}
-		c.at = origin{repo: c.places.repo(call.Dir), day: day(call.Time)}
-		if c.wanted != nil && !c.wanted[c.at.repo] || c.since != "" && c.at.day < c.since {
-			continue
 		}
 		c.text(call.Command)
 	}
@@ -209,7 +211,9 @@ func (c *collector) text(text string) { eachCommand(text, c.add) }
 
 func (c *collector) add(whole, command string) {
 	secret, checked := c.secret[whole]
-	if !checked {
+	if len(whole) > maxChecked {
+		secret = true
+	} else if !checked {
 		secret = shared.CommandHoldsSecret(whole)
 		c.secret[strings.Clone(whole)] = secret
 	}

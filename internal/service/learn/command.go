@@ -10,6 +10,10 @@ import (
 // maxSpan bounds how far a quote is followed, so that a stray apostrophe cannot make the scan quadratic.
 const maxSpan = 16 << 10
 
+// maxChecked is the longest command, heredocs included, that is checked for secrets; a longer one is
+// dropped, as checking it costs too much and it must not pass unchecked.
+const maxChecked = 64 << 10
+
 // programs are the ones that reach something outside a repo.
 var programs = []string{
 	"ssh", "kubectl", "helm", "spark-shell", "spark-submit", "psql", "mysql", "mariadb", "mongosh", "redis-cli", "airflow",
@@ -26,7 +30,7 @@ var wrappers = map[string]string{
 var (
 	continuation = regexp.MustCompile(`[ \t]*\\\r?\n[ \t]*`)
 	// assignments is the `NAME=value` prefix of a command.
-	assignments = regexp.MustCompile(`^(?:[A-Za-z_]\w*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|\$\([^)\n]*\)|[^\s;|&"'])*[ \t]+)+`)
+	assignments = regexp.MustCompile(`^(?:[A-Za-z_]\w*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|\$\([^)\n]*\)|\$[^(\s;|&"'$]|\$\$|[^\s;|&"'$])*\$?[ \t]+)+`)
 	// substitution is the start of `NAME=$(command)`.
 	substitution = regexp.MustCompile(`^[A-Za-z_]\w*="?\$\([ \t]*`)
 	// heredoc is the opening of one; the word that closes it is in one of the groups.
@@ -39,7 +43,7 @@ func eachCommand(text string, fn func(whole, command string)) {
 	if strings.IndexByte(text, '\\') >= 0 {
 		text = continuation.ReplaceAllString(text, " ")
 	}
-	var open []heredoc
+	var docs heredocs
 	for {
 		text = strings.TrimLeft(text, " \t\r\n")
 		if text == "" {
@@ -48,8 +52,7 @@ func eachCommand(text string, fn func(whole, command string)) {
 		start, substituted := programStart(text)
 		wanted := runsProgram(text[start:])
 		// Only a wanted command's quotes may run over lines: elsewhere an apostrophe is likely prose.
-		var s segment
-		s, open = nextSegment(text, wanted, open)
+		s := nextSegment(text, wanted, &docs)
 		if wanted && s.cut > start {
 			command := strings.TrimRight(text[start:s.cut], " \t\r\n")
 			if substituted {
@@ -65,12 +68,13 @@ func eachCommand(text string, fn func(whole, command string)) {
 func programStart(text string) (start int, substituted bool) {
 	for {
 		rest := text[start:]
-		if m := substitution.FindString(rest); m != "" {
-			start, substituted = start+len(m), true
-			continue
-		}
 		if m := assignments.FindString(rest); m != "" {
 			start += len(m)
+			continue
+		}
+		// Only a substitution with nothing after it is the command itself, which assignments leave.
+		if m := substitution.FindString(rest); m != "" {
+			start, substituted = start+len(m), true
 			continue
 		}
 		word, after := nextWord(rest)
@@ -134,40 +138,53 @@ type heredoc struct {
 	tabs bool
 }
 
+// heredocs is what is known of the heredocs of a text.
+type heredocs struct {
+	// open are those whose bodies have not started yet.
+	open []heredoc
+	// off is set once a heredoc led nowhere: looking for more would scan the same text again and again.
+	off bool
+}
+
 // nextSegment reads the command at the start of text, which stops at a `;`, `&&`, `|` or end of line
-// outside quotes. A quote that is never closed ends with its line. open are the heredocs whose bodies
-// have not started yet; the bodies belong to the command being read when their line ends.
-func nextSegment(text string, quotesSpanLines bool, open []heredoc) (segment, []heredoc) {
+// outside quotes. A quote that is never closed ends with its line. The bodies of open heredocs belong to
+// the command being read when their line ends.
+func nextSegment(text string, quotesSpanLines bool, docs *heredocs) segment {
 	limit := min(len(text), maxSpan)
 	cut := -1
-	at := func(end, next int) (segment, []heredoc) {
-		if cut < 0 {
-			return segment{end, end, next}, open
+	at := func(end, next int) segment {
+		if cut < 0 || cut > end {
+			return segment{end, end, next}
 		}
-		return segment{cut, end, next}, open
+		return segment{cut, end, next}
 	}
 	var quote byte
 	quoteStart := 0
+	// In a comment or in `((…))`, `<<` opens nothing.
+	comment, arithmetic := false, false
 	for i := 0; i < limit; i++ {
 		c := text[i]
+		if c == '\n' {
+			comment = false
+		}
 		switch {
-		case c == '\n' && len(open) > 0:
+		case c == '\n' && len(docs.open) > 0:
 			if cut < 0 {
 				cut = i
 			}
-			i += bodies(text[i+1:], open)
-			open = nil
+			i += bodies(text[i+1:], docs.open)
+			docs.open = nil
 			if quote == 0 || !quotesSpanLines {
 				return at(i+1, min(i+2, len(text)))
 			}
 			limit = min(len(text), i+maxSpan)
 		case c == '\n' && (quote == 0 || !quotesSpanLines):
 			return at(i, i+1)
-		case c == '<' && (quote == 0 || quote == '"' && inSubstitution(text[quoteStart:i])):
+		case c == '<' && !docs.off && !comment && !arithmetic && (quote == 0 || quote == '"' && inSubstitution(text[quoteStart:i])):
 			if strings.HasPrefix(text[i:], "<<<") {
 				i += 2
 			} else if m := heredocOpening.FindStringSubmatch(text[i:min(len(text), i+200)]); m != nil {
-				open = append(open, heredoc{word: m[2] + m[3] + m[4], tabs: m[1] == "-"})
+				docs.open = append(docs.open, heredoc{word: m[2] + m[3] + m[4], tabs: m[1] == "-"})
 				// Past the word, so that its quotes are not taken for the command's.
 				i += len(strings.TrimRight(m[0], " \t\r\n;|&<>")) - 1
 			}
@@ -179,6 +196,12 @@ func nextSegment(text string, quotesSpanLines bool, open []heredoc) (segment, []
 			}
 		case c == '"' || c == '\'':
 			quote, quoteStart = c, i
+		case c == '#' && (i == 0 || text[i-1] == ' ' || text[i-1] == '\t'):
+			comment = true
+		case c == '(' && strings.HasPrefix(text[i:], "(("):
+			arithmetic = true
+		case c == ')' && strings.HasPrefix(text[i:], "))"):
+			arithmetic = false
 		case c == ';' || c == '|':
 			return at(i, i+1)
 		case c == '&' && i+1 < limit && text[i+1] == '&':
@@ -187,6 +210,11 @@ func nextSegment(text string, quotesSpanLines bool, open []heredoc) (segment, []
 	}
 	if quote != 0 {
 		if i := strings.IndexByte(text[:limit], '\n'); i >= 0 {
+			// The heredoc was no such thing: read the command again without, so that it is checked whole.
+			if cut >= 0 {
+				docs.open, docs.off = nil, true
+				return nextSegment(text, quotesSpanLines, docs)
+			}
 			return at(i, i+1)
 		}
 	}

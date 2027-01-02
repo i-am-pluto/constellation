@@ -184,7 +184,7 @@ Only commands of one of these programs are listed: `ssh`, `scp`, `rsync`, `kubec
 `spark-submit`, `psql`, `mysql`, `mariadb`, `mongosh`, `redis-cli`, `airflow`, `argo`, `argocd`, `docker`, `curl`,
 `gh`, `aws`, `gcloud`, `az`, `vercel`, `flyctl`, `wrangler`, `terraform`, `journalctl` and `systemctl`, most run first
 and at most 150 (`truncated`). What precedes the program is left off (`NAME=value`, `sudo`, `env`, `timeout`, `time`,
-`nohup`, `then`, `do`, its directory), heredoc bodies are left out, and a command over 2000 bytes is cut short. A
+`nohup`, `then`, `do`, its directory), heredoc bodies are left out, a command over 2000 bytes is cut short, and one over 64 KiB with its heredocs is dropped, as if it held a secret. A
 command that seems to carry a secret, also in what was left off (anything redacted, a password flag, `-u user:pass`, a
 cookie, an `ntfy.sh` topic), is left out whole and counted in `dropped`. `skipped_lines` counts transcript lines that
 are broken or over 8 MiB, and `unrecognized` names a source in whose logs no tool call was found, as when its format

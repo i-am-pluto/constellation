@@ -11,12 +11,13 @@ after a finished one, ask steps 1 and 2 again and do not re-propose what was rej
 
 1. Ask which sources: `claude`, `codex`, `omp`, `pi` session logs, `shell` history, git logs and repo docs. Say that the
    matching commands reach the model, and that `shell` history names no repo, so it is not limited to the chosen ones.
-2. `cstl learn repos --from <sources> --since <date>` (default: 6 months back; without git) lists repos, no commands.
+2. `cstl learn repos --from <sources> --since <date>` (default: 6 months back; no `shell` or git) lists repos, no commands.
    The user ticks some. `unrecognized` names a source whose format the scan could not read: say so.
 3. Propose the ticked repos as `repos` in `workspace.yml`, each with a minimal app (`name`, `repo`). After approval
    write them, then `cstl graph index` if `cstl graph status` shows the binary.
-4. `cstl learn scan --from <sources> --since <date> --repo <one repo>` per repo: one read-only worker each where you
-   have subagents, else in turn. Scan `--from shell` once by itself. Follow a host or workflow with `--match <text>`.
+4. `cstl learn scan --from <session sources> --since <date> --repo <one repo>` per repo, never with `shell` in `--from`:
+   one read-only worker each where you have subagents, else in turn. Only if `shell` was chosen, scan `--from shell`
+   once, without `--since` (its lines mostly have no date; say so). Follow a host or workflow with `--match <text>`.
    `dropped`, `skipped_lines` and `truncated` say what is missing. With git and docs approved, `git log --stat` and the
    docs of those repos give owners, decisions and calls between apps.
 5. Merge with `cstl search`, `cstl app <name>` and `cstl graph show`: calls between apps come from the code graph,

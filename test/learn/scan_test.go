@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"constellation/internal/model"
 	"constellation/internal/service/learn"
@@ -171,6 +172,8 @@ func TestScanDropsSignedURLWebhookAndLoginPassword(t *testing.T) {
 		"env wrapper":    "env MYSQL_PWD=Zq9xx mysql -h db",
 		"heredoc":        "mysql -h db <<EOF\nSET PASSWORD='Zq9xx';\nEOF",
 		"piped heredoc":  "cat <<EOF | mysql -h db\nSET PASSWORD='Zq9xx';\nEOF",
+		"open heredoc":   "curl http://h -d \"user=ci\npassword=Zq9xx $(cat <<EOF\nnote\nEOF)\"",
+		"huge heredoc":   "psql -h db <<EOF\n" + strings.Repeat("-- row\n", 20000) + "SET PASSWORD='Zq9xx';\nEOF",
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := newHome(t)
@@ -274,16 +277,19 @@ func TestScanAnswersTheMostRunFirstAndAtMost150(t *testing.T) {
 
 func TestScanSeesThroughWrappers(t *testing.T) {
 	for in, want := range map[string]string{
-		"sudo -u postgres psql -l":            "psql -l",
-		"timeout -k 5 30 kubectl get pods":    "kubectl get pods",
-		"env A=1 aws s3 ls":                   "aws s3 ls",
-		"time nohup curl http://h":            "curl http://h",
-		"if x; then ssh h uptime; fi":         "ssh h uptime",
-		"for i in 1; do gh run list; done":    "gh run list",
-		"/usr/bin/ssh h uptime":               "ssh h uptime",
-		"POD=$(kubectl get pods -o name)":     "kubectl get pods -o name",
-		`OUT="$(ssh h date)"`:                 "ssh h date",
-		"sudo -E env B=2 rsync -a x h:/srv/x": "rsync -a x h:/srv/x",
+		"sudo -u postgres psql -l":                   "psql -l",
+		"timeout -k 5 30 kubectl get pods":           "kubectl get pods",
+		"env A=1 aws s3 ls":                          "aws s3 ls",
+		"time nohup curl http://h":                   "curl http://h",
+		"if x; then ssh h uptime; fi":                "ssh h uptime",
+		"for i in 1; do gh run list; done":           "gh run list",
+		"/usr/bin/ssh h uptime":                      "ssh h uptime",
+		"POD=$(kubectl get pods -o name)":            "kubectl get pods -o name",
+		`OUT="$(ssh h date)"`:                        "ssh h date",
+		"sudo -E env B=2 rsync -a x h:/srv/x":        "rsync -a x h:/srv/x",
+		"TAG=$(git rev-parse HEAD) docker build .":   "docker build .",
+		`KUBECONFIG="$(pwd)/k.yml" kubectl get pods`: "kubectl get pods",
+		"X=$(kubectl get ns) ssh h uptime":           "ssh h uptime",
 	} {
 		t.Run(in, func(t *testing.T) {
 			home := newHome(t)
@@ -306,6 +312,8 @@ func TestScanSkipsHeredocBodies(t *testing.T) {
 		"substitution": {"git commit -m \"$(cat <<'EOF'\nDon't run\nssh no uptime\nEOF\n)\"\nssh yes uptime", []string{"ssh yes uptime"}},
 		"never closed": {"cat <<EOF\nssh no uptime", nil},
 		"shift":        {"echo $((1<<n))\nssh yes uptime", []string{"ssh yes uptime"}},
+		"spaced shift": {"echo $(( 1 << n ))\nssh yes uptime", []string{"ssh yes uptime"}},
+		"comment":      {"ls # uses <<EOF here\nssh yes uptime", []string{"ssh yes uptime"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := newHome(t)
@@ -455,5 +463,42 @@ func TestReposListsNoCommandText(t *testing.T) {
 	want := `{"repos":[{"repo":"~/code/a","commands":2,"last":"2026-12-01"},{"repo":"~/b","commands":1,"last":"2027-01-01"}],"dropped":1,"skipped_lines":0}`
 	if string(out) != want {
 		t.Errorf("repos = %s, want %s", out, want)
+	}
+}
+
+func TestScanKeepsDifferentCallsThatShareAnID(t *testing.T) {
+	home := newHome(t)
+	call := func(command string) string {
+		return encode(t, map[string]any{"message": map[string]any{"content": []any{
+			map[string]any{"type": "toolCall", "id": "functions.bash:0", "name": "bash", "arguments": map[string]any{"command": command}},
+		}}})
+	}
+	write(t, filepath.Join(home, ".pi/agent/sessions/p/a.jsonl"), call("ssh a uptime"))
+	write(t, filepath.Join(home, ".pi/agent/sessions/p/b.jsonl"), call("ssh b uptime"))
+	expect(t, scan(t, model.ScanRequest{Sources: []string{"pi"}}), "ssh a uptime", "ssh b uptime")
+}
+
+func TestScanSinceStillNamesAnUnrecognizedSource(t *testing.T) {
+	home := newHome(t)
+	old := filepath.Join(home, ".codex/sessions/old.jsonl")
+	write(t, old, codexRan(t, "ssh old uptime"))
+	then := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(old, then, then); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(home, ".codex/sessions/new.jsonl"), encode(t, map[string]any{"type": "made_up"}))
+	if got := scan(t, model.ScanRequest{Since: "2026-07-01"}).Unrecognized; !slices.Equal(got, []string{"codex"}) {
+		t.Errorf("unrecognized = %q", got)
+	}
+}
+
+// Many heredocs whose quote never closes must not rescan the text for each.
+func TestScanReadsManyOpenHeredocsQuickly(t *testing.T) {
+	home := newHome(t)
+	write(t, claude(home), ran(t, strings.Repeat("ssh h \"$(cat <<E\n", 100000)))
+	start := time.Now()
+	scan(t, model.ScanRequest{})
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %s", took)
 	}
 }
