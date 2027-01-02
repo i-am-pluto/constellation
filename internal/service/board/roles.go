@@ -1,6 +1,7 @@
 package board
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,14 +29,18 @@ func readAppRoles(dir string) ([]appRoles, error) {
 		for _, c := range app.Connections {
 			a.roles = append(a.roles, c.Role)
 		}
+		a.excused = slices.Collect(maps.Keys(app.NotApplicable))
 		out = append(out, a)
 	}
 	return out, err
 }
 
+// appsUsing is the apps with a connection for the role, or a reason it does not apply.
 func appsUsing(dir, role string) ([]appRoles, error) {
 	apps, err := readAppRoles(dir)
-	return slices.DeleteFunc(apps, func(a appRoles) bool { return !slices.Contains(a.roles, role) }), err
+	return slices.DeleteFunc(apps, func(a appRoles) bool {
+		return !slices.Contains(a.roles, role) && !slices.Contains(a.excused, role)
+	}), err
 }
 
 func appNamesOf(apps []appRoles) []string {
@@ -46,13 +51,20 @@ func appNamesOf(apps []appRoles) []string {
 	return names
 }
 
+// replaceRole rewrites every app before writing any, so that one which cannot be rewritten changes nothing.
 func replaceRole(dir string, apps []appRoles, from, to string) error {
-	for _, a := range apps {
+	texts := make([]string, len(apps))
+	for i, a := range apps {
 		text, err := repo.ReadStored(dir, a.file)
 		if err != nil {
 			return err
 		}
-		if err := shared.WriteFileAtomically(filepath.Join(dir, a.file), repo.ReplaceConnectionRole(string(text), from, to)); err != nil {
+		if texts[i], err = repo.ReplaceRole(string(text), from, to); err != nil {
+			return model.Errorf(model.CodeInvalidFile, "%s: cannot move role %s, edit the file by hand: %v", a.file, from, err)
+		}
+	}
+	for i, a := range apps {
+		if err := shared.WriteFileAtomically(filepath.Join(dir, a.file), texts[i]); err != nil {
 			return err
 		}
 	}
@@ -75,6 +87,14 @@ func roleAt(roles []model.Role, name string) (int, error) {
 	return i, nil
 }
 
+// assertMovable keeps the roles that an app's own fields answer by name.
+func assertMovable(role string) error {
+	if role == model.DocsRole || role == model.RuntimeRole {
+		return model.Errorf(model.CodeConflict, "role %s cannot be renamed or removed: the docs and deployments of apps answer it", role)
+	}
+	return nil
+}
+
 func assertNewRole(roles []model.Role, name string) error {
 	if err := repo.AssertEntryName(name, "role name"); err != nil {
 		return model.Errorf(model.CodeUsage, "%v", err)
@@ -87,14 +107,15 @@ func assertNewRole(roles []model.Role, name string) error {
 
 // roleEntry writes a role that says nothing beyond its name as the name.
 func roleEntry(r model.Role) any {
-	if r.Description == "" && len(r.Skills)+len(r.Agents)+len(r.Plugins) == 0 {
+	if r.Description == "" && !r.Expected && len(r.Skills)+len(r.Agents)+len(r.Plugins) == 0 {
 		return r.Name
 	}
 	return struct {
 		Name              string `yaml:"name"`
 		Description       string `yaml:"description,omitempty"`
+		Expected          bool   `yaml:"expected,omitempty"`
 		model.Attachments `yaml:",inline"`
-	}{r.Name, r.Description, r.Attachments}
+	}{r.Name, r.Description, r.Expected, r.Attachments}
 }
 
 // editRoles reads the roles, lets change edit them and writes them back, one writer at a time.
@@ -127,8 +148,9 @@ func Roles(x *query.Index) (model.RoleList, error) {
 	if err != nil {
 		return out, err
 	}
+	dirs := repo.RepoDirs(x.ContextDir)
 	for _, r := range roles {
-		use := model.RoleUse{Name: r.Name, Description: r.Description}
+		use := model.RoleUse{Name: r.Name, Description: r.Description, Expected: r.Expected}
 		for _, a := range apps {
 			if slices.Contains(a.roles, r.Name) {
 				use.UsedBy = append(use.UsedBy, a.app)
@@ -137,7 +159,7 @@ func Roles(x *query.Index) (model.RoleList, error) {
 		for _, kind := range model.Kinds {
 			var located []model.LocatedEntry
 			for _, e := range *r.List(kind) {
-				located = append(located, repo.LocateEntry(x.ContextDir, kind, e))
+				located = append(located, repo.LocateEntry(x.ContextDir, dirs, kind, e))
 			}
 			switch {
 			case kind == "skill":
@@ -181,6 +203,9 @@ func RenameRole(x *query.Index, from, to string) (model.RoleChange, error) {
 		if err != nil {
 			return model.RoleChange{}, err
 		}
+		if err := assertMovable(from); err != nil {
+			return model.RoleChange{}, err
+		}
 		if err := assertNewRole(roles, to); err != nil {
 			return model.RoleChange{}, err
 		}
@@ -196,11 +221,15 @@ func RenameRole(x *query.Index, from, to string) (model.RoleChange, error) {
 	})
 }
 
-// RemoveRole: a role that apps still use needs `to`, the role their connections take.
+// RemoveRole: a role that connections still use needs `to`, the role they take; a `not_applicable`
+// reason moves along, and is dropped without `to`.
 func RemoveRole(x *query.Index, name string, to *string) (model.RoleChange, error) {
 	return editRoles(x, func(roles []model.Role) (model.RoleChange, error) {
 		at, err := roleAt(roles, name)
 		if err != nil {
+			return model.RoleChange{}, err
+		}
+		if err := assertMovable(name); err != nil {
 			return model.RoleChange{}, err
 		}
 		remaining := slices.Delete(slices.Clone(roles), at, at+1)
@@ -208,18 +237,19 @@ func RemoveRole(x *query.Index, name string, to *string) (model.RoleChange, erro
 		if err != nil {
 			return model.RoleChange{}, err
 		}
-		moved := appNamesOf(apps)
+		replacement := ""
 		if to != nil {
 			if _, err := roleAt(remaining, *to); err != nil {
 				return model.RoleChange{}, err
 			}
-			if err := replaceRole(x.ContextDir, apps, name, *to); err != nil {
-				return model.RoleChange{}, err
-			}
-		} else if len(moved) > 0 {
-			return model.RoleChange{}, model.Errorf(model.CodeConflict, "role %s is used by %s; add --to <role>", name, strings.Join(moved, ", "))
+			replacement = *to
+		} else if using := slices.DeleteFunc(slices.Clone(apps), func(a appRoles) bool { return !slices.Contains(a.roles, name) }); len(using) > 0 {
+			return model.RoleChange{}, model.Errorf(model.CodeConflict, "role %s is used by %s; add --to <role>", name, strings.Join(appNamesOf(using), ", "))
 		}
-		return model.RoleChange{Roles: remaining, ChangedApps: moved}, nil
+		if err := replaceRole(x.ContextDir, apps, name, replacement); err != nil {
+			return model.RoleChange{}, err
+		}
+		return model.RoleChange{Roles: remaining, ChangedApps: appNamesOf(apps)}, nil
 	})
 }
 
@@ -233,7 +263,8 @@ func expectedFile(kind, name string) string {
 	return filepath.Join(model.PluginsDir, name)
 }
 
-// Attach: attaching the same item for the same job again replaces its `when`.
+// Attach: attaching the same item for the same job again replaces its `when`. What it attaches is the
+// context repo's item, so an entry for a repo's own skill of that name stays.
 func Attach(x *query.Index, name, kind, item, job, when string) (model.RoleChange, error) {
 	if repo.FindItem(x.ContextDir, kind, item) == nil {
 		return model.RoleChange{}, model.Errorf(model.CodeNotFound, "no %s %q; write %s", kind, item, filepath.Join(x.ContextDir, expectedFile(kind, item)))
@@ -244,13 +275,13 @@ func Attach(x *query.Index, name, kind, item, job, when string) (model.RoleChang
 			return model.RoleChange{}, err
 		}
 		list := roles[at].List(kind)
-		*list = append(slices.DeleteFunc(slices.Clone(*list), func(e model.Entry) bool { return e.Name(kind) == item && e.Do == job }),
-			model.NewEntry(kind, job, item, when))
+		added := model.NewEntry(kind, job, item, when)
+		*list = append(slices.DeleteFunc(slices.Clone(*list), func(e model.Entry) bool { return e.Key(kind) == added.Key(kind) }), added)
 		return model.RoleChange{Roles: roles}, nil
 	})
 }
 
-// Detach removes the item from a role; without job, every entry of the item goes.
+// Detach removes the context repo's item from a role; without job, every entry of the item goes.
 func Detach(x *query.Index, name, kind, item string, job *string) (model.RoleChange, error) {
 	return editRoles(x, func(roles []model.Role) (model.RoleChange, error) {
 		at, err := roleAt(roles, name)
@@ -259,7 +290,7 @@ func Detach(x *query.Index, name, kind, item string, job *string) (model.RoleCha
 		}
 		list := roles[at].List(kind)
 		kept := slices.DeleteFunc(slices.Clone(*list), func(e model.Entry) bool {
-			return e.Name(kind) == item && (job == nil || e.Do == *job)
+			return e.Repo == "" && e.Name(kind) == item && (job == nil || e.Do == *job)
 		})
 		if len(kept) == len(*list) {
 			return model.RoleChange{}, model.Errorf(model.CodeNotFound, "role %s has no %s %q", name, kind, item)

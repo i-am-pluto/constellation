@@ -28,9 +28,10 @@ var (
 // ErrLink refuses to read through a symlink, which could point outside the repo.
 var ErrLink error = model.Errorf(model.CodeInvalidFile, "is a link; links are not followed")
 
-// storedPath is where parts lead below the context repo, failing when the way there crosses a link.
-func storedPath(contextDir string, parts ...string) (string, error) {
-	at := contextDir
+// storedPath is where parts lead below root, the context repo or a code repo, failing when the way there
+// crosses a link.
+func storedPath(root string, parts ...string) (string, error) {
+	at := root
 	for _, part := range parts {
 		at = filepath.Join(at, part)
 		stat, err := os.Lstat(at)
@@ -302,21 +303,17 @@ func ListItems(contextDir, kind string) ([]model.ListedItem, error) {
 	return items, nil
 }
 
-// LocateEntry is the entry as it is answered: with its file.
-func LocateEntry(contextDir, kind string, entry model.Entry) model.LocatedEntry {
-	if item := FindItem(contextDir, kind, entry.Name(kind)); item != nil {
-		return model.LocatedEntry{Entry: entry, Path: item.Path}
-	}
-	return model.LocatedEntry{Entry: entry, Missing: true}
-}
-
 // ItemProblems is listed items that have no file, once for each file that lists them,
 // and stored items that are unusable.
 func ItemProblems(contextDir string, ctx model.Context) ([]model.Problem, error) {
 	problems := []model.Problem{}
 	listed := listings(ctx)
+	repos := repoSet{known: ctx.Workspace.Repos, dirs: RepoDirs(contextDir)}
+	if workspaceBroken(ctx) {
+		repos.known = nil
+	}
 	for _, kind := range model.Kinds {
-		problems = append(problems, missingItems(contextDir, kind, listed)...)
+		problems = append(problems, missingItems(contextDir, repos, kind, listed)...)
 		if linkedKindDir(contextDir, kind) {
 			problems = append(problems, model.Problem{File: kindDir(kind), Message: ErrLink.Error()})
 			continue
@@ -357,17 +354,19 @@ func listings(ctx model.Context) []listing {
 	return out
 }
 
-func missingItems(contextDir, kind string, listed []listing) []model.Problem {
+func missingItems(contextDir string, repos repoSet, kind string, listed []listing) []model.Problem {
 	var problems []model.Problem
 	for _, l := range listed {
-		seen := map[string]bool{}
+		seen := map[[2]string]bool{}
 		for _, lists := range l.lists {
 			for _, entry := range *lists.List(kind) {
-				name := entry.Name(kind)
-				if !seen[name] && FindItem(contextDir, kind, name) == nil {
-					problems = append(problems, model.Problem{File: l.file, Message: fmt.Sprintf("%s %q has no %s", kind, name, itemFile(kind, name))})
+				key := [2]string{entry.Repo, entry.Name(kind)}
+				if !seen[key] {
+					if code, message := repos.entryProblem(contextDir, kind, entry); message != "" {
+						problems = append(problems, model.Problem{Code: code, File: l.file, Message: message})
+					}
 				}
-				seen[name] = true
+				seen[key] = true
 			}
 		}
 	}

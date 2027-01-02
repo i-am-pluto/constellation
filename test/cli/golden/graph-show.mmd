@@ -1,0 +1,7 @@
+flowchart LR
+  n0["orders<br/>not recorded: metrics, alerts, runtime, database, cost, api, config, external"]
+  n1["payments<br/>not recorded: logs, metrics, alerts, runtime, database, docs, cost, api, config, external"]
+  n2["web-checkout<br/>not recorded: logs, metrics, alerts, runtime, database, docs, cost, api, config, external, owners"]
+  n0 --> n1
+  n0 --> n2
+  n2 --> n0

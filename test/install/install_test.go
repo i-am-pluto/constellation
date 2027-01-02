@@ -2,9 +2,12 @@
 package install_test
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -72,7 +75,9 @@ func TestInstallSetsUpEveryAgentAndCanRunAgain(t *testing.T) {
 	}
 
 	for _, dir := range []string{".claude", ".codex", ".omp/agent", ".pi/agent"} {
-		read(t, filepath.Join(home, dir, "skills/cstl/SKILL.md"))
+		for _, file := range []string{"SKILL.md", "onboard.md", "learn.md", "instructions.md"} {
+			read(t, filepath.Join(home, dir, "skills/cstl", file))
+		}
 		name := "AGENTS.md"
 		if dir == ".claude" {
 			name = "CLAUDE.md"
@@ -121,6 +126,66 @@ func TestInstallClonesASharedContextAndKeepsIt(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(home, "cstl-context/workspace.yml")); got != workspace {
 		t.Errorf("shared workspace.yml changed: %q", got)
+	}
+}
+
+// The one-liner: the script on stdin, outside a checkout, taking a release instead of building.
+func TestPipedInstallTakesTheLatestRelease(t *testing.T) {
+	tagged := t.TempDir()
+	for _, name := range []string{"SKILL.md", "init.sh", "instructions.md", "onboard.md", "learn.md"} {
+		write(t, filepath.Join(tagged, "plugin/cstl", name), read(t, filepath.Join(root, "plugin/cstl", name)))
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."},
+		{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"}, {"tag", "v9.0.0"}, {"tag", "v10.0.0"}} {
+		if out, err := exec.Command("git", append([]string{"-C", tagged}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	releases := t.TempDir()
+	name := "cstl-" + runtime.GOOS + "-" + runtime.GOARCH
+	// Only the newest tag has a release, so picking any other fails.
+	binary := filepath.Join(releases, "v10.0.0", name)
+	build := exec.Command("go", "build", "-o", binary, "./cmd/cstl")
+	build.Dir = root
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	sum := sha256.Sum256([]byte(read(t, binary)))
+	sums := filepath.Join(releases, "v10.0.0/SHA256SUMS")
+
+	pipe := func() (string, string, error) {
+		home, env := sandbox(t)
+		script, err := os.Open(filepath.Join(root, "install.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer script.Close()
+		cmd := exec.Command("sh", "-s", "--", "--for", "codex")
+		cmd.Stdin, cmd.Dir = script, home
+		cmd.Env = append(env, "CSTL_REPO_URL=file://"+tagged, "CSTL_RELEASE_URL=file://"+releases)
+		out, err := cmd.CombinedOutput()
+		return home, string(out), err
+	}
+
+	write(t, sums, fmt.Sprintf("%x  %s\n", sum, name))
+	home, out, err := pipe()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for _, file := range []string{"SKILL.md", "onboard.md", "learn.md"} {
+		read(t, filepath.Join(home, ".codex/skills/cstl", file))
+	}
+	if out, err := exec.Command(filepath.Join(home, ".local/bin/cstl"), "version").Output(); err != nil {
+		t.Errorf("installed binary: %v %s", err, out)
+	}
+
+	write(t, sums, fmt.Sprintf("%x  %s\n", sha256.Sum256(nil), name))
+	home, out, err = pipe()
+	if err == nil {
+		t.Errorf("accepted a wrong checksum: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".local/bin/cstl")); err == nil {
+		t.Error("installed a binary that failed its checksum")
 	}
 }
 

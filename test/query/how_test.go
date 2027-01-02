@@ -3,6 +3,7 @@ package query_test
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -95,7 +96,7 @@ func TestHowWithNoMatchSaysWhatTheAppHas(t *testing.T) {
 	x := setup(t, nil)
 	want(t, answered[*model.NoMatch](t)(x.How("orders", "metrics")), &model.NoMatch{Found: false, App: "orders", Asked: "metrics",
 		Reason: "role_not_recorded", AppDir: filepath.Join(x.ContextDir, "../orders"), RecordIn: filepath.Join(x.ContextDir, "apps/orders.md"),
-		RecordedRoles: []string{"logs"}, LinkedApps: []string{"payments"}})
+		RecordedRoles: []string{"logs", "docs"}, LinkedApps: []string{"payments"}})
 	answered[*model.NotFound](t)(x.How("ordres", "logs"))
 }
 
@@ -204,4 +205,63 @@ func TestHowConnectorAppSaysWhatTheConnectionSays(t *testing.T) {
 	byRole, byApp := how(t, x, "notes", "metrics").Connections[0], how(t, x, "notes", "payments").Links[0]
 	want(t, []any{byApp.ConnectorInfo, byApp.RoleDescription, byApp.HowLists}, []any{byRole.ConnectorInfo, byRole.RoleDescription, byRole.HowLists})
 	want(t, len(byApp.Skills), 2)
+}
+
+func TestHowDocsAndRuntimeAnswerFromAppFields(t *testing.T) {
+	x := setup(t, files{
+		"apps/shop.md": "---\nname: shop\nrepo: orders\ndocs:\n  - { title: Guide, path: README.md }\n" +
+			"deployments:\n  - { name: shop-web, image: shop:1, legacy: [x] }\n---\n",
+	})
+	// The repo is not on this machine yet.
+	away := how(t, x, "shop", "docs")
+	want(t, away.Docs, []model.Doc{{Title: "Guide", Path: "README.md"}})
+	if !away.Found || !strings.Contains(strings.Join(away.Warnings, ";"), "repo orders") {
+		t.Errorf("answer = %+v", away)
+	}
+	whole := answered[*model.AppAnswer](t)(x.GetApp("shop"))
+	want(t, whole.App.Docs, away.Docs)
+	if !strings.Contains(strings.Join(whole.Warnings, ";"), "no directory found for repo orders") {
+		t.Errorf("warnings = %v", whole.Warnings)
+	}
+	dir := filepath.Join(x.ContextDir, "../orders")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	here := how(t, x, "shop", "Docs")
+	want(t, here.Docs, []model.Doc{{Title: "Guide", Path: filepath.Join(dir, "README.md")}})
+	if !here.Found || strings.Contains(strings.Join(here.Warnings, ";"), "repo orders") || here.Deployments != nil {
+		t.Errorf("answer = %+v", here)
+	}
+	run := how(t, x, "shop", "runtime")
+	want(t, run.Deployments, []map[string]any{{"name": "shop-web", "image": "shop:1"}})
+	if !run.Found || run.Docs != nil {
+		t.Errorf("answer = %+v", run)
+	}
+	want(t, answered[*model.NoMatch](t)(x.How("shop", "logs")).RecordedRoles, []string{"docs", "runtime"})
+}
+
+func TestAnswersCarryConfidence(t *testing.T) {
+	x := setup(t, files{"apps/hub.md": "---\nname: hub\nconnections:\n  - { role: logs, connector: l, confidence: 0.5 }\n" +
+		"links:\n  - { to: orders, confidence: 0.5 }\n---\n"})
+	app := answered[*model.AppAnswer](t)(x.GetApp("hub")).App
+	for _, m := range []model.Match{how(t, x, "hub", "logs").Connections[0], how(t, x, "hub", "orders").Links[0], app.Connections[0], app.Links[0]} {
+		if m.Confidence == nil || *m.Confidence != 0.5 {
+			t.Errorf("confidence of %+v = %v", m, m.Confidence)
+		}
+	}
+}
+
+func TestSearchFindsAuthCommandAndImage(t *testing.T) {
+	x := setup(t, files{"apps/hub.md": "---\nname: hub\nconnections:\n  - { role: logs, connector: l, auth: \"env:WOMBAT_TOKEN\" }\n" +
+		"  - { role: metrics, connector: m, read_only_commands: [\"kubectl get numbat\"] }\n" +
+		"links:\n  - { to: orders, auth: \"env:BILBY_KEY\", read_only_commands: [\"GET /quokka\"] }\n" +
+		"deployments:\n  - { name: hub, image: \"registry/dingo:2\", client_secret: Zq9xxSECRET }\n---\n"})
+	for _, word := range []string{"WOMBAT_TOKEN", "numbat", "BILBY_KEY", "quokka", "dingo"} {
+		if !hasHit(search(t, x, word), "hub") {
+			t.Errorf("%s does not find hub", word)
+		}
+	}
+	if hasHit(search(t, x, "Zq9xxSECRET"), "hub") {
+		t.Error("a secret is searchable")
+	}
 }

@@ -18,7 +18,7 @@ func (s *linkSet) canonical(end string) string {
 }
 
 func (s *linkSet) wanted(from, to string) bool {
-	return (s.direction != "in" && from == s.app) || (s.direction != "out" && to == s.app)
+	return s.app == "" || (s.direction != "in" && from == s.app) || (s.direction != "out" && to == s.app)
 }
 
 func (s *linkSet) addStated(from, to string, link model.Link) {
@@ -95,7 +95,7 @@ func (x *Index) addConnectionLinks(set *linkSet, ws *model.Workspace) error {
 	return err
 }
 
-// links merges the links written in files with those found in code.
+// links merges the links written in files with those found in code; app "" means every link.
 func (x *Index) links(names AppNames, ws *model.Workspace, app, direction string) ([]model.LinkRow, error) {
 	set := &linkSet{names: names, app: app, direction: direction, rows: []model.LinkRow{}, stated: map[[3]string][]int{}}
 	if err := x.addStatedLinks(set); err != nil {

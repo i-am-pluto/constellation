@@ -22,6 +22,7 @@ const (
 	codeUnknownConnector  = "unknown_connector"
 	codeDocWithoutTarget  = "doc_without_target"
 	codePossibleSecret    = "possible_secret"
+	codeRoleAlsoRecorded  = "not_applicable_recorded"
 )
 
 // shape is the keys a map may have, each with the shape of its value; "*" stands for any other key.
@@ -44,20 +45,20 @@ func (s shape) with(more shape) shape {
 
 var (
 	attachmentShape = shape{
-		"skills": keys("do", "skill", "when"), "agents": keys("do", "agent", "when"), "plugins": keys("do", "plugin", "when"),
+		"skills": keys("do", "skill", "when", "repo"), "agents": keys("do", "agent", "when"), "plugins": keys("do", "plugin", "when"),
 	}
-	originShape = keys("by", "status", "confidence").with(shape{"evidence": keys("repo", "path", "line", "hash")})
+	originShape = keys("by", "status", "checked", "confidence").with(shape{"evidence": keys("repo", "path", "line", "text")})
 	linkShape   = originShape.with(attachmentShape).with(keys("to", "type", "via", "info", "auth", "read_only_commands"))
 	// `on` says what part of the app a connection is about.
 	connectionShape = originShape.with(attachmentShape).with(keys("role", "connector", "kind", "info", "auth", "read_only_commands", "on"))
-	appShape        = keys("name", "aliases", "owners", "deployments", "repo", "path", "description").with(shape{
+	appShape        = keys("name", "aliases", "owners", "deployments", "repo", "path", "description", "not_applicable").with(shape{
 		"docs": keys("title", "url", "path"), "links": linkShape, "connections": connectionShape,
 		"facts": originShape.with(keys("fact")),
 	})
 	workspaceShape = keys("team", "parties").with(shape{
 		"repos":    {"*": keys("path", "url")},
 		"statuses": keys("name", "closed"),
-		"roles":    keys("name", "description").with(attachmentShape),
+		"roles":    keys("name", "description", "expected").with(attachmentShape),
 		// A connector says whatever its users want to know about the tool.
 		"connectors": {"*": attachmentShape.with(keys("*"))},
 	})
@@ -105,7 +106,7 @@ func (f *findings) unknownKeys(file, field string, value any, s shape) {
 func (f *findings) secrets(file, field string, secret bool, value any) {
 	switch v := value.(type) {
 	case string:
-		if shared.HoldsSecret(secret, v) {
+		if shared.HoldsSecret(secret, v) || (strings.Contains(field, "read_only_commands[") && shared.CommandFlagsSecret(v)) {
 			f.add(codePossibleSecret, file, field, "is what looks like a secret; name an environment variable instead")
 		}
 	case int, int64, uint64, float64:
@@ -204,6 +205,12 @@ func (f *findings) apps(ctx model.Context) {
 				f.add(codeUnknownConnector, app.File, fmt.Sprintf("connections[%d].connector", i), "not a connector in "+model.WorkspaceFile)
 			}
 		}
+		recorded := app.RecordedRoles()
+		for _, role := range slices.Sorted(maps.Keys(app.NotApplicable)) {
+			if slices.Contains(recorded, role) {
+				f.add(codeRoleAlsoRecorded, app.File, "not_applicable."+role, "a connection, docs or deployments record this role; remove one of the two")
+			}
+		}
 		for i, doc := range app.Docs {
 			if doc.URL == "" && doc.Path == "" {
 				f.add(codeDocWithoutTarget, app.File, fmt.Sprintf("docs[%d]", i), "needs a url or a path")
@@ -226,9 +233,10 @@ func (f *findings) connectorApps(ctx model.Context) {
 func ContentProblems(contextDir string, ctx model.Context) ([]model.Problem, error) {
 	f := &findings{}
 	// Without workspace.yml, every repo and connector would look unknown.
-	if !slices.ContainsFunc(ctx.Problems, func(p model.Problem) bool { return p.File == model.WorkspaceFile }) {
+	if !workspaceBroken(ctx) {
 		f.apps(ctx)
 		f.connectorApps(ctx)
+		f.freshness(RepoDirs(contextDir), ctx.Apps)
 	}
 	f.file(contextDir, model.WorkspaceFile, workspaceShape)
 	for _, subdir := range model.ContextSubdirs {

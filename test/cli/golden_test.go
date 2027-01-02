@@ -45,17 +45,24 @@ func TestGoldenOutputs(t *testing.T) {
 	for _, repo := range []string{"orders", "payments", "web-checkout"} {
 		s.write(repo+"/README.md", repo)
 	}
+	// The fixtures cite line 11.
+	s.write("orders/app.py", strings.Repeat("\n", 10)+"requests.post(PAYMENTS + \"/v1/charges\")\n")
 	s.write("ctx/agents/triager.md", triagerAgent)
 	s.write("ctx/plugins/public/plugin.yml", "source: superpowers@official\n")
 	s.env = []string{"CSTL_CBM_BIN=" + s.abs("bin/cbm")}
 	steps := []golden{
 		{name: "version", args: []string{"version"}},
+		{name: "learn-scan", args: []string{"learn", "scan", "--from", "shell"}, before: func(s *sandbox) {
+			s.write(".bash_history", "ssh edge \"kubectl get pods | grep api\"\nmysql -uroot -pZq9 -h db\n")
+		}},
 		{name: "init", args: []string{"init", s.abs("new")}},
 		{name: "check", args: []string{"check"}},
 		{name: "reindex", args: []string{"reindex"}},
 		{name: "graph-status-never", args: []string{"graph", "status"}},
 		{name: "graph-index", args: []string{"graph", "index"}},
 		{name: "graph-status", args: []string{"graph", "status"}},
+		{name: "graph-show", args: []string{"graph", "show"}},
+		{name: "graph-show.mmd", args: []string{"graph", "show", "--format", "mermaid"}},
 		{name: "here", args: []string{"here"}},
 		{name: "apps", args: []string{"apps"}},
 		{name: "app", args: []string{"app", "orders"}},
@@ -132,7 +139,10 @@ func TestGoldenOutputs(t *testing.T) {
 			t.Errorf("%s: exit %d, want %d: %s%s", step.name, out.code, step.code, out.stdout, out.stderr)
 		}
 		got = clock.ReplaceAllString(strings.ReplaceAll(got, s.root, "$ROOT"), "$$TIME")
-		file := filepath.Join("golden", step.name+".json")
+		file := filepath.Join("golden", step.name)
+		if filepath.Ext(file) == "" {
+			file += ".json"
+		}
 		if *update {
 			if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
 				t.Fatal(err)
@@ -157,6 +167,7 @@ func TestExitCodes(t *testing.T) {
 		{2, []string{"nonsense"}},
 		{2, []string{"tasks", "--status", "nope"}},
 		{2, []string{"apps", "-v"}},
+		{2, []string{"learn", "scan", "--from", "claude,nope"}},
 		{3, []string{"task", "move", "T-9", "review"}},
 		{3, []string{"install", "skill", "nope"}},
 		{4, []string{"task", "claim", "T-1", "--as", "b"}},

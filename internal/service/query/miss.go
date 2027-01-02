@@ -11,6 +11,10 @@ import (
 
 // explain says why nothing matched: the record is missing, or the question names nothing.
 func (x *Index) explain(miss *model.NoMatch, names AppNames, app model.App, ws *model.Workspace) error {
+	if why, excused := notApplicable(app, miss.Asked); excused {
+		miss.Reason, miss.Why = model.ReasonNotApplicable, why
+		return nil
+	}
 	if ws == nil {
 		ws = &model.Workspace{}
 	}
@@ -23,11 +27,8 @@ func (x *Index) explain(miss *model.NoMatch, names AppNames, app model.App, ws *
 		roles = append(roles, role.Name)
 	}
 	for _, a := range apps {
-		for _, c := range a.Connections {
-			if strings.EqualFold(c.Role, miss.Asked) {
-				miss.RecordedFor = append(miss.RecordedFor, a.Name)
-				break
-			}
+		if slices.ContainsFunc(a.RecordedRoles(), func(r string) bool { return strings.EqualFold(r, miss.Asked) }) {
+			miss.RecordedFor = append(miss.RecordedFor, a.Name)
 		}
 	}
 	isRole := len(miss.RecordedFor) > 0 || slices.ContainsFunc(roles, func(r string) bool { return strings.EqualFold(r, miss.Asked) })

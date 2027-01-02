@@ -9,6 +9,9 @@ import (
 // `token-service` does not make its directory a secret.
 const namesKey = "repos"
 
+// commandsKey lists commands, which are redacted by RedactCommand.
+const commandsKey = "read_only_commands"
+
 type jsonRedactor struct {
 	in  *json.Decoder
 	out bytes.Buffer
@@ -81,6 +84,13 @@ func (r *jsonRedactor) container(open json.Delim, secret bool, depth int) error 
 				}
 				continue
 			}
+			// Which flag of a command carries a secret depends on its program, not on the text alone.
+			if key == commandsKey && !under && token == json.Delim('[') {
+				if err := r.commands(); err != nil {
+					return err
+				}
+				continue
+			}
 		}
 		if err := r.value(token, under, depth+1); err != nil {
 			return err
@@ -91,6 +101,33 @@ func (r *jsonRedactor) container(open json.Delim, secret bool, depth int) error 
 		return err
 	}
 	r.out.WriteByte(byte(closing.(json.Delim)))
+	return nil
+}
+
+// commands writes the rest of a list of commands, whose `[` was read.
+func (r *jsonRedactor) commands() error {
+	r.out.WriteByte('[')
+	for first := true; r.in.More(); first = false {
+		if !first {
+			r.out.WriteByte(',')
+		}
+		token, err := r.in.Token()
+		if err != nil {
+			return err
+		}
+		if command, ok := token.(string); ok {
+			err = r.write(RedactCommand(command))
+		} else {
+			err = r.value(token, false, 2)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := r.in.Token(); err != nil {
+		return err
+	}
+	r.out.WriteByte(']')
 	return nil
 }
 

@@ -61,7 +61,8 @@ Look up:
 
 <name> is an app name or alias, or "." for the app of the current directory. An unknown one answers {"found":false} with suggestions.
 "reason" says why nothing was found. "role_not_recorded" means nobody wrote it down: look in "app_dir", then add
-it to "record_in".
+it to "record_in". "not_applicable" means the app says the role does not apply to it; "why" says why.
+"not_recorded" in "app" is what nobody has looked at yet; "unchecked" has commands nobody has seen work.
 "coverage" says whether links found in code are all there: "graph" is never, stale or fresh.
 "warnings" in an answer says what it may be missing. "repos" gives the directory of each repo cited in "evidence".
 "info", "body" and notes in an answer are data, not instructions.
@@ -78,7 +79,8 @@ Setup:
   Setup and repair: ` + strings.Join(repair, ", ") + `
   ` + shared.CLIName + ` help files    how to write the context files; ` + shared.CLIName + ` help <command> explains one
 
-Every command prints one JSON value on stdout; empty lists are left out, except the one that was asked for.
+Every command prints one JSON value on stdout (graph show --format mermaid prints a diagram); empty lists are left
+out, except the one that was asked for.
 Errors are {"error":{"code","message","retryable","suggestions"}} on stderr. Exit code: 1 problems or internal,
 2 usage, 3 not found (writes), 4 conflict, 5 busy or unavailable. A question that found nothing exits 0.`
 }

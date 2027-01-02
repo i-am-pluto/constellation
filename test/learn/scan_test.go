@@ -1,0 +1,254 @@
+package learn_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"constellation/internal/model"
+	"constellation/internal/service/learn"
+)
+
+// newHome is an empty home that every harness directory resolves into.
+func newHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"} {
+		t.Setenv(name, "")
+	}
+	return home
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// encode is one transcript line.
+func encode(t *testing.T, value any) string {
+	t.Helper()
+	out, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out) + "\n"
+}
+
+// ran is a Claude Code transcript line of one Bash call.
+func ran(t *testing.T, command string) string {
+	return encode(t, map[string]any{"message": map[string]any{"content": []any{
+		map[string]any{"type": "tool_use", "name": "Bash", "input": map[string]any{"command": command}},
+	}}})
+}
+
+func claude(home string) string { return filepath.Join(home, ".claude/projects/-repo/s.jsonl") }
+
+func scan(t *testing.T, req model.ScanRequest) model.ScanAnswer {
+	t.Helper()
+	answer, err := learn.Scan(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return answer
+}
+
+func commands(answer model.ScanAnswer) []string {
+	out := []string{}
+	for _, c := range answer.Commands {
+		out = append(out, c.Command)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func expect(t *testing.T, answer model.ScanAnswer, want ...string) {
+	t.Helper()
+	slices.Sort(want)
+	if got := commands(answer); !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
+
+func TestScanKeepsTheWholeQuotedSSHCommand(t *testing.T) {
+	home := newHome(t)
+	spark := `ssh spark-edge "spark-shell -i /tmp/q.scala --conf a=b | tail -5; echo done"`
+	write(t, claude(home), ran(t, "cd /x && "+spark))
+	arguments := encode(t, map[string]any{"command": []string{"bash", "-lc", spark}})
+	write(t, filepath.Join(home, ".codex/sessions/2027/01/01/rollout.jsonl"),
+		encode(t, map[string]any{"type": "response_item", "payload": map[string]any{"name": "shell", "arguments": arguments}}))
+	answer := scan(t, model.ScanRequest{})
+	expect(t, answer, spark)
+	if c := answer.Commands[0]; c.Count != 2 || !slices.Equal(c.Sources, []string{"claude", "codex"}) {
+		t.Errorf("command = %+v", c)
+	}
+}
+
+func TestScanSplitsOnlyOutsideQuotes(t *testing.T) {
+	home := newHome(t)
+	write(t, claude(home), ran(t, "kubectl get pods | grep x; curl -s 'http://h/a;b|c&&d' && helm list ||gh run list\n"+
+		"ssh h 'ps aux | grep java'")+
+		ran(t, "docker compose \\\n    -f a.yml \\\n    logs api")+
+		ran(t, "echo \"then; ssh nowhere\"")+
+		encode(t, map[string]any{"text": "Don't restart it.\naws s3 ls s3://b"}))
+	expect(t, scan(t, model.ScanRequest{}), "kubectl get pods", "curl -s 'http://h/a;b|c&&d'", "helm list", "gh run list",
+		"ssh h 'ps aux | grep java'", "docker compose -f a.yml logs api", "aws s3 ls s3://b")
+}
+
+func TestScanSkipsAnEnvPrefix(t *testing.T) {
+	home := newHome(t)
+	write(t, claude(home), ran(t, `AWS_PROFILE=prod REGION="eu west" aws s3 ls`)+ran(t, "MYSQL_PWD=Zq9xx mysql -h db")+
+		ran(t, "PGPASSWORD=Zq9xx psql -h db"))
+	answer := scan(t, model.ScanRequest{})
+	expect(t, answer, "aws s3 ls")
+	if answer.Dropped != 2 {
+		t.Errorf("dropped = %d", answer.Dropped)
+	}
+}
+
+func TestScanDropsSignedURLWebhookAndLoginPassword(t *testing.T) {
+	for name, command := range map[string]string{
+		"signed url":     "curl 'https://b.s3.amazonaws.com/k?X-Amz-Signature=" + "Zq9xx'",
+		"sas url":        "curl 'https://a.blob.core.windows.net/c?sv=1&sig=" + "Zq9xx'",
+		"slack":          "curl -d x https://hooks.slack.com/services/" + "T000/B000/Zq9xx",
+		"discord":        "curl -d x https://discord.com/api/webhooks/" + "1/Zq9xx",
+		"docker login":   "docker login -u ci -p Zq9xx registry.example",
+		"helm login":     "helm registry login r.example -u ci -pZq9xx",
+		"sshpass":        "ssh jump 'sshpass -p Zq9xx ssh inner'",
+		"mysql":          "mysql -uroot -pZq9xx -h db",
+		"mongosh":        "mongosh -u admin -p Zq9xx",
+		"redis":          "redis-cli -h cache -a Zq9xx ping",
+		"user pass":      "curl -u admin:Zq9xx http://h",
+		"proxy user":     "curl -x http://p:1 --proxy-user admin:Zq9xx http://h",
+		"long user flag": "curl --user=admin:Zq9xx http://h",
+		"cookie header":  "curl -H 'Cookie: sid=Zq9xx' http://h",
+		"cookie flag":    "curl -b sid=Zq9xx http://h",
+		"ntfy":           "curl -d done ntfy.sh/" + "Zq9xx",
+		"token":          "gh auth login --with-token ghp_" + "Zq9xxZq9xxZq9xxZq9xx",
+		"later line":     "ssh h \"cd /srv\nexport API_TOKEN=Zq9xx\"",
+		"continued":      "docker login \\\n -u ci \\\n -p Zq9xx",
+		"aws configure":  "aws configure set aws_secret_access_key Zq9xx",
+		"gh body":        "gh secret set NAME --body Zq9xx",
+		"gh short body":  "gh secret set NAME -b Zq9xx",
+		"quoted pass":    "curl -u admin:'Zq9xx' http://h",
+		"escaped quotes": `ssh h "curl -u \"admin:Zq9xx\" http://h"`,
+		"empty user":     "curl -u :Zq9xx https://h",
+		"mysql pwd":      `ssh db "MYSQL_PWD=Zq9xx mysql -h db"`,
+		"redis auth":     `ssh h "REDISCLI_AUTH=Zq9xx redis-cli ping"`,
+		"mariadb":        "docker exec db mariadb -uroot -pZq9xx",
+		"body first":     "gh secret set --body Zq9xx NAME",
+		"short first":    "gh secret set -b Zq9xx NAME",
+		"aws set option": "aws configure set --profile prod aws_secret_access_key Zq9xx",
+		"aws option set": "aws configure --profile prod set aws_secret_access_key Zq9xx",
+		"in container":   "docker exec solr solr status -u solr:Zq9xx",
+		"image user":     "docker run --rm ghcr.io/orange-opensource/hurl --user admin:Zq9xx t.hurl",
+		"docker host":    `ssh docker-01 "uv run sync --user admin:Zq9xx"`,
+		"quiet image":    "docker run --rm --quiet curlimages/curl -u admin:Zq9xx http://h",
+		"quoted option":  `docker run -e "CURL_OPTS=-s -u admin:Zq9xx" img`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := newHome(t)
+			write(t, claude(home), ran(t, command))
+			write(t, filepath.Join(home, ".bash_history"), command+"\n")
+			answer := scan(t, model.ScanRequest{})
+			out, err := json.Marshal(answer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(out), "Zq9") || answer.Dropped == 0 {
+				t.Errorf("scan = %s", out)
+			}
+		})
+	}
+}
+
+func TestScanKeepsHarmlessTokenMentions(t *testing.T) {
+	home := newHome(t)
+	kept := []string{
+		"kubectl get secret -n shop", `curl -H "Authorization: Bearer $TOKEN" https://h/x`, "docker run -p 80:80 nginx",
+		"docker run -u 1000:1000 alpine id", `docker run -u "$(id -u):$(id -g)" alpine id`, "ssh -p 2222 me@login.example uptime",
+		"mysql -h db -P 3306 -p shop", "journalctl -u api.service -n 50",
+		`curl -u "$USER:$TOKEN" https://h`, "docker run -u node:node alpine id", "docker run --name mysql -p3306:3306 mysql",
+		"ssh login -p 2222", "curl 'https://h/files?signature={signature}'",
+	}
+	var lines string
+	for _, command := range kept {
+		lines += ran(t, command)
+	}
+	write(t, claude(home), lines)
+	answer := scan(t, model.ScanRequest{})
+	expect(t, answer, kept...)
+	if answer.Dropped != 0 {
+		t.Errorf("dropped = %d", answer.Dropped)
+	}
+}
+
+func TestScanReadsOnlyChosenSources(t *testing.T) {
+	home := newHome(t)
+	write(t, claude(home), ran(t, "ssh claude uptime"))
+	write(t, filepath.Join(home, ".codex/sessions/r.jsonl"), encode(t, "ssh codex uptime"))
+	write(t, filepath.Join(home, ".omp/agent/sessions/p/s.jsonl"), encode(t, "ssh omp uptime"))
+	write(t, filepath.Join(home, ".pi/agent/sessions/p/s.jsonl"), encode(t, "ssh pi uptime"))
+	write(t, filepath.Join(home, ".zsh_history"), ": 1700000000:0;ssh zsh uptime\nls\n")
+	write(t, filepath.Join(home, ".bash_history"), "#1700000000\nssh bash \\\n  uptime\n")
+	expect(t, scan(t, model.ScanRequest{Sources: []string{"codex", "shell"}}),
+		"ssh codex uptime", "ssh zsh uptime", "ssh bash uptime")
+	expect(t, scan(t, model.ScanRequest{Sources: []string{"omp", "pi"}}), "ssh omp uptime", "ssh pi uptime")
+	expect(t, scan(t, model.ScanRequest{Match: "claude"}), "ssh claude uptime")
+
+	moved := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", moved)
+	t.Setenv("CODEX_HOME", moved)
+	write(t, filepath.Join(moved, "projects/p/s.jsonl"), ran(t, "ssh moved-claude uptime"))
+	write(t, filepath.Join(moved, "sessions/r.jsonl"), encode(t, "ssh moved-codex uptime"))
+	expect(t, scan(t, model.ScanRequest{Sources: []string{"claude"}}), "ssh moved-claude uptime")
+	expect(t, scan(t, model.ScanRequest{Sources: []string{"codex"}}), "ssh moved-codex uptime")
+	t.Setenv("PI_CODING_AGENT_DIR", moved)
+	expect(t, scan(t, model.ScanRequest{Sources: []string{"pi"}}), "ssh moved-codex uptime")
+}
+
+func TestScanWithNoHistoryAnswersEmpty(t *testing.T) {
+	newHome(t)
+	out, err := json.Marshal(scan(t, model.ScanRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"commands":[],"dropped":0,"skipped_lines":0,"truncated":false}`; string(out) != want {
+		t.Errorf("scan = %s, want %s", out, want)
+	}
+}
+
+func TestScanSurvivesOversizeAndBrokenLines(t *testing.T) {
+	home := newHome(t)
+	huge := `{"text":"ssh huge uptime ` + strings.Repeat("x", 9<<20) + `"}` + "\n"
+	long := ran(t, "ssh long uptime\n"+strings.Repeat("y", 200<<10))
+	write(t, claude(home), huge+"{\"command\":\"ssh broken\n"+long+strings.TrimSuffix(ran(t, "ssh last uptime"), "\n"))
+	answer := scan(t, model.ScanRequest{})
+	expect(t, answer, "ssh long uptime", "ssh last uptime")
+	if answer.SkippedLines != 2 {
+		t.Errorf("skipped_lines = %d", answer.SkippedLines)
+	}
+}
+
+func TestScanAnswersTheMostRunFirstAndAtMost150(t *testing.T) {
+	home := newHome(t)
+	var history strings.Builder
+	for i := range 160 {
+		history.WriteString("ssh host" + strconv.Itoa(i) + " uptime\n")
+	}
+	history.WriteString("ssh host99 uptime\n")
+	write(t, filepath.Join(home, ".bash_history"), history.String())
+	answer := scan(t, model.ScanRequest{})
+	if len(answer.Commands) != 150 || !answer.Truncated || answer.Commands[0].Command != "ssh host99 uptime" {
+		t.Errorf("%d commands, truncated %v, first %+v", len(answer.Commands), answer.Truncated, answer.Commands[0])
+	}
+}

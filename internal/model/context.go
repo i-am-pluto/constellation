@@ -18,10 +18,11 @@ type Evidence struct {
 	Repo string `json:"repo" yaml:"repo"`
 	Path string `json:"path" yaml:"path"`
 	Line *int   `json:"line,omitempty" yaml:"line,omitempty"`
-	Hash string `json:"hash,omitempty" yaml:"hash,omitempty"`
+	// Text is part of the cited line, by which `check` notices that the line moved or changed.
+	Text string `json:"text,omitempty" yaml:"text,omitempty"`
 }
 
-// Same says whether both point at the same place; the hash is not part of it.
+// Same says whether both point at the same place; the text is not part of it.
 func (e Evidence) Same(other Evidence) bool {
 	sameLine := e.Line == other.Line || (e.Line != nil && other.Line != nil && *e.Line == *other.Line)
 	return e.Repo == other.Repo && e.Path == other.Path && sameLine
@@ -29,8 +30,10 @@ func (e Evidence) Same(other Evidence) bool {
 
 // Origin is who claimed something, whether it still holds, and what backs it.
 type Origin struct {
-	By         string     `json:"by" yaml:"by"`
-	Status     string     `json:"status,omitempty" yaml:"status"`
+	By     string `json:"by" yaml:"by"`
+	Status string `json:"status,omitempty" yaml:"status"`
+	// Checked is the day it was last seen to hold, as YYYY-MM-DD.
+	Checked    string     `json:"checked,omitempty" yaml:"checked,omitempty"`
 	Evidence   []Evidence `json:"evidence,omitempty" yaml:"evidence,omitempty"`
 	Confidence *float64   `json:"confidence,omitempty" yaml:"confidence,omitempty"`
 }
@@ -42,6 +45,8 @@ type Entry struct {
 	Agent  string `json:"agent,omitempty" yaml:"agent,omitempty"`
 	Plugin string `json:"plugin,omitempty" yaml:"plugin,omitempty"`
 	When   string `json:"when" yaml:"when"`
+	// Repo is the code repo that keeps a skill itself, so that it is not copied into the context. Skills only.
+	Repo string `json:"repo,omitempty" yaml:"repo,omitempty"`
 }
 
 // NewEntry names the item in the field of its kind.
@@ -67,6 +72,9 @@ func (e Entry) Name(kind string) string {
 	}
 	return e.Plugin
 }
+
+// Key is what makes two entries of one kind the same: where the item is kept, its name and the job.
+func (e Entry) Key(kind string) [3]string { return [3]string{e.Repo, e.Name(kind), e.Do} }
 
 // Attachments is what an edge, connector or role lists. Agents and Plugins are absent when empty.
 type Attachments struct {
@@ -138,12 +146,32 @@ type App struct {
 	Repo        string           `json:"repo,omitempty"`
 	Path        *string          `json:"path,omitempty"`
 	Description string           `json:"description,omitempty"`
+	// NotApplicable is why a role does not apply here, keyed by role.
+	NotApplicable map[string]string `json:"not_applicable,omitempty"`
+}
+
+// RecordedRoles is the roles the app's own entries record: its connections, and `docs` and `runtime`
+// for its docs and deployments. A role may be listed more than once.
+func (a App) RecordedRoles() []string {
+	roles := make([]string, 0, len(a.Connections)+2)
+	for _, c := range a.Connections {
+		roles = append(roles, c.Role)
+	}
+	if len(a.Docs) > 0 {
+		roles = append(roles, DocsRole)
+	}
+	if len(a.Deployments) > 0 {
+		roles = append(roles, RuntimeRole)
+	}
+	return roles
 }
 
 // Role is what a connection is for, such as `logs`. Its skills say what the role means and how to work with it.
 type Role struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	// Expected says every app should record this role, or why it does not apply.
+	Expected bool `json:"expected,omitempty"`
 	Attachments
 }
 

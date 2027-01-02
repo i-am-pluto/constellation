@@ -16,8 +16,14 @@ type AppView struct {
 	App
 	Links       []Match `json:"links,omitempty"`
 	Connections []Match `json:"connections,omitempty"`
+	// NotRecorded is the expected roles, and `owners`, that nobody has recorded yet.
+	NotRecorded []string `json:"not_recorded,omitempty"`
+	// Unchecked is the expected roles with a command that nobody has run successfully yet.
+	Unchecked []string `json:"unchecked,omitempty"`
 	// Body is only there when asked for.
 	Body string `json:"body,omitempty"`
+	// HasBody says the file has text that was left out, so that it can be asked for.
+	HasBody bool `json:"has_body,omitempty"`
 }
 
 type AppAnswer struct {
@@ -58,7 +64,7 @@ type HowLists struct {
 }
 
 // Match is one connection or link behind a role or a linked app, with the skills to read first.
-// Its status is left out when current, and it has no confidence.
+// Its status is left out when current.
 type Match struct {
 	// Connection matches.
 	Role      string `json:"role,omitempty"`
@@ -81,11 +87,14 @@ type Match struct {
 }
 
 type How struct {
-	Found       bool              `json:"found"`
-	App         string            `json:"app"`
-	Asked       string            `json:"asked"`
-	Connections []Match           `json:"connections,omitempty"`
-	Links       []Match           `json:"links,omitempty"`
+	Found       bool    `json:"found"`
+	App         string  `json:"app"`
+	Asked       string  `json:"asked"`
+	Connections []Match `json:"connections,omitempty"`
+	Links       []Match `json:"links,omitempty"`
+	// Docs and Deployments are the app's own fields, which answer `docs` and `runtime` without a connection.
+	Docs        []Doc             `json:"docs,omitempty"`
+	Deployments []map[string]any  `json:"deployments,omitempty"`
 	Warnings    []string          `json:"warnings,omitempty"`
 	Repos       map[string]string `json:"repos,omitempty"`
 	// Coverage is set when what was asked for is another app.
@@ -100,6 +109,7 @@ const (
 	ReasonAppNotLinked    = "app_not_linked"
 	ReasonUnknownTarget   = "unknown_target"
 	ReasonUnknownTask     = "unknown_task"
+	ReasonNotApplicable   = "not_applicable"
 )
 
 // NoMatch is an app that was found, with nothing recorded for what was asked of it.
@@ -108,6 +118,8 @@ type NoMatch struct {
 	App    string `json:"app"`
 	Asked  string `json:"asked"`
 	Reason string `json:"reason"`
+	// Why is what the app says about a role that does not apply to it.
+	Why string `json:"why,omitempty"`
 	// File is the broken one, when that is the reason.
 	File        string   `json:"file,omitempty"`
 	Suggestions []string `json:"suggestions,omitempty"`

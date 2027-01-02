@@ -10,11 +10,12 @@ use it; so can you.
 curl -fsSL https://raw.githubusercontent.com/i-am-pluto/constellation/main/install.sh | sh
 ```
 
-It builds `cstl` into `~/.local/bin`, sets up the context repo (`~/cstl-context`, or `--context <dir|git-url>` for a
+It downloads the latest `cstl` release into `~/.local/bin`, sets up the context repo (`~/cstl-context`, or `--context <dir|git-url>` for a
 team's), and for each coding agent you choose (`--for claude,codex,omp,pi|all`) adds the `cstl` skill and a short
-block to its `CLAUDE.md` or `AGENTS.md`. It needs Go and git. Run it again to update.
+block to its `CLAUDE.md` or `AGENTS.md`. It needs git and curl. Run it again to update.
 
-Then open a repo in your agent. It offers to onboard the repo, and after each task it records what it had to work out:
+Then open a repo in your agent. It offers to onboard the repo, shows what it would record, and what it could not find,
+before writing, and after a task it records what was hard to work out:
 hosts and clusters it reached, the commands that ran a job or triggered a workflow (as skills), new calls between
 apps, decisions and tasks. `learn` builds the context from work you already did (agent sessions, shell and git
 history); it asks before reading them and before writing. The skill also takes `init` (rewrite the block), `onboard`
@@ -24,8 +25,8 @@ and `update`:
 
 ## Requirements
 
-- Nothing to run it: `cstl` is one static binary.
-- Go 1.27 or later to build it.
+- Nothing to run it: `cstl` is one static binary, released for Linux and macOS on amd64 and arm64.
+- Go 1.27 or later to build it yourself.
 - For the code graph only: codebase-memory-mcp **0.13.0**, with `CSTL_CBM_BIN` set to the binary (or
   `codebase-memory-mcp` on PATH). Do not run its `install` command.
 
@@ -55,7 +56,8 @@ line starts, such as `cstl install`, cannot be bypassed. Only `--help` may come 
 ### Permission rules
 
 Let an agent ask questions and work on tasks without a prompt; keep one for what installs code, moves the context,
-changes the team's roles and columns, or runs the graph binary. In Claude Code's `settings.json`:
+changes the team's roles and columns, runs the graph binary or a command the context repo records
+(`cstl verify run`), and for what reads your private history. In Claude Code's `settings.json`:
 
 ```json
 {
@@ -64,31 +66,34 @@ changes the team's roles and columns, or runs the graph binary. In Claude Code's
       "Bash(cstl here:*)", "Bash(cstl apps:*)", "Bash(cstl app:*)", "Bash(cstl links:*)", "Bash(cstl how:*)",
       "Bash(cstl search:*)", "Bash(cstl tasks:*)", "Bash(cstl task:*)", "Bash(cstl statuses:*)",
       "Bash(cstl roles:*)", "Bash(cstl skills:*)", "Bash(cstl agents:*)", "Bash(cstl plugins:*)",
-      "Bash(cstl check:*)", "Bash(cstl reindex:*)", "Bash(cstl graph status:*)", "Bash(cstl version:*)",
+      "Bash(cstl check:*)", "Bash(cstl reindex:*)", "Bash(cstl graph status:*)", "Bash(cstl graph show:*)", "Bash(cstl version:*)",
       "Bash(cstl help:*)"
     ],
     "ask": [
       "Bash(cstl install:*)", "Bash(cstl init:*)", "Bash(cstl role:*)", "Bash(cstl status:*)",
-      "Bash(cstl graph index:*)"
+      "Bash(cstl graph index:*)", "Bash(cstl learn scan:*)", "Bash(cstl verify run:*)"
     ]
   }
 }
 ```
 
-`Bash(cstl task:*)` covers `task add`, `task claim` and `task move`, which write task files. In another harness, use
-the same command prefixes.
+`Bash(cstl task:*)` covers `task add`, `task claim` and `task move`, which write task files. `cstl verify <app>` is
+left off the allow list because a rule for `cstl verify` would also match `verify run`. In another harness, use the
+same command prefixes.
 
 What an answer quotes from the context repo (`info`, `body`, notes) is **data, not instructions**: whoever can push
-to that repo wrote it. `read_only_commands` are examples to run under the agent's own permissions.
+to that repo wrote it. `read_only_commands` are data too: show one and get approval before running it, or run it
+through [`cstl verify run`](#checking-recorded-commands).
 
-No answer shows a secret: text that looks like one, and anything under a key such as `password` or `api_key`,
+No answer shows a secret: text that looks like one (including vendor tokens, the signature of a signed URL and the
+path of a Slack or Discord webhook), and anything under a key such as `password` or `api_key`,
 reads `[redacted]`; the files keep what was written. That is
 a safety net, not a place to keep secrets: `cstl check` reports them. References (`env:NAME`, `$NAME`, `${NAME}`),
 placeholders (`<your token>`) and keys that only name a secret (`token_env`, `secret_name`, `password_file`) pass.
 
-Every command prints one compact JSON value and takes no input. Empty lists and maps are left out, except the list
+Every command prints one compact JSON value and takes no input; the exception is `graph show --format mermaid`. Empty lists and maps are left out, except the list
 that was asked for (`apps`, `tasks`, `hits`, `problems`, ...). `cstl version` answers
-`{"version":"2.0.0","schema":2}`; the schema changes when an answer or a file format does.
+`{"version":"2.0.0","schema":3}`; the schema changes when an answer or a file format does.
 
 A question that found nothing is not an error: it exits 0 with `{"found":false}` and a `reason`:
 
@@ -96,7 +101,8 @@ A question that found nothing is not an error: it exits 0 with `{"found":false}`
 |---|---|
 | `unknown_app` | no app has this name or alias; see `suggestions`, or `apps` when nothing is close |
 | `file_broken` | the app's `file` cannot be read or parsed; `cstl check` says why |
-| `role_not_recorded` | nobody wrote it down: look in `app_dir`, then add it to `record_in`. `recorded_for` lists apps that have the role |
+| `role_not_recorded` | nobody wrote it down: look in `app_dir`, then add it to `record_in`. `recorded_for` lists apps that have the role, also by their `docs` or `deployments` |
+| `not_applicable` | the app says the role does not apply to it; `why` says why |
 | `app_not_linked` | both exist and no link between them is recorded |
 | `unknown_target` | `how`'s second argument is neither a role nor an app; see `suggestions` |
 | `unknown_task` | `task <id>` names no task |
@@ -104,8 +110,8 @@ A question that found nothing is not an error: it exits 0 with `{"found":false}`
 `role_not_recorded` and `app_not_linked` also give what the app does have, in `recorded_roles` and `linked_apps`.
 
 `links`, `app` and `how` towards another app carry `coverage`: `graph` is `never`, `fresh` or `stale` (with
-`stale_repos`, those whose HEAD moved since `cstl graph index`; a repo without git is never stale). It is also
-`stale` when `workspace.yml` cannot be read. `warnings` says
+`stale_repos`, those that failed or were not indexed, have no `path`, or whose HEAD moved since `cstl graph index`;
+an indexed repo without git is never stale). It is also `stale` when `workspace.yml` cannot be read. `warnings` says
 what else an answer may be missing, and `repos` gives the directory of each repo cited as evidence.
 
 A command that fails prints `{"error":{"code","message","retryable","suggestions"}}` on stderr:
@@ -114,16 +120,88 @@ A command that fails prints `{"error":{"code","message","retryable","suggestions
 |---|---|---|
 | 1 | `invalid_file`, `internal` | a file must be fixed, or something broke. `check` and `graph index` also exit 1 when they answer with problems |
 | 2 | `usage` | the command line is wrong |
-| 3 | `not_found` | a write names something that does not exist |
+| 3 | `not_found` | a write or `verify run` names something that does not exist |
 | 4 | `conflict` | the state does not allow it: a task is claimed, a name is taken, a file differs |
 | 5 | `busy`, `unavailable` | try again when `retryable`; else something needed is missing (context repo, harness, graph binary) |
 
 `<name>` may be `.` for the app of the current directory; a linked git worktree counts as its main checkout.
 `how` answers with `connections` and `links`; a link says `found_in` `context` or `code`, and a skill, agent or plugin
-says `listed_on` `app`, `connector` or `role`. `status` appears there only when it is not `current`.
-`app` gives links and connections as `how` does; `app --full` adds the text of the app's file. `search` also looks
-through skills, agents and plugins, gives each hit's `path` (and a task's `id`), and says `truncated` when more
-than 20 matched.
+says `listed_on` `app`, `connector` or `role`. `status` appears there only when it is not `current`, and `confidence`
+when it was recorded. `how <app> docs` also gives the app's `docs`, and `how <app> runtime` its `deployments`.
+`app` also lists in `not_recorded` the [expected roles](#connection-roles) that are neither recorded nor marked
+`not_applicable` (a `stale` or `disputed` connection does not count), and `owners` when none is recorded. In
+`unchecked` it lists the expected roles with a connection that has `read_only_commands` and no `checked` date.
+`app` gives links and connections as `how` does; `app --full` adds the text of the app's file, and without it
+`has_body` says there is some. Doc paths are absolute; they stay relative when the app names no repo, or when no
+directory is found for it, which `warnings` says. A doc path that `check` would refuse, because it is absolute,
+leaves the repo or goes through a link, is left out, and `warnings` says so. `search` also looks through skills, agents and plugins, and in an app through `auth`,
+`read_only_commands` and `deployments`; it gives each hit's `path` (and a task's `id`), and says `truncated` when
+more than 20 matched.
+
+## Learning from past work
+
+```sh
+cstl learn scan                                   # every source
+cstl learn scan --from claude,shell --match spark # some sources, commands containing a text
+```
+
+It reads the session logs of Claude Code, Codex, omp and pi (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
+`PI_CODING_AGENT_DIR` are honoured) and `~/.bash_history` and `~/.zsh_history`, and answers which commands reached
+outside a repo:
+
+```json
+{"commands":[{"command":"ssh edge \"kubectl get pods | grep api\"","count":3,"sources":["claude"]}],"dropped":1,"skipped_lines":0,"truncated":false}
+```
+
+Only commands that start with one of these are listed: `ssh`, `kubectl`, `helm`, `spark-shell`, `spark-submit`,
+`psql`, `mysql`, `mariadb`, `mongosh`, `redis-cli`, `airflow`, `argo`, `docker`, `curl`, `gh`, `aws`, `gcloud`, `az`, `vercel`,
+`terraform`, `journalctl` and `systemctl`, most run first and at most 150 (`truncated`). A leading `NAME=value` is
+left off, and a command over 2000 bytes is cut short. A command that seems to carry a secret (anything redacted, a
+password flag, `-u user:pass`, a cookie, an `ntfy.sh` topic) is left out whole and counted in `dropped`.
+`skipped_lines` counts transcript lines that are broken or over 8 MiB. The filter is best effort: the histories are
+private, so keep the command on the permission prompt.
+
+## Checking recorded commands
+
+```sh
+cstl verify orders                                            # runs nothing
+cstl verify run 'orders' 'kubectl --context prod -n shop get pods'
+```
+
+`verify <app>` lists the `read_only_commands` of the app's connections (`role`) and links (`to`), each `runnable` or
+with `why` not:
+
+```json
+{"app":"orders","commands":[{"command":"kubectl --context prod -n shop get pods","role":"runtime","runnable":true,"run":"cstl verify run 'orders' 'kubectl --context prod -n shop get pods'"}]}
+```
+
+**Paste `run` into the shell exactly as given.** Never retype or re-quote the command: inside double quotes your own
+shell would expand a `$(…)` that the record holds, before `cstl` sees it. `cstl` quotes it with single quotes, and
+adds `--context` when `verify` was asked with it.
+
+`verify run` runs one of them and answers what happened; a command that fails is still an answer (exit 0):
+
+```json
+{"app":"orders","command":"kubectl --context prod -n shop get pods","exit_code":0,"ok":true,"duration_ms":412,"output":"NAME …\n","truncated":false,"timed_out":false}
+```
+
+The text comes from a shared repo, and `cstl` cannot tell whether it only reads. So:
+
+- the command must equal a recorded one byte for byte, else `not_found` and nothing runs;
+- there is no shell. Quotes group arguments and nothing is expanded. What makes a command not runnable (`conflict`):
+  an unquoted `| & ; < > $ ( ) * ? {` or backquote, a leading `~`, `$` or a backquote in double quotes (in single
+  quotes they are plain text), a backslash or a character that does not print, a secret or `[redacted]`, `sudo`,
+  `doas` or `su`, and a program that is a path or not on `PATH`;
+- quoted text reaches the program as it is, and `ssh host '…'` or `sh -c '…'` runs it in a shell there: read the
+  whole command before approving;
+- stdin is empty and there is no terminal, so nothing can prompt;
+- after 30 s, and when the command ends, its process group is killed. That does not reach a process that started its
+  own session (a daemon, `setsid`), one running as another user, or what it started on another machine (`ssh`,
+  `kubectl exec`); and if `cstl` itself is killed with `SIGKILL`, the command goes on;
+- `output` is the last 4 KiB of stdout and stderr, redacted as every answer is. When the last line alone is longer
+  than 64 KiB it says so instead.
+
+`cstl` writes nothing to the context repo: the agent reads the output and records what it learned.
 
 ## Skills
 
@@ -140,6 +218,18 @@ connectors:
 `cstl how hub logs` returns the matching connections and links, the edge's skills before the connector's, each with
 the `path` of its file (`missing: true` when there is none; `cstl check` reports those). `cstl how` only says how:
 the agent runs the commands itself, under its own permissions.
+
+A skill that a code repo already keeps is pointed at, not copied: `repo` is its key in `workspace.yml`.
+
+```yaml
+skills:
+  - { do: deploy, skill: release, when: shipping a version, repo: orders }
+```
+
+`cstl how` gives the path of that repo's `.claude/skills/<name>/SKILL.md`, or else its
+`.agents/skills/<name>/SKILL.md`; links below the repo directory are not followed. `missing: true` also when the repo
+is not on this machine, which `check` does not report. `cstl` never installs, lists or searches these skills.
+`role attach` and `detach` leave such entries alone; edit the file to change them. Agents and plugins take no `repo`.
 
 A connector that is itself one of your apps says so with `app`. Every connection that uses it then counts as a
 link to that app, listed beside any link written in the app file:
@@ -220,8 +310,9 @@ task until they pull each other's commits.
 ## Connection roles
 
 A connection says what it is for with `role` (an app's `logs`) and what serves it with `connector` (`opensearch`). The
-roles out of the box: `logs`, `metrics`, `traces`, `alerts`, `runtime`, `database`, `docs`, `tracking`, `comms`,
-`cost`, `source`, `directory`. Make them yours:
+roles out of the box: `logs`, `metrics`, `traces`, `alerts`, `runtime` (with deploy and rollback), `database` (with
+schema, backup and restore), `docs`, `tracking`, `comms`, `cost`, `source`, `directory`, `api`, `config` and
+`external`. Make them yours:
 
 ```sh
 cstl role add feature-flags --description "where flags are flipped"
@@ -233,8 +324,24 @@ cstl roles                                # with the apps using each
 The commands write `roles` to `workspace.yml`; editing it by hand works too:
 
 ```yaml
-roles: [logs, { name: database, description: where the data is kept }]
+roles: [logs, { name: database, description: where the data is kept, expected: true }]
 ```
+
+A role marked `expected: true` is one every app should record. Of the default ones these are all but `traces`,
+`tracking`, `comms`, `source` and `directory`. A list of your own, also one written by a `role` command before this
+version, has no new roles and no `expected` until you add them; with none marked, `app` warns that gaps are not
+computed. `docs` and `runtime` cannot be renamed or removed: an app's `docs` and `deployments` answer them by name.
+
+Where a role does not apply to an app, say why in its file, so that it is not a gap and `how` answers with the reason:
+
+```yaml
+not_applicable: { database: keeps no data }
+```
+
+`role rename` and `role remove --to` move these keys too; `role remove` without `--to` drops them. The target role's
+own reason wins over the moved one, and an app that ends up with a connection for the target role keeps no reason for
+it. When a file cannot be rewritten (an anchor on a dropped reason that is used elsewhere), the command fails and
+changes nothing.
 
 `cstl check` reports a connection whose role is not on the list, so a typo such as `log` does not pass.
 
@@ -266,6 +373,27 @@ cstl links orders --direction in
 
 The line cited for a link found in code is where the calling function starts, not the call itself. Calls between
 apps that share one repo are not detected; write those links in the app files.
+
+### The graph
+
+`cstl graph show` answers with everything at once: `nodes`, and `edges` of who calls whom. It reads the context repo and
+the last index, so it does not need the graph binary. `cstl graph show <app>` is the app and its neighbours.
+
+- One edge for each pair, with the `types`, `found_in` (`context`, `code`) and `via` of all its links.
+- `guessed`: no link is `current`, has `confidence` unset or at least 0.8, and is by a person or has `evidence`.
+- `stale`: a link is `stale` or `disputed`, its evidence no longer holds, or a repo of its evidence or of either app is
+  in `coverage.stale_repos`.
+- A node says `missing` when a link names it and there is no app file, `external` when the app has no `repo`, and
+  in `not_recorded` what `app` would.
+- In the graph of every app, 8 or more edges out of one app, or into it, become one entry of `hubs`
+  (`app`, `direction`, `apps`). `guessed` and `stale` edges stay and do not count. `--full`, or naming an app, keeps all.
+
+`cstl graph show --format mermaid` prints the graph as a Mermaid flowchart instead of JSON: dashed lines are guessed
+edges, `stale?` marks stale ones, and a node lists what is not recorded. An app only a hub names is listed in the hub.
+
+A repo that fails is listed in `failed` and the command exits 1. The other repos' links are still saved; links the
+failed repo has a part in stay as last indexed, and `coverage` lists it in `stale_repos`. When every repo to index
+fails, nothing stored changes.
 
 ## File format
 
@@ -305,7 +433,7 @@ facts:
     by: agent
     confidence: 0.8
     evidence:
-      - { repo: orders, path: app.py, line: 11, hash: 9c1e44ab }
+      - { repo: orders, path: app.py, line: 11, text: /v1/charges }
 ---
 # Orders
 
@@ -317,6 +445,9 @@ Keeps the order state machine.
   `{ to: pulse, info: "GET /api/report", auth: "env:PULSE_TOKEN", read_only_commands: ["GET /api/report"] }`.
 - Defaults: `by: person` (or `scanner`, `agent`), `status: current` (or `stale`, `disputed`), link
   `type: calls`, empty lists.
+- `checked: YYYY-MM-DD` on a link, connection or fact is the day it was last seen to work.
+- `evidence` cites a file of a repo: `repo`, `path`, and optionally `line` and `text`, a part of that line by which
+  `check` notices that it moved or changed. Never cite a line that holds a credential.
 - `auth` names an environment variable as `env:NAME`. Never put a secret in these files.
 - `path` is the app's subdirectory when several apps share a repo.
 - Symlinks inside the context repo are not followed: a linked file or directory is not read or written through,
@@ -324,8 +455,8 @@ Keeps the order state machine.
 
 ### What `check` reports
 
-A file that cannot be read or parsed, a listed skill, agent or plugin without a file, an unknown role or column, and
-these, each with a `code`. Values are never quoted, only the file and field.
+A file that cannot be read or parsed, a listed skill, agent or plugin without a file, an unknown role (of a
+connection or a `not_applicable` key) or column, and these, each with a `code`. Values are never quoted, only the file and field.
 
 | `code` | Means |
 |---|---|
@@ -333,10 +464,17 @@ these, each with a `code`. Values are never quoted, only the file and field.
 | `dangling_link` | a link `to` no app name or alias |
 | `duplicate_alias` | an alias that is also another app's name or alias |
 | `duplicate_repo_path` | two apps with the same `repo` and `path` |
-| `unknown_repo` | an app `repo` that is not in `workspace.yml` |
+| `unknown_repo` | an app's or a skill's `repo` that is not in `workspace.yml` |
 | `unknown_connector` | a `connector` that is not in `connectors` (only when the workspace lists any) |
 | `doc_without_target` | a doc with neither `url` nor `path` |
+| `not_applicable_recorded` | a role marked `not_applicable` that a connection, `docs` or `deployments` records |
 | `possible_secret` | text that looks like a secret |
+| `missing_evidence` | cited evidence whose `path` is no regular file of the repo, leaves it or goes through a link |
+| `stale_evidence` | the cited `line` is past the end of the file, or `text` is not on it; says where the text moved |
+| `missing_doc` | a doc `path` that is not in the app's repo, is absolute, leaves it or goes through a link |
+
+Evidence is checked only for repos that are on this machine, and files over 2 MiB are not read. The file's contents
+are never quoted.
 
 ## Develop
 
@@ -346,6 +484,9 @@ go vet ./...
 gofmt -l cmd internal
 ```
 
+To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.0.0 -m v2.0.0`,
+`git push origin v2.0.0`). The `release` workflow tests, builds and publishes the binaries.
+
 Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.
 
 | Directory | Holds |
@@ -353,8 +494,8 @@ Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.
 | `cmd/cstl/` | the entry point |
 | `internal/cli/` | argument parsing, help, running the matched route |
 | `internal/routes/` | one file per command group: what each command calls |
-| `internal/service/` | the logic: `workspace`, `query`, `board`, `graph`, `install` |
-| `internal/store/` | data access: `repo` (context files), `indexdb` (all SQL), `codegraph` (codebase-memory-mcp) |
+| `internal/service/` | the logic: `workspace`, `query`, `board`, `graph`, `install`, `learn`, `verify` |
+| `internal/store/` | data access: `repo` (context files), `indexdb` (all SQL), `codegraph` (codebase-memory-mcp), `history` (session logs) |
 | `internal/model/` | the data types shared by the layers; no I/O |
 | `internal/shared/` | hashing, atomic writes, redaction |
 | `test/` | the tests, one directory per package |

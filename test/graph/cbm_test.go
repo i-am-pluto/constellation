@@ -233,29 +233,13 @@ func TestMonorepoMapping(t *testing.T) {
 	want(t, ToGraphLinks([]model.RawLink{raw("x.py", "services/web/b.py")}, prefix, apps[1:])[0].Src, "mono")
 }
 
-func TestOneRepoFailingKeepsThePreviousLinks(t *testing.T) {
-	_, x := indexed(t)
-	result := indexGraph(t, x, newReplay(t, x, "orders").exec)
-	want(t, result.Indexed, []string{"web-checkout"})
-	if len(result.Failed) != 1 || result.Failed[0].Repo != "orders" {
-		t.Errorf("failed = %+v", result.Failed)
-	}
-	want(t, result.Links, 1)
-	want(t, len(incoming(t, x)), 1)
-}
-
-func TestFailedFirstRunLeavesTheGraphNeverIndexed(t *testing.T) {
-	_, x := shop(t)
-	want(t, indexGraph(t, x, newReplay(t, x, "orders").exec).Links, 0)
-	want(t, coverage(t, x).Graph, "never")
-}
-
 func TestRepoWithoutAPathFails(t *testing.T) {
 	_, x := shop(t)
 	write(t, filepath.Join(x.ContextDir, "workspace.yml"), "repos:\n  orders: {}\n  web-checkout: { path: ../web-checkout }\n")
 	result := indexGraph(t, x, newReplay(t, x, "").exec)
 	want(t, result.Failed, []model.RepoFailure{{Repo: "orders", Error: "no path for repo orders"}})
 	want(t, result.Indexed, []string{"web-checkout"})
+	oneStale(t, coverage(t, x), "orders")
 }
 
 func TestCorruptWorkspaceKeepsThePreviousLinks(t *testing.T) {
