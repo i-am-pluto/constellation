@@ -4,7 +4,6 @@ package learn
 import (
 	"bytes"
 	"cmp"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"slices"
@@ -19,8 +18,6 @@ const (
 	maxCommands = 150
 	// maxCommandBytes keeps a pasted script from filling the answer.
 	maxCommandBytes = 2000
-	// maxNesting is how many times JSON is looked for inside a string.
-	maxNesting = 4
 )
 
 // collector counts the commands of the files read so far.
@@ -31,6 +28,9 @@ type collector struct {
 	found  map[string]*model.ScanCommand
 	answer model.ScanAnswer
 	match  string
+	// calls are the ids counted, as a resumed session copies the earlier ones; yielded are the sources
+	// that a call was found in.
+	calls, yielded map[string]bool
 }
 
 // Scan answers which commands past sessions and shell history ran against the outside world, without
@@ -44,10 +44,12 @@ func Scan(req model.ScanRequest) (model.ScanAnswer, error) {
 	if err != nil {
 		return model.ScanAnswer{}, err
 	}
-	c := &collector{secret: map[string]bool{}, found: map[string]*model.ScanCommand{}, match: req.Match}
+	c := &collector{secret: map[string]bool{}, found: map[string]*model.ScanCommand{}, match: req.Match,
+		calls: map[string]bool{}, yielded: map[string]bool{}}
 	for _, file := range files {
 		c.source = file.Source
-		read := c.transcript
+		var session history.Session
+		read := func(line []byte) { c.transcript(&session, line) }
 		var shell shellLines
 		if file.Source == model.SourceShell {
 			read = func(line []byte) { shell.add(line, c.text) }
@@ -58,6 +60,13 @@ func Scan(req model.ScanRequest) (model.ScanAnswer, error) {
 		}
 		shell.flush(c.text)
 		c.answer.SkippedLines += skipped
+	}
+	// A format that changed must not read as a history with nothing in it.
+	for _, source := range sources {
+		if source != model.SourceShell && !c.yielded[source] &&
+			slices.ContainsFunc(files, func(f history.File) bool { return f.Source == source }) {
+			c.answer.Unrecognized = append(c.answer.Unrecognized, source)
+		}
 	}
 	return c.result(), nil
 }
@@ -89,38 +98,28 @@ func mentionsProgram(line []byte) bool {
 	return slices.ContainsFunc(programs, func(name string) bool { return bytes.Contains(line, []byte(name)) })
 }
 
-func (c *collector) transcript(line []byte) {
-	if !mentionsProgram(line) {
+// transcript decodes only the lines that can tell something: those of calls naming a program, and
+// headers. Until a source has shown a call, every call line is decoded, to tell whether it is readable.
+func (c *collector) transcript(session *history.Session, line []byte) {
+	call, header := history.Marks(line)
+	if !header && !(call && (!c.yielded[c.source] || mentionsProgram(line))) {
 		return
 	}
-	var value any
-	if err := json.Unmarshal(line, &value); err != nil {
+	calls, ok := session.Calls(line)
+	if !ok {
 		c.answer.SkippedLines++
 		return
 	}
-	c.value(value, 0)
-}
-
-// value reads every string of a decoded line, and the JSON some of them hold, such as a tool's arguments.
-func (c *collector) value(value any, depth int) {
-	switch v := value.(type) {
-	case []any:
-		for _, item := range v {
-			c.value(item, depth)
-		}
-	case map[string]any:
-		for _, item := range v {
-			c.value(item, depth)
-		}
-	case string:
-		if trimmed := strings.TrimSpace(v); depth < maxNesting && trimmed != "" && (trimmed[0] == '{' || trimmed[0] == '[') {
-			var nested any
-			if json.Unmarshal([]byte(trimmed), &nested) == nil {
-				c.value(nested, depth+1)
-				return
+	for _, call := range calls {
+		c.yielded[c.source] = true
+		if call.ID != "" {
+			id := c.source + "\x00" + call.ID
+			if c.calls[id] {
+				continue
 			}
+			c.calls[id] = true
 		}
-		c.text(v)
+		c.text(call.Command)
 	}
 }
 

@@ -29,4 +29,7 @@ type ScanAnswer struct {
 	// SkippedLines counts transcript lines that were too long or not valid JSON.
 	SkippedLines int  `json:"skipped_lines"`
 	Truncated    bool `json:"truncated"`
+	// Unrecognized are the sources with transcripts in which no tool call was found: their format may
+	// have changed.
+	Unrecognized []string `json:"unrecognized,omitempty"`
 }

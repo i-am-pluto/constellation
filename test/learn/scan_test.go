@@ -51,6 +51,19 @@ func ran(t *testing.T, command string) string {
 	}}})
 }
 
+// codexRan is a Codex rollout line of one shell call.
+func codexRan(t *testing.T, command string) string {
+	return encode(t, map[string]any{"type": "response_item", "payload": map[string]any{
+		"type": "function_call", "name": "shell", "arguments": encode(t, map[string]any{"command": command})}})
+}
+
+// piRan is an omp or pi transcript line of one bash call.
+func piRan(t *testing.T, command string) string {
+	return encode(t, map[string]any{"type": "message", "message": map[string]any{"role": "assistant", "content": []any{
+		map[string]any{"type": "toolCall", "name": "bash", "arguments": map[string]any{"command": command}},
+	}}})
+}
+
 func claude(home string) string { return filepath.Join(home, ".claude/projects/-repo/s.jsonl") }
 
 func scan(t *testing.T, req model.ScanRequest) model.ScanAnswer {
@@ -85,7 +98,7 @@ func TestScanKeepsTheWholeQuotedSSHCommand(t *testing.T) {
 	write(t, claude(home), ran(t, "cd /x && "+spark))
 	arguments := encode(t, map[string]any{"command": []string{"bash", "-lc", spark}})
 	write(t, filepath.Join(home, ".codex/sessions/2027/01/01/rollout.jsonl"),
-		encode(t, map[string]any{"type": "response_item", "payload": map[string]any{"name": "shell", "arguments": arguments}}))
+		encode(t, map[string]any{"type": "response_item", "payload": map[string]any{"type": "function_call", "name": "shell", "arguments": arguments}}))
 	answer := scan(t, model.ScanRequest{})
 	expect(t, answer, spark)
 	if c := answer.Commands[0]; c.Count != 2 || !slices.Equal(c.Sources, []string{"claude", "codex"}) {
@@ -99,7 +112,7 @@ func TestScanSplitsOnlyOutsideQuotes(t *testing.T) {
 		"ssh h 'ps aux | grep java'")+
 		ran(t, "docker compose \\\n    -f a.yml \\\n    logs api")+
 		ran(t, "echo \"then; ssh nowhere\"")+
-		encode(t, map[string]any{"text": "Don't restart it.\naws s3 ls s3://b"}))
+		ran(t, "echo Don't restart it.\naws s3 ls s3://b"))
 	expect(t, scan(t, model.ScanRequest{}), "kubectl get pods", "curl -s 'http://h/a;b|c&&d'", "helm list", "gh run list",
 		"ssh h 'ps aux | grep java'", "docker compose -f a.yml logs api", "aws s3 ls s3://b")
 }
@@ -201,9 +214,9 @@ func TestScanKeepsHarmlessTokenMentions(t *testing.T) {
 func TestScanReadsOnlyChosenSources(t *testing.T) {
 	home := newHome(t)
 	write(t, claude(home), ran(t, "ssh claude uptime"))
-	write(t, filepath.Join(home, ".codex/sessions/r.jsonl"), encode(t, "ssh codex uptime"))
-	write(t, filepath.Join(home, ".omp/agent/sessions/p/s.jsonl"), encode(t, "ssh omp uptime"))
-	write(t, filepath.Join(home, ".pi/agent/sessions/p/s.jsonl"), encode(t, "ssh pi uptime"))
+	write(t, filepath.Join(home, ".codex/sessions/r.jsonl"), codexRan(t, "ssh codex uptime"))
+	write(t, filepath.Join(home, ".omp/agent/sessions/p/s.jsonl"), piRan(t, "ssh omp uptime"))
+	write(t, filepath.Join(home, ".pi/agent/sessions/p/s.jsonl"), piRan(t, "ssh pi uptime"))
 	write(t, filepath.Join(home, ".zsh_history"), ": 1700000000:0;ssh zsh uptime\nls\n")
 	write(t, filepath.Join(home, ".bash_history"), "#1700000000\nssh bash \\\n  uptime\n")
 	expect(t, scan(t, model.ScanRequest{Sources: []string{"codex", "shell"}}),
@@ -215,7 +228,7 @@ func TestScanReadsOnlyChosenSources(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", moved)
 	t.Setenv("CODEX_HOME", moved)
 	write(t, filepath.Join(moved, "projects/p/s.jsonl"), ran(t, "ssh moved-claude uptime"))
-	write(t, filepath.Join(moved, "sessions/r.jsonl"), encode(t, "ssh moved-codex uptime"))
+	write(t, filepath.Join(moved, "sessions/r.jsonl"), codexRan(t, "ssh moved-codex uptime"))
 	expect(t, scan(t, model.ScanRequest{Sources: []string{"claude"}}), "ssh moved-claude uptime")
 	expect(t, scan(t, model.ScanRequest{Sources: []string{"codex"}}), "ssh moved-codex uptime")
 	t.Setenv("PI_CODING_AGENT_DIR", moved)
@@ -237,7 +250,7 @@ func TestScanSurvivesOversizeAndBrokenLines(t *testing.T) {
 	home := newHome(t)
 	huge := `{"text":"ssh huge uptime ` + strings.Repeat("x", 9<<20) + `"}` + "\n"
 	long := ran(t, "ssh long uptime\n"+strings.Repeat("y", 200<<10))
-	write(t, claude(home), huge+"{\"command\":\"ssh broken\n"+long+strings.TrimSuffix(ran(t, "ssh last uptime"), "\n"))
+	write(t, claude(home), huge+"{\"type\":\"tool_use\",\"command\":\"ssh broken\n"+long+strings.TrimSuffix(ran(t, "ssh last uptime"), "\n"))
 	answer := scan(t, model.ScanRequest{})
 	expect(t, answer, "ssh long uptime", "ssh last uptime")
 	if answer.SkippedLines != 2 {
@@ -299,5 +312,75 @@ func TestScanSkipsHeredocBodies(t *testing.T) {
 			write(t, claude(home), ran(t, c.in))
 			expect(t, scan(t, model.ScanRequest{}), c.want...)
 		})
+	}
+}
+
+func TestScanReadsOnlyToolCalls(t *testing.T) {
+	home := newHome(t)
+	write(t, claude(home), ran(t, "ls")+
+		encode(t, map[string]any{"message": map[string]any{"content": "ssh prose uptime"}})+
+		encode(t, map[string]any{"message": map[string]any{"content": []any{
+			map[string]any{"type": "text", "text": "run `x`:\nssh text uptime"},
+			map[string]any{"type": "tool_result", "content": "ssh output uptime"},
+			map[string]any{"type": "tool_use", "id": "w", "name": "Write", "input": map[string]any{"content": "ssh file uptime", "command": "ssh file uptime"}},
+		}}}))
+	answer := scan(t, model.ScanRequest{})
+	expect(t, answer)
+	if answer.Unrecognized != nil {
+		t.Errorf("unrecognized = %q", answer.Unrecognized)
+	}
+}
+
+func TestScanCountsACallOnce(t *testing.T) {
+	home := newHome(t)
+	line := encode(t, map[string]any{"message": map[string]any{"content": []any{
+		map[string]any{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": map[string]any{"command": "ssh h uptime"}},
+	}}})
+	write(t, claude(home), line)
+	write(t, filepath.Join(home, ".claude/projects/-repo/resumed.jsonl"), line)
+	answer := scan(t, model.ScanRequest{})
+	if len(answer.Commands) != 1 || answer.Commands[0].Count != 1 {
+		t.Errorf("commands = %+v", answer.Commands)
+	}
+}
+
+func TestScanReadsEachFormat(t *testing.T) {
+	item := func(payload map[string]any) map[string]any {
+		return map[string]any{"type": "response_item", "payload": payload}
+	}
+	call := func(block map[string]any) map[string]any {
+		return map[string]any{"type": "message", "message": map[string]any{"content": []any{block}}}
+	}
+	args := func(v any) string { return strings.TrimSpace(encode(t, v)) }
+	argv := []string{"ssh", "h", "ps | grep x"}
+	const joined = "ssh h 'ps | grep x'"
+	for name, c := range map[string]struct {
+		source, dir string
+		line        map[string]any
+		want        string
+	}{
+		"claude":       {"claude", ".claude/projects/p", call(map[string]any{"type": "tool_use", "name": "Bash", "input": map[string]any{"command": "ssh h uptime"}}), "ssh h uptime"},
+		"codex argv":   {"codex", ".codex/sessions", item(map[string]any{"type": "function_call", "name": "shell", "arguments": args(map[string]any{"command": argv})}), joined},
+		"codex cmd":    {"codex", ".codex/sessions", item(map[string]any{"type": "function_call", "name": "exec_command", "arguments": args(map[string]any{"cmd": "ssh h uptime"})}), "ssh h uptime"},
+		"codex custom": {"codex", ".codex/sessions", item(map[string]any{"type": "custom_tool_call", "name": "shell", "input": "ssh h uptime"}), "ssh h uptime"},
+		"codex local":  {"codex", ".codex/sessions", item(map[string]any{"type": "local_shell_call", "action": map[string]any{"command": []string{"bash", "-lc", "ssh h uptime"}}}), "ssh h uptime"},
+		"omp":          {"omp", ".omp/agent/sessions/p", call(map[string]any{"type": "toolCall", "name": "bash", "arguments": map[string]any{"command": "ssh h uptime"}}), "ssh h uptime"},
+		"pi argv":      {"pi", ".pi/agent/sessions/p", call(map[string]any{"type": "toolCall", "name": "bash", "arguments": map[string]any{"command": argv}}), joined},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := newHome(t)
+			write(t, filepath.Join(home, c.dir, "s.jsonl"), encode(t, c.line))
+			answer := scan(t, model.ScanRequest{Sources: []string{c.source}})
+			expect(t, answer, c.want)
+		})
+	}
+}
+
+func TestScanNamesUnrecognizedSources(t *testing.T) {
+	home := newHome(t)
+	write(t, filepath.Join(home, ".codex/sessions/r.jsonl"), encode(t, map[string]any{"type": "made_up", "text": "ssh h uptime"}))
+	write(t, claude(home), ran(t, "ls"))
+	if got := scan(t, model.ScanRequest{}).Unrecognized; !slices.Equal(got, []string{"codex"}) {
+		t.Errorf("unrecognized = %q", got)
 	}
 }
