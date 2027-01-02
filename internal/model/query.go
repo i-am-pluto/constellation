@@ -93,10 +93,12 @@ type How struct {
 	Connections []Match `json:"connections,omitempty"`
 	Links       []Match `json:"links,omitempty"`
 	// Docs and Deployments are the app's own fields, which answer `docs` and `runtime` without a connection.
-	Docs        []Doc             `json:"docs,omitempty"`
-	Deployments []map[string]any  `json:"deployments,omitempty"`
-	Warnings    []string          `json:"warnings,omitempty"`
-	Repos       map[string]string `json:"repos,omitempty"`
+	Docs        []Doc            `json:"docs,omitempty"`
+	Deployments []map[string]any `json:"deployments,omitempty"`
+	// Placement answers `runtime` too, each entry with the targets it selects.
+	Placement *Placement        `json:"placement,omitempty"`
+	Warnings  []string          `json:"warnings,omitempty"`
+	Repos     map[string]string `json:"repos,omitempty"`
 	// Coverage is set when what was asked for is another app.
 	Coverage *Coverage `json:"coverage,omitempty"`
 }
@@ -110,6 +112,7 @@ const (
 	ReasonUnknownTarget   = "unknown_target"
 	ReasonUnknownTask     = "unknown_task"
 	ReasonNotApplicable   = "not_applicable"
+	ReasonNoEnvironment   = "no_environment"
 )
 
 // NoMatch is an app that was found, with nothing recorded for what was asked of it.

@@ -32,6 +32,20 @@ computed, tell the user and propose the missing default roles, marked `expected`
 | calls to other recorded apps | `links` with `evidence` (`line`, `text`) |
 | billing or usage code, cloud manifests | cost |
 
+## 2a. Placement
+
+`cstl env`. Without an environment (`no_environment`), offer `env.md` if the app is deployed anywhere, and go on
+without placement if the user declines. With one, find where this app runs, each app in its own way:
+
+- listed: `placement: { targets: [{ where: { <level>: [<value>] }, info: "namespace shop" }] }`, from its manifests,
+  overlays or CI matrix. `where: {}` is every target.
+- looked up: `placement: { lookup: { info: "…", read_only_commands: [...] } }`, when a system knows.
+- `placement: { none: "<why>" }`.
+
+Placement says where; how to deploy and roll back stays on the `runtime` connection. A command that differs only by
+target is recorded once with `<level>` in it (`kubectl --context <cluster> get pods`). A target the environment
+lacks is reported to the user, not added here. Preview it with the rest in step 5.
+
 ## 3. Skills, agents and plugins
 
 Read `cstl skills`, `cstl agents`, `cstl plugins`, the repo's `.claude/skills` and `.agents/skills`, and your own skill
@@ -73,7 +87,8 @@ show them to the user, ask once, then run those approved.
   as another user: fix the record.
 - Else not runnable (`why`): rewrite it as one plain command (no pipes or variables), or, if that cannot be done and it
   only reads, run it with your own tools. Either way, show the exact text and ask first.
-- Every command of the entry worked (`"ok":true`, output as the entry promises): set `checked: <today>`. Else leave it
+- A command with `<level>` is filled in for each target: run one target of it and ask before running the others.
+- Every command of the entry worked (for one with `<level>`, one target is enough) (`"ok":true`, output as the entry promises): set `checked: <today>`. Else leave it
   without `checked`, removing an old one, and report it. A failed command still makes `verify run` exit 0.
 
 ## 8. Done when

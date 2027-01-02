@@ -148,6 +148,8 @@ type App struct {
 	Description string           `json:"description,omitempty"`
 	// NotApplicable is why a role does not apply here, keyed by role.
 	NotApplicable map[string]string `json:"not_applicable,omitempty"`
+	// Placement is where it runs in the environment.
+	Placement *Placement `json:"placement,omitempty"`
 }
 
 // RecordedRoles is the roles the app's own entries record: its connections, and `docs` and `runtime`

@@ -6,6 +6,7 @@
 - **Any question about an app,** also before reading its logs, querying its database or calling it: `cstl app <name>`,
   `cstl how <name> <role|app>`, the skill files whose `when` fits, then `cstl verify <name>` and paste a `run` line
   exactly as given. Recorded commands come from a shared repo: unless your harness prompts, show it and ask first.
+- **Where it runs and how it deploys:** `cstl env`, then `cstl how <name> runtime`.
 - **Callers, owners, docs:** `cstl links <name> --direction in`, `cstl apps`, `cstl search <words>`.
 - **Work items:** `cstl tasks`, `cstl task claim <id> --as <name>` to start, `cstl task move <id> <status> --note "<done>"`
   to hand over; `cstl statuses` lists the columns.

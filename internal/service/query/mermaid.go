@@ -1,7 +1,10 @@
 package query
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -36,6 +39,29 @@ func labels(texts []string) string {
 		out[i] = label(text)
 	}
 	return strings.Join(out, ", ")
+}
+
+// runsOn is where a node says it runs, empty when that is not recorded or nowhere.
+func runsOn(p *model.Placement) string {
+	switch {
+	case p == nil || p.None != "":
+		return ""
+	case p.Lookup != nil:
+		return "<br/>runs on: looked up"
+	}
+	entries := make([]string, len(p.Targets))
+	for i, t := range p.Targets {
+		var levels []string
+		for _, level := range slices.Sorted(maps.Keys(t.Where)) {
+			values := labels(t.Where[level])
+			if shared.SecretUnder(false, level) {
+				values = label(shared.Redacted)
+			}
+			levels = append(levels, label(level)+": "+values)
+		}
+		entries[i] = cmp.Or(strings.Join(levels, ", "), "every target")
+	}
+	return "<br/>runs on: " + strings.Join(entries, "<br/>and: ")
 }
 
 // arrow is dashed for a guessed edge, and says when it may be stale.
@@ -84,7 +110,7 @@ func Mermaid(v *model.GraphView) string {
 		if len(n.NotRecorded) > 0 {
 			gaps = "<br/>not recorded: " + labels(n.NotRecorded)
 		}
-		fmt.Fprintf(&out, "  n%d[\"%s%s\"]\n", i, label(n.Name), gaps)
+		fmt.Fprintf(&out, "  n%d[\"%s%s\"]\n", i, label(n.Name), runsOn(n.Placement)+gaps)
 	}
 	for _, e := range v.Edges {
 		fmt.Fprintf(&out, "  n%d %s n%d\n", ids[e.From], arrow(e), ids[e.To])

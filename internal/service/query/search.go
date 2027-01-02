@@ -40,7 +40,7 @@ func (x *Index) hit(d model.SearchDoc, words []string) model.Hit {
 	switch d.Kind {
 	case "app":
 		out.Path = filepath.Join(x.ContextDir, model.AppsDir, d.Ref+model.MarkdownExt)
-	case "decision", "task":
+	case "decision", "task", "environment":
 		out.Path = filepath.Join(x.ContextDir, d.Ref)
 		if d.Kind == "task" {
 			out.ID = strings.TrimSuffix(path.Base(d.Ref), model.MarkdownExt)

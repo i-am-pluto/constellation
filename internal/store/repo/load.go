@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"constellation/internal/model"
+	"constellation/internal/shared"
 )
 
 // ReadWorkspace fails on a broken workspace.yml: guessing its lists could misfile what is written.
@@ -76,7 +78,7 @@ func Load(contextDir string) (model.Context, error) {
 		Apps:      []model.LoadedApp{}, Notes: []model.Note{}, Problems: []model.Problem{},
 	}}
 	l.loadWorkspace()
-	for _, load := range []func() error{l.loadApps, l.loadDecisions, l.loadTasks} {
+	for _, load := range []func() error{l.loadApps, l.loadDecisions, l.loadTasks, l.loadEnvironment} {
 		if err := load(); err != nil {
 			return l.ctx, err
 		}
@@ -153,6 +155,40 @@ func (l *loader) loadTasks() error {
 		}
 		return err
 	})
+}
+
+// loadEnvironment reports a broken environment.md and makes a readable one searchable.
+func (l *loader) loadEnvironment() error {
+	text, err := ReadStored(l.dir, model.EnvironmentFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	var env model.Environment
+	if err == nil {
+		env, err = ParseEnvironment(string(text))
+	}
+	if err != nil {
+		l.report(model.EnvironmentFile, err.Error())
+		return nil
+	}
+	l.ctx.Notes = append(l.ctx.Notes, model.Note{Kind: "environment", File: model.EnvironmentFile, Title: "environment", Body: env.Body + "\n" + RedactedJSON(env)})
+	return nil
+}
+
+// RedactedJSON is the value as text without its secrets. It is turned into plain maps and lists first,
+// which is what redaction walks.
+func RedactedJSON(value any) string {
+	encoded, err := json.Marshal(value)
+	var plain any
+	if err != nil || json.Unmarshal(encoded, &plain) != nil {
+		return ""
+	}
+	// The body is indexed as written; only the fields are walked here.
+	if m, ok := plain.(map[string]any); ok {
+		delete(m, "body")
+	}
+	encoded, _ = json.Marshal(shared.RedactValue(plain))
+	return string(encoded)
 }
 
 // checkColumn reports but keeps the task searchable: the column may have been removed by someone else.

@@ -55,6 +55,8 @@ type GraphNode struct {
 	// External is an app with no `repo`: its code is not the team's.
 	External    bool     `json:"external"`
 	NotRecorded []string `json:"not_recorded,omitempty"`
+	// Placement is where it runs, as the app records it.
+	Placement *Placement `json:"placement,omitempty"`
 }
 
 // GraphEdge is every link from one app to another, so that a pair is drawn once.

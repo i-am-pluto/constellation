@@ -114,11 +114,14 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	docsLeftOut := openable(&stored, dirs)
 	var docs []model.Doc
 	var deployments []map[string]any
+	var placement *model.Placement
+	var placementWarnings []string
 	switch strings.ToLower(target) {
 	case model.DocsRole:
 		docs = stored.Docs
 	case model.RuntimeRole:
 		deployments = stored.Deployments
+		placement, placementWarnings = placed(x.ContextDir, stored.Placement)
 	}
 	ws := repo.TryReadWorkspace(x.ContextDir)
 	links, err := x.links(names, ws, app, "out")
@@ -136,7 +139,7 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(connectionMatches)+len(linkMatches)+len(docs)+len(deployments) == 0 {
+	if len(connectionMatches)+len(linkMatches)+len(docs)+len(deployments) == 0 && placement == nil {
 		miss := &model.NoMatch{Found: false, App: app, Asked: target, RecordedRoles: rolesOf(stored), LinkedApps: targetsOf(links), Warnings: warnings}
 		if err := x.explain(miss, names, stored, ws); err != nil || miss.Reason != model.ReasonAppNotLinked {
 			return miss, err
@@ -151,7 +154,8 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	if docs != nil {
 		warnings = append(append(warnings, docsLeftOut...), docWarnings(stored.Repo, docs)...)
 	}
-	out := &model.How{Found: true, App: app, Asked: target, Connections: connectionMatches, Links: linkMatches, Docs: docs, Deployments: deployments,
+	warnings = append(warnings, placementWarnings...)
+	out := &model.How{Found: true, App: app, Asked: target, Connections: connectionMatches, Links: linkMatches, Docs: docs, Deployments: deployments, Placement: placement,
 		Warnings: warnings, Repos: x.citedRepoDirs(stored.Repo, evidence)}
 	if len(linkMatches) > 0 {
 		out.Coverage, err = x.coverage()

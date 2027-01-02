@@ -26,17 +26,38 @@ var elevating = []string{"sudo", "doas", "su"}
 // quote is the text as one shell word that stands for exactly itself.
 func quote(text string) string { return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'" }
 
-// recorded is the app's commands, from its connections and then its links.
-func recorded(app model.App) []model.VerifyCommand {
+// recorded is the app's commands: from its connections, then its links, each filled in for every place
+// the app runs, and last those that look the places up. One that cannot be filled in is listed as it
+// is written, with Why.
+func recorded(expand query.Expander, app model.App) []model.VerifyCommand {
 	out := []model.VerifyCommand{}
+	add := func(entry model.VerifyCommand, template string) {
+		commands, why := expand.Expand(app.Placement, template)
+		if why != "" {
+			entry.Command, entry.Why = template, why
+			out = append(out, entry)
+		}
+		for _, command := range commands {
+			entry.Command, entry.Template = command, ""
+			if command != template {
+				entry.Template = template
+			}
+			out = append(out, entry)
+		}
+	}
 	for _, c := range app.Connections {
 		for _, command := range c.ReadOnlyCommands {
-			out = append(out, model.VerifyCommand{Command: command, Role: c.Role})
+			add(model.VerifyCommand{Role: c.Role}, command)
 		}
 	}
 	for _, l := range app.Links {
 		for _, command := range l.ReadOnlyCommands {
-			out = append(out, model.VerifyCommand{Command: command, To: l.To})
+			add(model.VerifyCommand{To: l.To}, command)
+		}
+	}
+	if p := app.Placement; p != nil && p.Lookup != nil {
+		for _, command := range p.Lookup.ReadOnlyCommands {
+			out = append(out, model.VerifyCommand{Command: command, For: "placement", Why: query.LookupRefusal(command)})
 		}
 	}
 	return out
@@ -56,18 +77,20 @@ func List(x *query.Index, name, contextDir string) (out any, err error) {
 			return err
 		}
 		app, err := x.App(slug)
-		commands := recorded(app)
+		commands := recorded(query.NewExpander(x.ContextDir), app)
 		flag := ""
 		if contextDir != "" {
 			flag = " --context " + quote(contextDir)
 		}
 		for i := range commands {
 			c := &commands[i]
-			_, why := argv(c.Command)
-			if c.Runnable, c.Why = why == "", why; c.Runnable {
+			if c.Why == "" {
+				_, c.Why = argv(c.Command)
+			}
+			if c.Runnable = c.Why == ""; c.Runnable {
 				c.Run = shared.CLIName + " verify run " + quote(slug) + " " + quote(c.Command) + flag
 			}
-			c.Command = shared.RedactCommand(c.Command)
+			c.Command, c.Template = shared.RedactCommand(c.Command), shared.RedactCommand(c.Template)
 		}
 		out = &model.VerifyList{App: slug, Commands: commands}
 		return err
@@ -98,11 +121,14 @@ func Find(x *query.Index, name, command string) (found Runnable, err error) {
 		if err != nil {
 			return err
 		}
-		for _, c := range recorded(app) {
+		for _, c := range recorded(query.NewExpander(x.ContextDir), app) {
 			if c.Command != command {
 				continue
 			}
-			args, why := argv(c.Command)
+			args, why := []string(nil), c.Why
+			if why == "" {
+				args, why = argv(c.Command)
+			}
 			if why != "" {
 				return model.Errorf(model.CodeConflict, "the command cannot be run: %s", why)
 			}

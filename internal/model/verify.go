@@ -5,8 +5,12 @@ package model
 type VerifyCommand struct {
 	Command string `json:"command"`
 	// Role is set for a connection's command and To for a link's.
-	Role     string `json:"role,omitempty"`
-	To       string `json:"to,omitempty"`
+	Role string `json:"role,omitempty"`
+	To   string `json:"to,omitempty"`
+	// For is "placement" for a command that looks up where the app runs.
+	For string `json:"for,omitempty"`
+	// Template is the recorded entry this command was filled in from.
+	Template string `json:"template,omitempty"`
 	Runnable bool   `json:"runnable"`
 	Why      string `json:"why,omitempty"`
 	// Run is the `verify run` line to paste into a shell as it is: the record may hold what a shell would

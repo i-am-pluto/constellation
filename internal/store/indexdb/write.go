@@ -40,6 +40,17 @@ func searchableText(app model.App) string {
 	for _, d := range app.Deployments {
 		parts = append(parts, jsonText(shared.RedactValue(d)))
 	}
+	if p := app.Placement; p != nil {
+		parts = append(parts, p.None)
+		// Marshalled to plain maps first, which is what redaction walks.
+		var targets any
+		if encoded, err := json.Marshal(p.Targets); err == nil && json.Unmarshal(encoded, &targets) == nil {
+			parts = append(parts, jsonText(shared.RedactValue(targets)))
+		}
+		if p.Lookup != nil {
+			parts = append(parts, callText(p.Lookup.Info, p.Lookup.Auth, p.Lookup.ReadOnlyCommands))
+		}
+	}
 	parts = append(parts, app.Body)
 	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "\n")
 }

@@ -34,8 +34,19 @@ apps/orders.md
         skills:
           - { do: query, skill: tail-logs, when: reading its logs, repo: orders }
     not_applicable: { traces: no tracing }
+    placement:
+      targets:
+        - { where: { stability: [prod] }, info: "namespace shop" }
     ---
     Free text about the app.
+
+environment.md
+    ---
+    levels: [stability, cluster]
+    targets:
+      - { stability: prod, cluster: eu-1 }
+    ---
+    How deployment works here.
 
 apps/payments.md
     ---
@@ -45,11 +56,15 @@ apps/payments.md
 The file name is the app's name. A link is written in the caller's file; a connection needs role and connector.
 A loop is loops/<name>.md: frontmatter name, description, every (30m, 6h, 1d, 7d), then the prompt, where {{app}},
 {{window}} and {{previous}} are filled in. It and agents/<name>.md replace the bundled file of the same name.
-A scheduled loop may run only the app's read_only_commands as written; <window> in one becomes the time range.
+A scheduled loop may run only the app's read_only_commands; <window> in one becomes the time range, <level> each target.
 
 "auth" names an environment variable: never write a secret. "cstl roles" lists the roles, "cstl check" what is wrong.
 "cstl graph show [app]" answers who calls whom, from these links and those found in code; "--format mermaid" draws it.
 "cstl how <app> docs" and "how <app> runtime" answer from "docs" and "deployments"; a doc "path" is in the app's repo.
+"environment.md" is how the team deploys: its own "levels", the "targets" and, in "source" (info, auth), where the full
+list lives. An app's "placement" has one of "targets" (entries of "where", level to list of values; {} is every
+target), "lookup" (info, auth, read_only_commands) or "none" (why). A read-only command may hold <level>, which is
+filled in for each target the app runs on.
 "not_applicable" says why a role does not apply to the app. "cstl app" lists in "not_recorded" the expected roles that
 are neither recorded nor excused, and "owners" if none. A workspace with its own "roles" marks them "expected: true".
 "checked" on a link, connection or fact is the day it was last seen to work, as YYYY-MM-DD; "cstl app" lists in

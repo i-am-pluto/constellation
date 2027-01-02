@@ -23,6 +23,10 @@ const (
 	codeDocWithoutTarget  = "doc_without_target"
 	codePossibleSecret    = "possible_secret"
 	codeRoleAlsoRecorded  = "not_applicable_recorded"
+	codeNoEnvironment     = "no_environment"
+	codeUnknownLevel      = "unknown_level"
+	codeUnmatchedTarget   = "unmatched_target"
+	codeDuplicateTarget   = "duplicate_target"
 )
 
 // shape is the keys a map may have, each with the shape of its value; "*" stands for any other key.
@@ -51,8 +55,12 @@ var (
 	linkShape   = originShape.with(attachmentShape).with(keys("to", "type", "via", "info", "auth", "read_only_commands"))
 	// `on` says what part of the app a connection is about.
 	connectionShape = originShape.with(attachmentShape).with(keys("role", "connector", "kind", "info", "auth", "read_only_commands", "on"))
-	appShape        = keys("name", "aliases", "owners", "deployments", "repo", "path", "description", "not_applicable").with(shape{
-		"docs": keys("title", "url", "path"), "links": linkShape, "connections": connectionShape,
+	placementShape  = shape{"none": nil, "targets": keys("where", "info"), "lookup": keys("info", "auth", "read_only_commands")}
+	// The keys of a target are level names, which `environment` checks.
+	environmentShape = keys("levels", "targets").with(shape{"source": keys("info", "auth")})
+	appShape         = keys("name", "aliases", "owners", "deployments", "repo", "path", "description", "not_applicable").with(shape{
+		"placement": placementShape,
+		"docs":      keys("title", "url", "path"), "links": linkShape, "connections": connectionShape,
 		"facts": originShape.with(keys("fact")),
 	})
 	workspaceShape = keys("team", "parties").with(shape{
@@ -219,6 +227,65 @@ func (f *findings) apps(ctx model.Context) {
 	}
 }
 
+// environment reports what in environment.md, or in a placement, selects nothing or not what was meant.
+func (f *findings) environment(contextDir string, apps []model.LoadedApp) {
+	env, err := ReadEnvironment(contextDir)
+	// A broken file is already a problem.
+	if err != nil {
+		return
+	}
+	if env == nil {
+		for _, app := range apps {
+			if app.Placement != nil && len(app.Placement.Targets) > 0 {
+				f.add(codeNoEnvironment, app.File, "placement.targets", "there is no "+model.EnvironmentFile+" to select from")
+			}
+		}
+		return
+	}
+	seen := map[string]bool{}
+	for i, target := range env.Targets {
+		field := fmt.Sprintf("targets[%d]", i)
+		for _, level := range slices.Sorted(maps.Keys(target)) {
+			if !slices.Contains(env.Levels, level) {
+				f.add(codeUnknownLevel, model.EnvironmentFile, field+"."+level, "not one of levels")
+			}
+		}
+		if key := fmt.Sprintf("%q", target); seen[key] {
+			f.add(codeDuplicateTarget, model.EnvironmentFile, field, "repeats an earlier target")
+		} else {
+			seen[key] = true
+		}
+	}
+	for _, app := range apps {
+		if app.Placement == nil || len(app.Placement.Targets) == 0 {
+			continue
+		}
+		if len(env.Targets) == 0 {
+			f.add(codeUnmatchedTarget, app.File, "placement.targets", model.EnvironmentFile+" lists no targets; list them or use lookup")
+			continue
+		}
+		for i, entry := range app.Placement.Targets {
+			before := len(f.problems)
+			for _, level := range slices.Sorted(maps.Keys(entry.Where)) {
+				field := fmt.Sprintf("placement.targets[%d].where.%s", i, level)
+				if !slices.Contains(env.Levels, level) {
+					f.add(codeUnknownLevel, app.File, field, "not one of the levels, so nothing is selected")
+					continue
+				}
+				for j, value := range entry.Where[level] {
+					if !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return t[level] == value }) {
+						f.add(codeUnmatchedTarget, app.File, fmt.Sprintf("%s[%d]", field, j), "no target has this value")
+					}
+				}
+			}
+			// Values that each exist need not exist together.
+			if len(f.problems) == before && !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return env.Selects(entry.Where, t) }) {
+				f.add(codeUnmatchedTarget, app.File, fmt.Sprintf("placement.targets[%d].where", i), "no target has all of these")
+			}
+		}
+	}
+}
+
 // connectorApps: the app a connector names counts as linked, so it has to exist.
 func (f *findings) connectorApps(ctx model.Context) {
 	owners := names(ctx.Apps)
@@ -236,9 +303,11 @@ func ContentProblems(contextDir string, ctx model.Context) ([]model.Problem, err
 	if !workspaceBroken(ctx) {
 		f.apps(ctx)
 		f.connectorApps(ctx)
+		f.environment(contextDir, ctx.Apps)
 		f.freshness(RepoDirs(contextDir), ctx.Apps)
 	}
 	f.file(contextDir, model.WorkspaceFile, workspaceShape)
+	f.file(contextDir, model.EnvironmentFile, environmentShape)
 	for _, subdir := range model.ContextSubdirs {
 		// A linked directory is already a problem.
 		files, err := ListContextMarkdown(contextDir, subdir)

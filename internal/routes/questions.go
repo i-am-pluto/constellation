@@ -31,7 +31,9 @@ func questionCommands() []Command {
 					return x.How(a[0], a[1])
 				})
 			}},
-		{Name: "search", Group: "Look up", synopsis: "<words...>", Summary: "search apps, decisions, tasks, skills, agents and plugins",
+		{Name: "env", Group: "Look up", Summary: "how the team's deployments are laid out: levels, targets and where to ask",
+			flags: contextOnly, Run: func(_ []string, f Flags) error { return answer(f, (*query.Index).Environment) }},
+		{Name: "search", Group: "Look up", synopsis: "<words...>", Summary: "search apps, the environment, decisions, tasks, skills, agents and plugins",
 			min: 1, max: -1, flags: contextOnly,
 			Run: func(words []string, f Flags) error {
 				return answer(f, func(x *query.Index) (model.SearchAnswer, error) { return x.Search(strings.Join(words, " ")) })

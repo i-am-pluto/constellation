@@ -3,6 +3,7 @@
 package loop
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -23,6 +24,8 @@ var (
 const (
 	windowMark   = "<window>"
 	previousMark = "{{previous}}"
+	// maxAllowed keeps the rules and the prompt of a run within what a harness takes.
+	maxAllowed = 200
 )
 
 // refusal says why a recorded command cannot be allowed, "" when it can. A rule matches the command
@@ -85,11 +88,36 @@ func resolveApp(x *query.Index, asked string) (model.AppView, error) {
 	return appView(x, name)
 }
 
+// recordedCommand is a command of an app, filled in for one place it runs, or as written with why it
+// could not be.
+type recordedCommand struct {
+	text, why string
+	// role is set for a command of the app's own connections.
+	role string
+}
+
 // commandsOf is the recorded commands of the app, what it links to and what its dependencies show.
-func commandsOf(x *query.Index, app model.AppView) ([]string, error) {
-	var commands []string
-	for _, m := range slices.Concat(app.Connections, app.Links) {
-		commands = append(commands, m.ReadOnlyCommands...)
+// Each is filled in from the placement of the app that records it.
+func commandsOf(x *query.Index, app model.AppView, window string) ([]recordedCommand, error) {
+	var commands []recordedCommand
+	expand := query.NewExpander(x.ContextDir)
+	add := func(owner model.AppView, role string, written []string) {
+		for _, template := range written {
+			template = strings.ReplaceAll(template, windowMark, window)
+			expanded, why := expand.Expand(owner.Placement, template)
+			if why != "" {
+				commands = append(commands, recordedCommand{text: template, why: why, role: role})
+			}
+			for _, command := range expanded {
+				commands = append(commands, recordedCommand{text: strings.TrimSpace(command), role: role})
+			}
+		}
+	}
+	for _, c := range app.Connections {
+		add(app, c.Role, c.ReadOnlyCommands)
+	}
+	for _, l := range app.Links {
+		add(app, "", l.ReadOnlyCommands)
 	}
 	for _, link := range app.Links {
 		dependency, err := appView(x, link.To)
@@ -102,7 +130,7 @@ func commandsOf(x *query.Index, app model.AppView) ([]string, error) {
 		}
 		for _, c := range dependency.Connections {
 			if slices.Contains(dependencyRoles, c.Role) {
-				commands = append(commands, c.ReadOnlyCommands...)
+				add(dependency, "", c.ReadOnlyCommands)
 			}
 		}
 	}
@@ -112,31 +140,35 @@ func commandsOf(x *query.Index, app model.AppView) ([]string, error) {
 // Plan is the prompt and the commands of a loop for an app, as they would be now.
 func Plan(x *query.Index, loop model.Loop, app model.AppView, window string) (model.LoopPlan, error) {
 	var plan model.LoopPlan
-	commands, err := commandsOf(x, app)
+	commands, err := commandsOf(x, app, window)
 	if err != nil {
 		return plan, err
 	}
+	readable := map[string]bool{}
 	for _, command := range commands {
-		command = strings.TrimSpace(strings.ReplaceAll(command, windowMark, window))
-		why := refusal(command)
+		why := command.why
+		if why == "" {
+			why = refusal(command.text)
+		}
+		listed := slices.Contains(plan.Allow, command.text)
+		if why == "" && !listed && len(plan.Allow) == maxAllowed {
+			why = fmt.Sprintf("a run is allowed at most %d commands", maxAllowed)
+		}
 		switch {
 		case why != "":
-			skipped := model.SkippedCommand{Command: shared.RedactCommand(command), Why: why}
+			skipped := model.SkippedCommand{Command: shared.RedactCommand(command.text), Why: why}
 			if !slices.Contains(plan.Skipped, skipped) {
 				plan.Skipped = append(plan.Skipped, skipped)
 			}
-		case command != "" && !slices.Contains(plan.Allow, command):
-			plan.Allow = append(plan.Allow, command)
+		case command.text != "":
+			readable[command.role] = true
+			if !listed {
+				plan.Allow = append(plan.Allow, command.text)
+			}
 		}
 	}
 	for _, role := range healthRoles {
-		readable := slices.ContainsFunc(app.Connections, func(c model.Match) bool {
-			return c.Role == role && slices.ContainsFunc(c.ReadOnlyCommands, func(command string) bool {
-				command = strings.TrimSpace(strings.ReplaceAll(command, windowMark, window))
-				return command != "" && refusal(command) == ""
-			})
-		})
-		if !readable {
+		if !readable[role] {
 			plan.Blind = append(plan.Blind, role)
 		}
 	}

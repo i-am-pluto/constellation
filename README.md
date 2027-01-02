@@ -27,13 +27,13 @@ before writing, and after a task it records what was hard to work out:
 hosts and clusters it reached, the commands that ran a job or triggered a workflow (as skills), new calls between
 apps, decisions and tasks. `learn` builds the context from work you already did (agent sessions, shell and git
 history); it asks before reading them and before writing. The skill also takes `init` (rewrite the block), `onboard`,
-`update`, `agents` and `loop`:
+`update`, `env`, `agents` and `loop`:
 `/cstl onboard` in Claude Code, `$cstl onboard` in Codex, `/skill:cstl onboard` in omp and pi.
 `sh <skills directory>/cstl/init.sh --remove <agent>` takes the block out.
 
 After onboarding an app it asks whether to install the [bundled agents](#agents-and-plugins) and to schedule a
 [health report](#loops). Claude Code and omp also get `/cstl:feature`, `/cstl:bugfix`, `/cstl:decide`,
-`/cstl:agents` and `/cstl:loop`.
+`/cstl:agents`, `/cstl:env` and `/cstl:loop`.
 
 ## Requirements
 
@@ -80,7 +80,7 @@ changes the team's roles and columns, runs the graph binary or a command the con
       "Bash(cstl here:*)", "Bash(cstl apps:*)", "Bash(cstl app:*)", "Bash(cstl links:*)", "Bash(cstl how:*)",
       "Bash(cstl search:*)", "Bash(cstl tasks:*)", "Bash(cstl task:*)", "Bash(cstl statuses:*)",
       "Bash(cstl roles:*)", "Bash(cstl skills:*)", "Bash(cstl agents:*)", "Bash(cstl plugins:*)",
-      "Bash(cstl loops:*)", "Bash(cstl loop show:*)",
+      "Bash(cstl loops:*)", "Bash(cstl loop show:*)", "Bash(cstl env:*)",
       "Bash(cstl check:*)", "Bash(cstl reindex:*)", "Bash(cstl graph status:*)", "Bash(cstl graph show:*)", "Bash(cstl version:*)",
       "Bash(cstl help:*)"
     ],
@@ -109,14 +109,15 @@ placeholders (`<your token>`) and keys that only name a secret (`token_env`, `se
 
 Every command prints one compact JSON value and takes no input; the exception is `graph show --format mermaid`. Empty lists and maps are left out, except the list
 that was asked for (`apps`, `tasks`, `hits`, `problems`, ...). `cstl version` answers
-`{"version":"2.2.1","schema":3}`; the schema changes when an answer or a file format does.
+`{"version":"2.2.1","schema":4}`; the schema changes when an answer or a file format does.
 
 A question that found nothing is not an error: it exits 0 with `{"found":false}` and a `reason`:
 
 | `reason` | Means |
 |---|---|
 | `unknown_app` | no app has this name or alias; see `suggestions`, or `apps` when nothing is close |
-| `file_broken` | the app's `file` cannot be read or parsed; `cstl check` says why |
+| `file_broken` | the app's `file`, or `environment.md`, cannot be read or parsed; `cstl check` says why |
+| `no_environment` | there is no `environment.md`; write it at `file` |
 | `role_not_recorded` | nobody wrote it down: look in `app_dir`, then add it to `record_in`. `recorded_for` lists apps that have the role, also by their `docs` or `deployments` |
 | `not_applicable` | the app says the role does not apply to it; `why` says why |
 | `app_not_linked` | both exist and no link between them is recorded |
@@ -143,14 +144,14 @@ A command that fails prints `{"error":{"code","message","retryable","suggestions
 `<name>` may be `.` for the app of the current directory; a linked git worktree counts as its main checkout.
 `how` answers with `connections` and `links`; a link says `found_in` `context` or `code`, and a skill, agent or plugin
 says `listed_on` `app`, `connector` or `role`. `status` appears there only when it is not `current`, and `confidence`
-when it was recorded. `how <app> docs` also gives the app's `docs`, and `how <app> runtime` its `deployments`.
+when it was recorded. `how <app> docs` also gives the app's `docs`, and `how <app> runtime` its `deployments` and `placement`.
 `app` also lists in `not_recorded` the [expected roles](#connection-roles) that are neither recorded nor marked
 `not_applicable` (a `stale` or `disputed` connection does not count), and `owners` when none is recorded. In
 `unchecked` it lists the expected roles with a connection that has `read_only_commands` and no `checked` date.
 `app` gives links and connections as `how` does; `app --full` adds the text of the app's file, and without it
 `has_body` says there is some. Doc paths are absolute; they stay relative when the app names no repo, or when no
 directory is found for it, which `warnings` says. A doc path that `check` would refuse, because it is absolute,
-leaves the repo or goes through a link, is left out, and `warnings` says so. `search` also looks through skills, agents and plugins, and in an app through `auth`,
+leaves the repo or goes through a link, is left out, and `warnings` says so. `search` also looks through the environment, placements, skills, agents and plugins, and in an app through `auth`,
 `read_only_commands` and `deployments`; it gives each hit's `path` (and a task's `id`), and says `truncated` when
 more than 20 matched.
 
@@ -199,8 +200,9 @@ cstl verify orders                                            # runs nothing
 cstl verify run 'orders' 'kubectl --context prod -n shop get pods'
 ```
 
-`verify <app>` lists the `read_only_commands` of the app's connections (`role`) and links (`to`), each `runnable` or
-with `why` not:
+`verify <app>` lists the `read_only_commands` of the app's connections (`role`), links (`to`) and placement lookup
+(`"for":"placement"`), each `runnable` or with `why` not. One with `<level>` is listed filled in, with the entry it
+came from in `template` (see [Environment and placement](#environment-and-placement)):
 
 ```json
 {"app":"orders","commands":[{"command":"kubectl --context prod -n shop get pods","role":"runtime","runnable":true,"run":"cstl verify run 'orders' 'kubectl --context prod -n shop get pods'"}]}
@@ -417,6 +419,48 @@ cstl role detach logs reading-logs
 `cstl roles` lists each role's skills with their paths, and `cstl how <app> <role>` adds them after the skills of
 the connection and of its connector (`"listed_on":"role"`).
 
+## Environment and placement
+
+`environment.md`, at the root of the context repo, says how the team's deployments are laid out. The levels are the
+team's own:
+
+```markdown
+---
+levels: [stability, region, cell, cluster]
+targets:
+  - { stability: prod, region: eu, cell: eu-1, cluster: k8s-eu-1a }
+source: { info: "how to ask the inventory for the full list", auth: env:INVENTORY_TOKEN }
+---
+How deployment and rollout work here.
+```
+
+Only `levels` is required (names matching `^[a-z][a-z0-9_-]*$`, not `window`). Target values are text: quote numbers.
+`/cstl env` sets it up, and `cstl env` prints it. Each app then says where it runs, with one of:
+
+```yaml
+placement:
+  targets:
+    - { where: { stability: [prod], cluster: [k8s-eu-1a] }, info: "namespace shop" }
+# placement: { lookup: { info: "app orders-svc in the inventory", read_only_commands: ["..."] } }
+# placement: { none: "runs on a laptop" }
+```
+
+Levels in `where` combine with AND, values with OR; `{}` is every target. An undeclared level, or a target without
+the level, matches nothing. `cstl how <app> runtime` answers with the targets each entry selects, and `cstl graph show`
+has each node's placement (Mermaid writes it in the node). How to deploy stays on the `runtime` connection.
+
+A `read_only_commands` entry may hold `<level>`, as in `kubectl --context <cluster> get pods`. It stands for one
+command for each distinct value among the targets the recording app runs on; `cstl verify` lists them and
+`verify run` takes them byte for byte. Loops use the same list. An entry is listed with the reason, and not run, when
+the app has no listed placement or matching target, a target lacks the level, a value is not letters, digits, `.`,
+`_` and `-`, the placeholder comes right after the dashes of a flag, the command does not start with a plain program
+name (an assignment, a wrapper such as `env` or `timeout`, or a shell) or holds `$`, a backslash or a backquote, there would be more than 50 commands, or
+`environment.md` cannot be read. An app with a placement also has any other `<name>` but `<window>` refused, so a
+misspelled level never runs as text. A loop allows at most 200 commands. A `lookup` command is listed with
+`"for":"placement"` and is not filled in. `environment.md` and `placement` decide what runs: review them like code.
+
+cstl 2.2.1 and older report `placement` as an unknown key, so upgrade everyone before committing one.
+
 ## Code graph
 
 List each app's repository in `workspace.yml`, then index:
@@ -532,6 +576,10 @@ connection or a `not_applicable` key) or column, and these, each with a `code`. 
 | `possible_secret` | text that looks like a secret |
 | `missing_evidence` | cited evidence whose `path` is no regular file of the repo, leaves it or goes through a link |
 | `stale_evidence` | the cited `line` is past the end of the file, or `text` is not on it; says where the text moved |
+| `no_environment` | an app selects targets and there is no `environment.md` |
+| `unknown_level` | a target or `where` names a level that `levels` does not |
+| `unmatched_target` | a `where` value no target has, or targets selected where none are listed |
+| `duplicate_target` | a target listed twice |
 | `missing_doc` | a doc `path` that is not in the app's repo, is absolute, leaves it or goes through a link |
 
 Evidence is checked only for repos that are on this machine, and files over 2 MiB are not read. The file's contents

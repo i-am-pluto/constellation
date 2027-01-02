@@ -83,7 +83,7 @@ func (d doubts) nodes(named []string, edges []model.GraphEdge, roles []model.Rol
 	for _, name := range slices.Sorted(maps.Keys(names)) {
 		n := model.GraphNode{Name: name}
 		if app, ok := d.apps[name]; ok {
-			n.External, n.NotRecorded = app.Repo == "", Gaps(app, roles)
+			n.External, n.NotRecorded, n.Placement = app.Repo == "", Gaps(app, roles), app.Placement
 		} else {
 			n.Missing = true
 		}

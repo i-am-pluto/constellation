@@ -15,7 +15,7 @@ import (
 
 // readCommands is the part of cstl a run may use besides the recorded commands.
 var (
-	readCommands = []string{"here", "app", "roles", "how", "links", "tasks"}
+	readCommands = []string{"here", "app", "roles", "how", "links", "tasks", "env"}
 	// writeCommands are denied outright: the user's own rules may allow them, and a run changes nothing.
 	writeCommands = []string{"task", "install", "init", "role", "status", "graph index", "loop", "upgrade"}
 )

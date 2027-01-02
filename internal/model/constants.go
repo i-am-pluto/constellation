@@ -7,7 +7,7 @@ import (
 // Version is the release of the program; Schema changes when an answer or a file format does.
 const (
 	Version = "2.2.1"
-	Schema  = 3
+	Schema  = 4
 )
 
 const (
@@ -20,13 +20,15 @@ const (
 	// EmptyWorkspace is what `init` writes.
 	EmptyWorkspace = "repos: {}\n"
 	AppsDir        = "apps"
-	DecisionsDir   = "decisions"
-	TasksDir       = "tasks"
-	MarkdownExt    = ".md"
-	SkillsDir      = "skills"
-	SkillFile      = "SKILL.md"
-	AgentsDir      = "agents"
-	PluginsDir     = "plugins"
+	// EnvironmentFile says how the team's deployments are laid out; an app's `placement` refers to it.
+	EnvironmentFile = "environment.md"
+	DecisionsDir    = "decisions"
+	TasksDir        = "tasks"
+	MarkdownExt     = ".md"
+	SkillsDir       = "skills"
+	SkillFile       = "SKILL.md"
+	AgentsDir       = "agents"
+	PluginsDir      = "plugins"
 	// PluginManifest makes a folder under `plugins/` a plugin stored here; `plugin.yml` one published elsewhere.
 	PluginManifest      = ".claude-plugin/plugin.json"
 	PublishedPluginFile = "plugin.yml"

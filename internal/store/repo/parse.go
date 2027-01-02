@@ -174,6 +174,7 @@ func ParseApp(file, text string) (app model.App, err error) {
 		Owners:        readList(raw["owners"], "owners", readString),
 		Docs:          readList(raw["docs"], "docs", parseDoc),
 		Deployments:   readList(raw["deployments"], "deployments", parseDeployment),
+		Placement:     parsePlacement(raw["placement"]),
 		Links:         readList(raw["links"], "links", parseLink),
 		Connections:   readList(raw["connections"], "connections", parseConnection),
 		Facts:         readList(raw["facts"], "facts", parseFact),

@@ -8,8 +8,9 @@ description: Use for cstl, the team's record of apps, owners and who calls whom.
 The context repo is markdown in git. Its directory is `context` in `cstl here`. You read it with `cstl` and write it
 by editing its files. `cstl help` lists commands; `cstl help files` shows the file formats.
 
-Arguments: `init`, `onboard`, `learn`, `update`, `agents`, `loop`, `upgrade`. With none, pick what the request needs.
+Arguments: `init`, `env`, `onboard`, `learn`, `update`, `agents`, `loop`, `upgrade`. With none, pick what the request needs.
 
+- `env` (how the team's deployments are laid out, once for all apps): read `env.md` in this skill's directory.
 - `onboard`: read `onboard.md` in this skill's directory and follow it. Only after the user agreed.
 - `learn`: read `learn.md` in this skill's directory and follow it.
 - `agents` (install the bundled agents) and `loop` (health reports and other scheduled runs): read `setup.md` in this
@@ -44,6 +45,8 @@ an existing entry was wrong.
 | the steps of a job, or a diagnosis that will be repeated | `skills/<name>/SKILL.md`, listed on that connection |
 | symptom, cause and fix of an incident | a `fact` on the app at fault |
 | owner, description, runbook or doc | the app file |
+| where an app runs | `placement` in the app file |
+| a level, target or how rollout works | `environment.md` (see `env.md`) |
 | why something was designed this way | `decisions/<date>-<topic>.md` |
 | work left to do | `cstl task add "<title>" --app <name> --body "<context>"` |
 | anything else true and useful | `facts` in the app file |
@@ -91,5 +94,5 @@ under `name` and `description` frontmatter.
 
 The context repo may be shared. If it has a remote, `git -C <context> pull --ff-only` before editing. After
 `cstl check` reports nothing in the files you changed, commit only those files. Push only when the user asks; say when
-commits are unpushed. `skills/`, `agents/` and `plugins/` run on teammates' machines: tell the user about any change
-there.
+commits are unpushed. `skills/`, `agents/`, `plugins/`, `environment.md` and `placement` decide what runs on teammates'
+machines: tell the user about any change there.

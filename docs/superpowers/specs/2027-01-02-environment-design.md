@@ -22,56 +22,68 @@ A graph per environment.
 ```markdown
 ---
 levels: [stability, region, cell, cluster]   # any names, any depth
-order: { stability: [canary, beta, prod] }   # rollout order, optional
-targets:                                     # optional when `source` answers
+targets:                                     # optional when the list lives elsewhere
   - { stability: prod, region: eu, cell: eu-1, cluster: k8s-eu-1a }
 source:                                      # optional: where the full list lives
   info: how to ask the inventory or CD system
   auth: env:INVENTORY_TOKEN
-  read_only_commands: ["..."]
 ---
-How deployment works here, in prose.
+How deployment works here, rollout order included, in prose.
 ```
 
-Only `levels` is required. A target names a value for some or all levels. Setup is `/cstl env`, run once and
-again to change it: detect (Argo CD, Helm values, CI deploy matrix, Terraform; kubeconfig context names only with
-permission), preview with sources, ask for gaps, write after approval. `cstl env` prints it.
+Only `levels` is required: distinct names matching `^[a-z][a-z0-9_-]*$`, `window` excluded. Target values are text
+(quote numbers). A target may leave levels out. `source` has no commands: it belongs to no app, so `verify` could
+not run them. Setup is `/cstl env`: detect (Argo CD, Helm values, CI deploy matrix, Terraform; kubeconfig context
+names only with permission), preview with sources, ask for gaps, write after approval. `cstl env` prints it.
 
 ## App: `placement` in `apps/<name>.md`
 
-Each app uses what fits it:
+Exactly one of:
 
 ```yaml
 placement:                       # listed
   targets:
-    - { where: { stability: [prod], cluster: [k8s-eu-1a] }, info: "namespace shop, deployed by Argo CD" }
-# or
+    - { where: { stability: [prod], cluster: [k8s-eu-1a] }, info: "namespace shop" }
 placement:                       # looked up
   lookup: { info: "app orders-svc in the inventory", read_only_commands: ["..."] }
-# or
 placement: { none: "runs on a laptop" }
 ```
 
-`where` matches targets: levels are combined with AND, values of a level with OR, and a level left out matches
-all. How to deploy and roll back stays on the `runtime` connection and its skills.
+`where` is required; each value is a non-empty list. Levels combine with AND, values with OR. `where: {}` is every
+target. A level the environment does not declare, or a target without the named level, matches nothing, so a typo
+never widens. Placement says where; how to deploy stays on the `runtime` connection. It does not close the
+`runtime` gap.
 
-App onboarding gets one step: if `environment.md` exists, detect this app's placement, preview it, ask for gaps. If
-it does not, say so, offer `/cstl env`, and continue without placement. Onboarding never edits the environment; a
-target that is missing there is reported.
+App onboarding gets one step: with an `environment.md`, detect this app's placement, preview, ask for gaps.
+Without one, offer `/cstl env` and continue. Onboarding of an app does not edit the environment.
 
 ## Answers
 
-- `cstl how <app> runtime`: adds the matched targets, or the lookup.
-- `cstl graph show`: each node carries its placement. The Mermaid output is unchanged.
-- `cstl check`: unknown level, `where` that matches no listed target, unknown key, secret.
-- Existing context repos work unchanged. `deployments` stays. The schema version goes to 4.
+- `cstl how <app> runtime`: adds placement, each entry with the targets it matched.
+- `cstl graph show`: each node carries its placement; Mermaid writes it in the node.
+- `cstl search` finds the environment and placements.
+- `cstl check`: unreadable file, unknown key, secret, undeclared level, repeated target, a `where` value that no
+  target has, placement targets without listed targets.
+- `environment.md` is part of the index fingerprint. Schema 4. `deployments` stays. cstl 2.2.1 reports `placement`
+  as an unknown key, so a team upgrades before committing one.
 
 ## Commands per target
 
-A `read_only_commands` entry may hold `{cluster}` or any other level name in braces. `cstl verify <app>` lists one
-expanded command per matched target, and `verify run` accepts only those, byte for byte. Values come only from
-listed targets and must match `^[A-Za-z0-9][A-Za-z0-9._-]*$`, so a value cannot add an argument or a flag. Looked-up
-values are not substituted. A scheduled loop copies the expanded list when it is scheduled.
+A `read_only_commands` entry may hold `<level>` for a declared level. All other text is literal, braces included;
+only an app that has a placement also has any other `<name>` but `<window>` refused, so a typo never runs as text.
+It expands once per distinct combination of the levels it uses, over the targets that the recording app's placement
+matches (a dependency's commands use the dependency's placement). `verify`, `verify run` and loops share this one
+expansion, and the expanded text passes the same checks as any recorded command; `verify run` takes it byte for
+byte. `app` and `how` show the entry as written.
+
+An entry is listed once as not runnable, with the reason, and skipped by loops, when: there is no listed placement
+or matching target; a target lacks a used level; a value does not match `^[A-Za-z0-9][A-Za-z0-9._-]*$` (so it
+cannot add an argument or break quoting); a placeholder is right after a word's leading dashes; the command with a
+placeholder does not start with a plain program name (an assignment, a wrapper or a shell) or holds `$`, a backslash
+or a backquote; it would expand to more than 50 commands; or `environment.md` cannot be read. A loop allows at most 200
+commands and lists the rest as skipped. `lookup` commands are listed by `verify` (`"for":"placement"`), are not
+expanded and are not used by loops. `checked` on a templated entry means it worked on at least one target.
+`environment.md` now affects what runs for every app: review it like code.
 
 ## Approaches
 
@@ -83,7 +95,3 @@ values are not substituted. A scheduled loop copies the expanded list when it is
 
 C: teams differ and apps differ within a team. Nesting this under a Kubernetes connection was rejected: the levels
 sit above clusters, are shared by all apps, and need not be Kubernetes.
-
-## Left to the builder
-
-Go types, index storage, problem codes, wording of `env.md` and of the `onboard.md` step.
