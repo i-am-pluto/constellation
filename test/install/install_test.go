@@ -132,7 +132,7 @@ func TestInstallClonesASharedContextAndKeepsIt(t *testing.T) {
 // The one-liner: the script on stdin, outside a checkout, taking a release instead of building.
 func TestPipedInstallTakesTheLatestRelease(t *testing.T) {
 	tagged := t.TempDir()
-	for _, name := range []string{"SKILL.md", "init.sh", "instructions.md", "onboard.md", "learn.md"} {
+	for _, name := range []string{"SKILL.md", "init.sh", "instructions.md", "onboard.md", "learn.md", "setup.md", "commands/loop.md"} {
 		write(t, filepath.Join(tagged, "plugin/cstl", name), read(t, filepath.Join(root, "plugin/cstl", name)))
 	}
 	for _, args := range [][]string{{"init", "-q"}, {"add", "."},
@@ -153,30 +153,43 @@ func TestPipedInstallTakesTheLatestRelease(t *testing.T) {
 	sum := sha256.Sum256([]byte(read(t, binary)))
 	sums := filepath.Join(releases, "v10.0.0/SHA256SUMS")
 
-	pipe := func() (string, string, error) {
+	// run pipes a script into sh from dir, or from the new home.
+	run := func(script, dir string) (string, string, error) {
 		home, env := sandbox(t)
-		script, err := os.Open(filepath.Join(root, "install.sh"))
-		if err != nil {
-			t.Fatal(err)
+		if dir == "" {
+			dir = home
 		}
-		defer script.Close()
-		cmd := exec.Command("sh", "-s", "--", "--for", "codex")
-		cmd.Stdin, cmd.Dir = script, home
+		cmd := exec.Command("sh", "-s", "--", "--for", "claude,codex,omp")
+		cmd.Stdin, cmd.Dir = strings.NewReader(script), dir
 		cmd.Env = append(env, "CSTL_REPO_URL=file://"+tagged, "CSTL_RELEASE_URL=file://"+releases)
 		out, err := cmd.CombinedOutput()
 		return home, string(out), err
 	}
+	latest := read(t, filepath.Join(root, "install.sh"))
+	pipe := func() (string, string, error) { return run(latest, "") }
 
 	write(t, sums, fmt.Sprintf("%x  %s\n", sum, name))
 	home, out, err := pipe()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	for _, file := range []string{"SKILL.md", "onboard.md", "learn.md"} {
+	for _, file := range []string{"SKILL.md", "onboard.md", "learn.md", "setup.md"} {
 		read(t, filepath.Join(home, ".codex/skills/cstl", file))
+	}
+	for _, file := range []string{".claude/commands/cstl/loop.md", ".omp/agent/commands/cstl:loop.md"} {
+		read(t, filepath.Join(home, file))
 	}
 	if out, err := exec.Command(filepath.Join(home, ".local/bin/cstl"), "version").Output(); err != nil {
 		t.Errorf("installed binary: %v %s", err, out)
+	}
+
+	// The published script keeps to its release when a newer tag appears, also when run inside a checkout.
+	if out, err := exec.Command("git", "-C", tagged, "tag", "v11.0.0").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	published := strings.Replace(latest, "\npinned=\n", "\npinned=v10.0.0\n", 1)
+	if _, out, err := run(published, root); err != nil || !strings.Contains(out, "downloading cstl v10.0.0") {
+		t.Errorf("published script: %v: %s", err, out)
 	}
 
 	write(t, sums, fmt.Sprintf("%x  %s\n", sha256.Sum256(nil), name))

@@ -7,21 +7,26 @@ use it; so can you.
 ## Quick start
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/i-am-pluto/constellation/main/install.sh | sh
+curl -fsSL https://github.com/i-am-pluto/constellation/releases/latest/download/install.sh | sh
 ```
 
-It downloads the latest `cstl` release into `~/.local/bin`, sets up the context repo (`~/cstl-context`, or `--context <dir|git-url>` for a
+It is the script of the latest release, not of `main`: it downloads that release's `cstl` into `~/.local/bin`, sets up the context repo (`~/cstl-context`, or `--context <dir|git-url>` for a
 team's), and for each coding agent you choose (`--for claude,codex,omp,pi|all`) adds the `cstl` skill and a short
-block to its `CLAUDE.md` or `AGENTS.md`. It needs git and curl. Run it again to update.
+block to its `CLAUDE.md` or `AGENTS.md`. It needs git and curl. Run it again to update. For one release and no other, take its script from
+`releases/download/<tag>/install.sh`.
 
 Then open a repo in your agent. It offers to onboard the repo, shows what it would record, and what it could not find,
 before writing, and after a task it records what was hard to work out:
 hosts and clusters it reached, the commands that ran a job or triggered a workflow (as skills), new calls between
 apps, decisions and tasks. `learn` builds the context from work you already did (agent sessions, shell and git
-history); it asks before reading them and before writing. The skill also takes `init` (rewrite the block), `onboard`
-and `update`:
+history); it asks before reading them and before writing. The skill also takes `init` (rewrite the block), `onboard`,
+`update`, `agents` and `loop`:
 `/cstl onboard` in Claude Code, `$cstl onboard` in Codex, `/skill:cstl onboard` in omp and pi.
 `sh <skills directory>/cstl/init.sh --remove <agent>` takes the block out.
+
+After onboarding an app it asks whether to install the [bundled agents](#agents-and-plugins) and to schedule a
+[health report](#loops). Claude Code and omp also get `/cstl:feature`, `/cstl:bugfix`, `/cstl:decide`,
+`/cstl:agents` and `/cstl:loop`.
 
 ## Requirements
 
@@ -66,12 +71,14 @@ changes the team's roles and columns, runs the graph binary or a command the con
       "Bash(cstl here:*)", "Bash(cstl apps:*)", "Bash(cstl app:*)", "Bash(cstl links:*)", "Bash(cstl how:*)",
       "Bash(cstl search:*)", "Bash(cstl tasks:*)", "Bash(cstl task:*)", "Bash(cstl statuses:*)",
       "Bash(cstl roles:*)", "Bash(cstl skills:*)", "Bash(cstl agents:*)", "Bash(cstl plugins:*)",
+      "Bash(cstl loops:*)", "Bash(cstl loop show:*)",
       "Bash(cstl check:*)", "Bash(cstl reindex:*)", "Bash(cstl graph status:*)", "Bash(cstl graph show:*)", "Bash(cstl version:*)",
       "Bash(cstl help:*)"
     ],
     "ask": [
       "Bash(cstl install:*)", "Bash(cstl init:*)", "Bash(cstl role:*)", "Bash(cstl status:*)",
-      "Bash(cstl graph index:*)", "Bash(cstl learn scan:*)", "Bash(cstl verify run:*)"
+      "Bash(cstl graph index:*)", "Bash(cstl learn scan:*)", "Bash(cstl verify run:*)", "Bash(cstl loop run:*)",
+      "Bash(cstl loop schedule:*)", "Bash(cstl loop unschedule:*)"
     ]
   }
 }
@@ -93,7 +100,7 @@ placeholders (`<your token>`) and keys that only name a secret (`token_env`, `se
 
 Every command prints one compact JSON value and takes no input; the exception is `graph show --format mermaid`. Empty lists and maps are left out, except the list
 that was asked for (`apps`, `tasks`, `hits`, `problems`, ...). `cstl version` answers
-`{"version":"2.0.0","schema":3}`; the schema changes when an answer or a file format does.
+`{"version":"2.1.0","schema":3}`; the schema changes when an answer or a file format does.
 
 A question that found nothing is not an error: it exits 0 with `{"found":false}` and a `reason`:
 
@@ -241,6 +248,9 @@ connectors:
 
 ## Agents and plugins
 
+cstl ships five agents: `architect` and `investigator` (read-only), `implementer`, `tester` (tests only) and
+`reviewer` (read-only, on Opus). An `agents/<name>.md` of the same name in the context repo replaces the bundled one.
+
 Agents and plugins live in the context repo beside skills:
 
 | Path | Holds |
@@ -267,6 +277,33 @@ confirmations.
 
 That is third-party code, chosen by whoever can push to the context repo: leave `cstl install` on your agent's
 permission prompt, and review changes to `skills/`, `agents/` and `plugins/` like code.
+
+## Loops
+
+A loop is a prompt run again and again against one app. The bundled `health` loop reads the app's logs, metrics,
+alerts, runtime, comms, cost and dependencies and reports what is failing and what is silently falling back, compared
+with the previous report.
+
+```sh
+cstl loops                                              # and where each is scheduled
+cstl loop show health --app orders                      # the prompt, to run in a session
+cstl loop schedule health --app orders --dry-run        # the commands a run may execute, and what it cannot see
+cstl loop schedule health --app orders --every 1d --at 09:00 --for claude --notify 'notify-send -w cstl "$(cat)"'
+cstl loop run health --app orders                       # once, now
+cstl loop unschedule health --app orders
+```
+
+`schedule` adds a line to your crontab; runs are missed while the machine is off. Reports are files under
+`~/.local/state/cstl/loops/<app>/<loop>/`; `--notify` gets a report's summary on stdin, also when a run fails.
+Variables a run needs go in `~/.config/cstl/loop.env` as `NAME=value` lines, since cron has no login environment.
+
+**A scheduled run asks nobody.** It may read files, run `cstl`'s read commands and the app's `read_only_commands`
+exactly as written (`<window>` becomes the time range), plus your harness's own allow rules; `cstl`'s write
+commands are denied. The prompt and that list
+are copied when you schedule, so a later change in the context repo runs only after you schedule again (`cstl loops`
+says `outdated`). Review the dry run like code.
+
+A team's own loops are `loops/<name>.md`: frontmatter `name`, `description`, `every`, then the prompt.
 
 ## Tasks
 
@@ -481,11 +518,12 @@ are never quoted.
 ```sh
 go test ./...
 go vet ./...
-gofmt -l cmd internal
+gofmt -l cmd internal plugin test
 ```
 
-To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.0.0 -m v2.0.0`,
-`git push origin v2.0.0`). The `release` workflow tests, builds and publishes the binaries.
+To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.1.0 -m v2.1.0`,
+`git push origin v2.1.0`). The `release` workflow tests, builds and publishes the binaries, `SHA256SUMS` and an
+`install.sh` pinned to that tag.
 
 Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.
 
@@ -494,10 +532,11 @@ Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.
 | `cmd/cstl/` | the entry point |
 | `internal/cli/` | argument parsing, help, running the matched route |
 | `internal/routes/` | one file per command group: what each command calls |
-| `internal/service/` | the logic: `workspace`, `query`, `board`, `graph`, `install`, `learn`, `verify` |
+| `internal/service/` | the logic: `workspace`, `query`, `board`, `graph`, `install`, `learn`, `verify`, `loop` |
 | `internal/store/` | data access: `repo` (context files), `indexdb` (all SQL), `codegraph` (codebase-memory-mcp), `history` (session logs) |
 | `internal/model/` | the data types shared by the layers; no I/O |
 | `internal/shared/` | hashing, atomic writes, redaction |
+| `plugin/cstl/` | the skill, commands, and the agents and loops compiled into the binary |
 | `test/` | the tests, one directory per package |
 | `testdata/` | fixtures: context repo, code repos, recorded graph output |
 

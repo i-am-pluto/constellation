@@ -6,7 +6,7 @@ import (
 
 // Version is the release of the program; Schema changes when an answer or a file format does.
 const (
-	Version = "2.0.0"
+	Version = "2.1.0"
 	Schema  = 3
 )
 

@@ -43,6 +43,10 @@ apps/payments.md
     ---
 
 The file name is the app's name. A link is written in the caller's file; a connection needs role and connector.
+A loop is loops/<name>.md: frontmatter name, description, every (30m, 6h, 1d, 7d), then the prompt, where {{app}},
+{{window}} and {{previous}} are filled in. It and agents/<name>.md replace the bundled file of the same name.
+A scheduled loop may run only the app's read_only_commands as written; <window> in one becomes the time range.
+
 "auth" names an environment variable: never write a secret. "cstl roles" lists the roles, "cstl check" what is wrong.
 "cstl graph show [app]" answers who calls whom, from these links and those found in code; "--format mermaid" draws it.
 "cstl how <app> docs" and "how <app> runtime" answer from "docs" and "deployments"; a doc "path" is in the app's repo.

@@ -5,6 +5,8 @@ set -eu
 
 repo_url=${CSTL_REPO_URL:-https://github.com/i-am-pluto/constellation.git}
 release_url=${CSTL_RELEASE_URL:-https://github.com/i-am-pluto/constellation/releases/download}
+# The release workflow sets this in the install.sh it publishes, which then installs that release and no other.
+pinned=
 bin_dir=${CSTL_BIN_DIR:-$HOME/.local/bin}
 harnesses=
 context=
@@ -17,7 +19,8 @@ usage: install.sh [--for claude,codex,omp,pi|all] [--context <dir|git-url>] [--f
   --context  context repo: a directory, or a git URL to clone (default: the current one, else ~/cstl-context)
   --force    switch to --context when another one is already recorded
 CSTL_BIN_DIR sets where cstl goes (default ~/.local/bin).
-CSTL_VERSION picks a release, such as v2.0.0 (default: the latest). Run from a checkout, it builds that instead.
+CSTL_VERSION picks a release, such as v2.1.0 (default: the one this script was published with, else the latest).
+The script of a checkout builds that checkout instead.
 EOF
 }
 
@@ -62,7 +65,7 @@ mkdir -p "$bin_dir"
 bin_dir=$(cd "$bin_dir" && pwd)
 cstl=$bin_dir/cstl
 src=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
-if grep -qx 'module constellation' "$src/go.mod" 2>/dev/null; then
+if [ -z "$pinned" ] && grep -qx 'module constellation' "$src/go.mod" 2>/dev/null; then
 	command -v go >/dev/null 2>&1 || die "Go is needed to build from a checkout: https://go.dev/dl"
 	echo "install: building cstl"
 	(cd "$src" && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$cstl" ./cmd/cstl)
@@ -78,8 +81,9 @@ else
 	aarch64 | arm64) arch=arm64 ;;
 	*) die "no binary for $(uname -m); build from a checkout" ;;
 	esac
-	version=${CSTL_VERSION:-$(git ls-remote --tags --refs --sort=-v:refname "$repo_url" |
-		sed -n 's|.*refs/tags/\(v[0-9][0-9.]*\)$|\1|p' | head -n 1)}
+	version=${CSTL_VERSION:-$pinned}
+	[ -n "$version" ] || version=$(git ls-remote --tags --refs --sort=-v:refname "$repo_url" |
+		sed -n 's|.*refs/tags/\(v[0-9][0-9.]*\)$|\1|p' | head -n 1)
 	[ -n "$version" ] || die "no release found at $repo_url"
 
 	echo "install: downloading cstl $version"
@@ -136,6 +140,17 @@ for h in $harnesses; do
 	mkdir -p "$skills/cstl"
 	# A glob, so that an older tag, which lacks some of these files, still installs.
 	cp "$src"/plugin/cstl/*.md "$src/plugin/cstl/init.sh" "$skills/cstl/"
+	# Slash commands: /cstl:<name> in Claude Code (a subdirectory) and omp (the file name).
+	for command in "$src"/plugin/cstl/commands/*.md; do
+		[ -f "$command" ] || continue
+		case $h in
+		claude) target=${skills%/skills}/commands/cstl/${command##*/} ;;
+		omp) target=${skills%/skills}/commands/cstl:${command##*/} ;;
+		*) continue ;;
+		esac
+		mkdir -p "${target%/*}"
+		cp "$command" "$target"
+	done
 	sh "$skills/cstl/init.sh" "$h"
 done
 

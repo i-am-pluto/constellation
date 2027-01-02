@@ -8,10 +8,12 @@ description: Use for cstl, the team's record of apps, owners and who calls whom.
 The context repo is markdown in git. Its directory is `context` in `cstl here`. You read it with `cstl` and write it
 by editing its files. `cstl help` lists commands; `cstl help files` shows the file formats.
 
-Arguments: `init`, `onboard`, `learn`, `update`. With none, pick what the request needs.
+Arguments: `init`, `onboard`, `learn`, `update`, `agents`, `loop`. With none, pick what the request needs.
 
 - `onboard`: read `onboard.md` in this skill's directory and follow it. Only after the user agreed.
 - `learn`: read `learn.md` in this skill's directory and follow it.
+- `agents` (install the bundled agents) and `loop` (health reports and other scheduled runs): read `setup.md` in this
+  skill's directory.
 
 ## init
 
@@ -24,7 +26,7 @@ sh <this skill's directory>/init.sh claude   # or codex, omp, pi; several are al
 
 It only rewrites its own block between `<!-- cstl:begin -->` and `<!-- cstl:end -->`. `--remove` takes it out.
 Then, if the current directory is a repo with no app, offer to onboard it. If `cstl apps` is empty or thin, also offer
-`learn`.
+`learn`. Last, offer the agents and loops (`onboard.md`, step 9).
 
 ## update
 

@@ -1,4 +1,4 @@
-# A tag vX.Y.Z publishes the binaries install.sh downloads.
+# A tag vX.Y.Z publishes the binaries and an install.sh that installs that release.
 name: release
 on:
   push:
@@ -19,6 +19,10 @@ jobs:
         run: |
           dist/cstl-linux-amd64 version | grep -F "\"version\":\"${GITHUB_REF_NAME#v}\""
       - run: cd dist && sha256sum cstl-* >SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" dist/cstl-* dist/SHA256SUMS --verify-tag --generate-notes
+      - name: Pin install.sh to this release
+        run: |
+          sed "s/^pinned=$/pinned=$GITHUB_REF_NAME/" install.sh >dist/install.sh
+          grep -qx "pinned=$GITHUB_REF_NAME" dist/install.sh
+      - run: gh release create "$GITHUB_REF_NAME" dist/cstl-* dist/SHA256SUMS dist/install.sh --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

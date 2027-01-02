@@ -88,3 +88,10 @@ show them to the user, ask once, then run those approved.
   that you open or name.
 
 Then save as in `SKILL.md`.
+
+## 9. Agents and loops
+
+In Claude Code and omp, read `setup.md` and offer both in one question: the agents that are missing (recommend all)
+and a scheduled health report for this app (how often). Say in a line what each is for. Skip what is there already
+(`cstl agents`, `cstl loops`). If both are declined, add `agents-and-loops` to `~/.config/cstl/skip-setup` and do not
+ask again when that file has it.

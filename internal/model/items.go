@@ -12,6 +12,8 @@ type PublishedPlugin struct{ Source, Marketplace string }
 type Item struct {
 	Kind, Path string
 	Published  bool
+	// Text is the file of an item that ships with cstl, which has no Path.
+	Text []byte
 }
 
 type ListedItem struct {

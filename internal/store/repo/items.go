@@ -54,7 +54,7 @@ func ReadStored(contextDir, file string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// FindItem is nil when there is none, it is reached through a link, or the name could leave its directory.
+// FindItem is the stored item, or the bundled agent of that name. It is nil when there is none, it is reached through a link, or the name could leave its directory.
 func FindItem(contextDir, kind, name string) *model.Item {
 	if !model.NamePattern.MatchString(name) {
 		return nil
@@ -66,6 +66,9 @@ func FindItem(contextDir, kind, name string) *model.Item {
 		}
 		if path, err := storedPath(contextDir, parts...); err == nil {
 			return &model.Item{Kind: kind, Path: path}
+		}
+		if kind == "agent" {
+			return bundledAgent(contextDir, name)
 		}
 		return nil
 	}
@@ -147,7 +150,7 @@ func ParseManifest(name, text string) (description string, err error) {
 
 // describe fills in what the file says about the item. It fails when an agent or plugin file is unusable.
 func describe(listed *model.ListedItem, item model.Item) error {
-	text, err := os.ReadFile(item.Path)
+	text, err := ItemText(item)
 	if err != nil {
 		return err
 	}
@@ -230,7 +233,8 @@ func ItemNotes(contextDir string) ([]model.Note, error) {
 			return nil, err
 		}
 		for _, item := range items {
-			if item.Error != "" {
+			// Search is over what the team wrote, not what cstl ships.
+			if item.Error != "" || item.Source == bundledSource && item.Path == "" {
 				continue
 			}
 			text, err := os.ReadFile(item.Path)
@@ -256,7 +260,7 @@ func itemFiles(contextDir string) ([]string, error) {
 			return nil, err
 		}
 		for _, name := range names {
-			if item := FindItem(contextDir, kind, name); item != nil {
+			if item := FindItem(contextDir, kind, name); item != nil && item.Text == nil {
 				file, err := filepath.Rel(contextDir, item.Path)
 				if err != nil {
 					return nil, err
@@ -284,7 +288,7 @@ func ListItems(contextDir, kind string) ([]model.ListedItem, error) {
 		return nil, err
 	}
 	items := []model.ListedItem{}
-	for _, name := range names {
+	for _, name := range withBundled(kind, names) {
 		item := FindItem(contextDir, kind, name)
 		if item == nil {
 			reason := "name must match " + model.NamePattern.String()
@@ -295,6 +299,9 @@ func ListItems(contextDir, kind string) ([]model.ListedItem, error) {
 			continue
 		}
 		listed := model.ListedItem{Name: name, Path: item.Path}
+		if item.Text != nil {
+			listed.Source = bundledSource
+		}
 		if err := describe(&listed, *item); err != nil {
 			listed = model.ListedItem{Name: name, Path: item.Path, Error: err.Error()}
 		}

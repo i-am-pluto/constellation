@@ -24,7 +24,7 @@ func itemCommands() []Command {
 
 func listCommand(kind string) Command {
 	return Command{
-		Name: kind + "s", Group: "Skills, agents and plugins", Summary: "every " + kind + " the context repo stores", flags: []string{"context"},
+		Name: kind + "s", Group: "Skills, agents and plugins", Summary: "every " + kind + " you can install", flags: []string{"context"},
 		Run: func(_ []string, f Flags) error {
 			dir, err := requireContextDir(f)
 			if err != nil {

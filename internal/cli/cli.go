@@ -73,6 +73,9 @@ Tasks:
 Skills, agents and plugins:
 ` + group("Skills, agents and plugins") + `
 
+Loops (a prompt run again and again against an app):
+` + group("Loops") + `
+
 Setup:
   ` + shared.CLIName + ` role      roles of connections (an app's logs, database, ...)
   ` + shared.CLIName + ` status    columns of the board

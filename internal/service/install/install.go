@@ -3,6 +3,7 @@ package install
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -179,8 +180,8 @@ func compareFile(content, target string) string {
 	return different
 }
 
-func renderAgent(name, source, harness string) (string, error) {
-	text, err := os.ReadFile(source)
+func renderAgent(name string, item model.Item, harness string) (string, error) {
+	text, err := repo.ItemText(item)
 	if err != nil {
 		return "", err
 	}
@@ -330,7 +331,7 @@ func Install(request model.InstallRequest) (*model.InstallResult, error) {
 	}
 	switch request.Kind {
 	case "agent":
-		return installAgent(request, item.Path)
+		return installAgent(request, *item)
 	case "plugin":
 		return installPlugin(request, item)
 	}
@@ -342,10 +343,10 @@ func newResult(request model.InstallRequest, dir string) model.InstallResult {
 		Target: filepath.Join(harnessDir(request.Harness), dir, request.Name)}
 }
 
-func installAgent(request model.InstallRequest, source string) (*model.InstallResult, error) {
-	content, err := renderAgent(request.Name, source, request.Harness)
+func installAgent(request model.InstallRequest, item model.Item) (*model.InstallResult, error) {
+	content, err := renderAgent(request.Name, item, request.Harness)
 	if err != nil {
-		return nil, invalid(source, err)
+		return nil, invalid(cmp.Or(item.Path, request.Name), err)
 	}
 	result := newResult(request, "agents")
 	result.Target += model.MarkdownExt
