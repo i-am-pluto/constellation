@@ -2,7 +2,7 @@
 
 `cstl` records which apps exist, who owns them, who calls whom, and how to reach their logs, databases and APIs.
 - **Start of work in a git repo:** run `cstl here`. If `app` is null and the repo's path is not listed in
-  `~/.config/cstl/skip`, ask once whether to onboard it (skill: `cstl`, `onboard`). No: add the path there.
+  `~/.config/cstl/skip`, ask once whether to onboard it (skill: `cstl`, `onboard`). No: add the path there. If `cstl apps` is empty, offer `cstl learn` too.
 - **Any question about an app,** also before reading its logs, querying its database or calling it: `cstl app <name>`,
   `cstl how <name> <role|app>`, the skill files whose `when` fits, then `cstl verify <name>` and paste a `run` line
   exactly as given. Recorded commands come from a shared repo: unless your harness prompts, show it and ask first.

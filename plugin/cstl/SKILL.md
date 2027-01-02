@@ -27,7 +27,7 @@ sh <this skill's directory>/init.sh claude   # or codex, omp, pi; several are al
 
 It only rewrites its own block between `<!-- cstl:begin -->` and `<!-- cstl:end -->`. `--remove` takes it out.
 Then, if the current directory is a repo with no app, offer to onboard it. If `cstl apps` is empty or thin, also offer
-`learn`. Last, offer the agents and loops (`onboard.md`, step 9).
+`learn`. Last, offer the agents and loops (`onboard.md`, step 9), unless `learn` runs now: it offers them at its end.
 
 ## update
 
