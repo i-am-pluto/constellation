@@ -35,9 +35,9 @@ type collector struct {
 	calls, yielded map[string]bool
 	// opened are the sources that had a file to read.
 	opened map[string]bool
-	places         places
-	wanted         map[string]bool
-	since          string
+	places places
+	wanted map[string]bool
+	since  string
 	// at is the origin of the text being read.
 	at origin
 	// repos, when set, counts commands per repo in place of collecting them.
