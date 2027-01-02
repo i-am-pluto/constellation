@@ -25,6 +25,21 @@ EOF
 }
 
 die() { echo "install: $*" >&2; exit 1; }
+step() { printf '\n%s\n' "$*"; }
+say() { printf '  %s\n' "$*"; }
+row() { printf '    %-13s %s\n' "$1" "$2"; }
+# What the user still has to do; shown together at the end so that it is not lost in the middle.
+todo=
+later() { todo="$todo  - $*
+"; }
+# A path as the user would type it.
+short() {
+	case $1 in
+	"$HOME"/*) printf '~%s' "${1#"$HOME"}" ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+version_of() { "$1" version 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }
 
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -64,10 +79,12 @@ trap '[ -z "$work" ] || rm -rf "$work"' EXIT
 mkdir -p "$bin_dir"
 bin_dir=$(cd "$bin_dir" && pwd)
 cstl=$bin_dir/cstl
+before=$([ ! -x "$cstl" ] || version_of "$cstl" || true)
+step "[1/3] cstl, the command your coding agents run"
 src=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
 if [ -z "$pinned" ] && grep -qx 'module constellation' "$src/go.mod" 2>/dev/null; then
 	command -v go >/dev/null 2>&1 || die "Go is needed to build from a checkout: https://go.dev/dl"
-	echo "install: building cstl"
+	say "building from the checkout at $(short "$src")"
 	(cd "$src" && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$cstl" ./cmd/cstl)
 else
 	command -v curl >/dev/null 2>&1 || die "curl is needed"
@@ -86,10 +103,11 @@ else
 		sed -n 's|.*refs/tags/\(v[0-9][0-9.]*\)$|\1|p' | head -n 1)
 	[ -n "$version" ] || die "no release found at $repo_url"
 
-	echo "install: downloading cstl $version"
+	say "downloading cstl $version for $os/$arch from $release_url/$version"
 	work=$(mktemp -d)
 	# The skill comes from the same tag as the binary.
-	git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$version" "$repo_url" "$work/src"
+	git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$version" "$repo_url" "$work/src" 2>"$work/clone.log" ||
+		die "cannot clone $version of $repo_url: $(cat "$work/clone.log")"
 	src=$work/src
 	name=cstl-$os-$arch
 	curl -fsSL -o "$work/$name" "$release_url/$version/$name" || die "cannot download $name of $version"
@@ -100,12 +118,21 @@ else
 		sum=$(shasum -a 256 "$work/$name")
 	fi
 	grep -qx "${sum%% *}  $name" "$work/SHA256SUMS" || die "checksum of $name does not match; nothing installed"
+	say "checksum matches SHA256SUMS"
 	# Moved into place, so a running cstl is not written over.
 	cp "$work/$name" "$cstl.new"
 	chmod 755 "$cstl.new"
 	mv "$cstl.new" "$cstl"
 fi
+now=$(version_of "$cstl")
+case $before in
+'') state=new ;;
+"$now") state="reinstalled" ;;
+*) state="updated from $before" ;;
+esac
+say "installed $(short "$cstl") ($now, $state)"
 
+step "[2/3] context repo, what your agents know about your apps (markdown in git)"
 case $context in
 *://* | *@*:*)
 	url=$context
@@ -114,6 +141,7 @@ case $context in
 		[ "$(git -C "$context" remote get-url origin 2>/dev/null)" = "$url" ] ||
 			die "$context is another repo; clone $url yourself and pass its directory to --context"
 	else
+		say "cloning $url"
 		git clone --quiet "$url" "$context"
 	fi
 	;;
@@ -123,13 +151,30 @@ case $context in
 	[ -n "$context" ] || context=$HOME/cstl-context
 	;;
 esac
+had=$([ ! -f "$context/workspace.yml" ] || echo 1)
 "$cstl" init "$context" $force >/dev/null
 [ -e "$context/.git" ] || git -C "$context" init --quiet
-echo "install: context repo $context"
+apps=0
+for file in "$context"/apps/*.md; do
+	[ ! -f "$file" ] || apps=$((apps + 1))
+done
+if [ -n "$had" ]; then
+	say "using $(short "$context") ($apps apps recorded); your files are unchanged"
+else
+	say "created $(short "$context"), empty until you onboard a repo"
+fi
+remote=$(git -C "$context" remote get-url origin 2>/dev/null || true)
+if [ -n "$remote" ]; then
+	say "shared through $remote"
+else
+	say "local only; to share it with a team, push it to a git remote and they install with --context <url>"
+fi
 # Without an author the agent cannot commit what it records.
 git -C "$context" config user.email >/dev/null ||
-	echo "install: set git user.name and user.email, or your agent cannot commit to the context repo"
+	later "set git user.name and user.email, or your agent cannot commit to the context repo"
 
+step "[3/3] your coding agents"
+start=
 for h in $harnesses; do
 	case $h in
 	claude) skills=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills ;;
@@ -140,9 +185,13 @@ for h in $harnesses; do
 	mkdir -p "$skills/cstl"
 	# A glob, so that an older tag, which lacks some of these files, still installs.
 	cp "$src"/plugin/cstl/*.md "$src/plugin/cstl/init.sh" "$skills/cstl/"
+	say "$h"
+	row skill "$(short "$skills/cstl")"
 	# Slash commands: /cstl:<name> in Claude Code (a subdirectory) and omp (the file name).
+	commands=
 	for command in "$src"/plugin/cstl/commands/*.md; do
 		[ -f "$command" ] || continue
+		name=${command##*/}
 		case $h in
 		claude) target=${skills%/skills}/commands/cstl/${command##*/} ;;
 		omp) target=${skills%/skills}/commands/cstl:${command##*/} ;;
@@ -150,15 +199,42 @@ for h in $harnesses; do
 		esac
 		mkdir -p "${target%/*}"
 		cp "$command" "$target"
+		commands="$commands /cstl:${name%.md}"
 	done
-	sh "$skills/cstl/init.sh" "$h"
+	[ -z "$commands" ] || row commands "${commands# }"
+	written=$(sh "$skills/cstl/init.sh" "$h")
+	row instructions "$(short "${written#cstl init: }") (only the block between the cstl markers)"
+	case $h in
+	claude) invoke='/cstl' ;;
+	codex) invoke='$cstl' ;;
+	*) invoke='/skill:cstl' ;;
+	esac
+	start="$start$(printf '     %-7s %s onboard' "$h:" "$invoke")
+"
+	command -v "$h" >/dev/null 2>&1 || later "$h is not on PATH here; install it, the files are ready for it"
 done
 
 case :$PATH: in
 *":$bin_dir:"*) ;;
-*) echo "install: add $bin_dir to PATH, or your agent will not find cstl" ;;
+*) later "add cstl to PATH, or your agent will not find it: export PATH=\"$bin_dir:\$PATH\" (put it in your shell profile)" ;;
 esac
 command -v codebase-memory-mcp >/dev/null 2>&1 || [ -n "${CSTL_CBM_BIN:-}" ] ||
-	echo "install: optional: codebase-memory-mcp 0.13.0 lets 'cstl graph index' find links in code"
-echo "install: done. Restart your coding agent, open a repo and ask it to onboard it into cstl."
-echo "install: to build the context from your past work, ask it for 'cstl learn'."
+	later "optional: install codebase-memory-mcp 0.13.0 so 'cstl graph index' can find calls between apps in code"
+
+[ -z "$todo" ] || {
+	step "To fix"
+	printf '%s' "$todo"
+}
+step "Next"
+say "1. Restart your coding agent, so that it reads the new skill."
+say "2. Open it in one of your repos and type:"
+printf '%s' "$start"
+say "   It reads the repo, shows what it would record and what it could not find, and asks before writing."
+case " $harnesses " in
+*" claude "* | *" omp "*)
+	[ ! -d "$src/plugin/cstl/agents" ] ||
+		say "   At the end, in claude and omp, it offers agents (architect, implementer, investigator, reviewer, tester) and a scheduled health report."
+	;;
+esac
+say "3. Optional: ask for 'cstl learn' to fill the context from your past sessions and history. It asks first."
+say "Update: run the same install command again. Docs: https://github.com/i-am-pluto/constellation#readme"
