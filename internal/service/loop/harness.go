@@ -17,7 +17,7 @@ import (
 var (
 	readCommands = []string{"here", "app", "roles", "how", "links", "tasks"}
 	// writeCommands are denied outright: the user's own rules may allow them, and a run changes nothing.
-	writeCommands = []string{"task", "install", "init", "role", "status", "graph index", "loop"}
+	writeCommands = []string{"task", "install", "init", "role", "status", "graph index", "loop", "upgrade"}
 )
 
 // harnessCommand runs the prompt headless with read tools and only the allowed commands; anything

@@ -74,6 +74,22 @@ func TestInstallSetsUpEveryAgentAndCanRunAgain(t *testing.T) {
 		}
 	}
 
+	// A rerun drops commands of an older release, keeps an edited agent and says so.
+	stale := filepath.Join(home, ".claude/commands/cstl/old.md")
+	write(t, stale, "old")
+	agent := filepath.Join(home, ".claude/agents/tester.md")
+	write(t, agent, "mine")
+	rerun, err := sh(env, "install.sh", "--for", "claude")
+	if err != nil || !strings.Contains(rerun, "kept your own tester agent") {
+		t.Errorf("rerun with an edited agent: %v: %s", err, rerun)
+	}
+	if _, err := os.Stat(stale); err == nil {
+		t.Error("a command of an older release stayed")
+	}
+	if got := read(t, agent); got != "mine" {
+		t.Errorf("edited agent: %q", got)
+	}
+
 	for _, dir := range []string{".claude", ".codex", ".omp/agent", ".pi/agent"} {
 		for _, file := range []string{"SKILL.md", "onboard.md", "learn.md", "instructions.md"} {
 			read(t, filepath.Join(home, dir, "skills/cstl", file))

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -353,12 +354,38 @@ func installAgent(request model.InstallRequest, item model.Item) (*model.Install
 	if stat, err := os.Lstat(result.Target); err == nil && stat.IsDir() {
 		return nil, model.Errorf(model.CodeConflict, "%s is a directory; move it away first", result.Target)
 	}
-	return place(request, result, compareFile(content, result.Target), func() error {
+	// The record says what cstl last wrote: a file still equal to it was not edited, so a newer one may replace it.
+	record := filepath.Join(filepath.Dir(result.Target), "."+shared.CLIName+"-"+request.Name)
+	state := compareFile(content, result.Target)
+	if state == different && untouched(result.Target, record) {
+		request.Force = true
+	}
+	placed, err := place(request, result, state, func() error {
 		if err := os.MkdirAll(filepath.Dir(result.Target), 0o777); err != nil {
 			return err
 		}
 		return shared.WriteFileAtomically(result.Target, content)
 	})
+	if err != nil || request.DryRun {
+		return placed, err
+	}
+	return placed, shared.WriteFileAtomically(record, checksum([]byte(content)))
+}
+
+func checksum(content []byte) string { return fmt.Sprintf("%x\n", sha256.Sum256(content)) }
+
+// untouched says whether target is a plain file holding what the record was made of.
+func untouched(target, record string) bool {
+	written, err := os.ReadFile(record)
+	if err != nil {
+		return false
+	}
+	stat, err := os.Lstat(target)
+	if err != nil || !stat.Mode().IsRegular() {
+		return false
+	}
+	found, err := os.ReadFile(target)
+	return err == nil && checksum(found) == string(written)
 }
 
 func installPlugin(request model.InstallRequest, item *model.Item) (*model.InstallResult, error) {

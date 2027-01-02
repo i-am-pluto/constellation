@@ -209,7 +209,10 @@ func TestBundledAgents(t *testing.T) {
 	if agents = list(); len(agents) != 5 || agents[4].Description != "ours" || agents[4].Source != "" {
 		t.Errorf("override: %+v", agents)
 	}
-	s.fails("differs", "install", "agent", "tester")
+	s.ok("install", "agent", "tester")
+	if got := s.read(".claude/agents/tester.md"); !strings.Contains(got, "ours") {
+		t.Errorf("the override did not replace the unedited copy:\n%s", got)
+	}
 }
 
 // absText reads a file named by the command's own absolute path.

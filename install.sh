@@ -188,6 +188,11 @@ for h in $harnesses; do
 	say "$h"
 	row skill "$(short "$skills/cstl")"
 	# Slash commands: /cstl:<name> in Claude Code (a subdirectory) and omp (the file name).
+	# The ones of an older release go first, so that a command renamed or removed does not stay.
+	case $h in
+	claude) rm -f "${skills%/skills}/commands/cstl"/*.md ;;
+	omp) rm -f "${skills%/skills}/commands/cstl:"*.md ;;
+	esac
 	commands=
 	for command in "$src"/plugin/cstl/commands/*.md; do
 		[ -f "$command" ] || continue
@@ -211,12 +216,37 @@ for h in $harnesses; do
 	esac
 	start="$start$(printf '     %-7s %s onboard' "$h:" "$invoke")
 "
+	# Agents installed before are brought up to date; one the user edited is kept.
+	case $h in
+	claude) agents=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents ;;
+	omp) agents=${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}/agents ;;
+	*) agents= ;;
+	esac
+	updated=
+	for agent in "$src"/plugin/cstl/agents/*.md; do
+		name=${agent##*/}
+		[ -n "$agents" ] && [ -f "$agents/$name" ] && [ -f "$agent" ] || continue
+		name=${name%.md}
+		if out=$("$cstl" install agent "$name" --for "$h" --context "$context" 2>&1); then
+			case $out in *'"status":"replaced"'*) updated="$updated $name" ;; esac
+		else
+			case $out in
+			*"exists and differs"*) later "$h: kept your own $name agent; to take ours: cstl install agent $name --for $h --force" ;;
+			*) later "$h: could not update the $name agent: $out" ;;
+			esac
+		fi
+	done
+	[ -z "$updated" ] || row "agents" "updated:$updated"
 	command -v "$h" >/dev/null 2>&1 || later "$h is not on PATH here; install it, the files are ready for it"
 done
 
 case :$PATH: in
 *":$bin_dir:"*) ;;
 *) later "add cstl to PATH, or your agent will not find it: export PATH=\"$bin_dir:\$PATH\" (put it in your shell profile)" ;;
+esac
+# A scheduled loop keeps the prompt and commands it was scheduled with.
+case $("$cstl" loops --context "$context" 2>/dev/null || true) in
+*'"outdated":true'*) later "a scheduled loop is outdated: 'cstl loops' names it; see it with 'cstl loop schedule <loop> --app <app> --dry-run', then schedule it again" ;;
 esac
 command -v codebase-memory-mcp >/dev/null 2>&1 || [ -n "${CSTL_CBM_BIN:-}" ] ||
 	later "optional: install codebase-memory-mcp 0.13.0 so 'cstl graph index' can find calls between apps in code"
@@ -237,4 +267,4 @@ case " $harnesses " in
 	;;
 esac
 say "3. Optional: ask for 'cstl learn' to fill the context from your past sessions and history. It asks first."
-say "Update: run the same install command again. Docs: https://github.com/i-am-pluto/constellation#readme"
+say "Upgrade later with: cstl upgrade (or /cstl:upgrade in claude and omp). Docs: https://github.com/i-am-pluto/constellation#readme"

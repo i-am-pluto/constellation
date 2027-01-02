@@ -47,5 +47,5 @@ var contextOnly = []string{"context"}
 
 // commandList is in the order help shows them. A two-word name is a subcommand.
 func CommandList() []Command {
-	return slices.Concat(questionCommands(), taskCommands(), statusCommands(), roleCommands(), itemCommands(), loopCommands(), upkeepCommands(), learnCommands(), verifyCommands())
+	return slices.Concat(questionCommands(), taskCommands(), statusCommands(), roleCommands(), itemCommands(), loopCommands(), upkeepCommands(), upgradeCommands(), learnCommands(), verifyCommands())
 }

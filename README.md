@@ -15,6 +15,13 @@ team's), and for each coding agent you choose (`--for claude,codex,omp,pi|all`) 
 block to its `CLAUDE.md` or `AGENTS.md`. It needs git and curl. Run it again to update. For one release and no other, take its script from
 `releases/download/<tag>/install.sh`.
 
+### Upgrading
+
+Nothing upgrades by itself. Run `cstl upgrade --check` to compare your version with the latest release, and
+`cstl upgrade` (or `/cstl:upgrade` in Claude Code and omp) to install it: binary, skill, commands, and installed agents
+you have not edited. An edited agent is kept and named. A scheduled loop keeps what it was scheduled with; the
+installer says when one is outdated. Coming from 2.1.0, run the install command once: it has no `upgrade`.
+
 Then open a repo in your agent. It offers to onboard the repo, shows what it would record, and what it could not find,
 before writing, and after a task it records what was hard to work out:
 hosts and clusters it reached, the commands that ran a job or triggered a workflow (as skills), new calls between
@@ -78,7 +85,7 @@ changes the team's roles and columns, runs the graph binary or a command the con
     "ask": [
       "Bash(cstl install:*)", "Bash(cstl init:*)", "Bash(cstl role:*)", "Bash(cstl status:*)",
       "Bash(cstl graph index:*)", "Bash(cstl learn scan:*)", "Bash(cstl verify run:*)", "Bash(cstl loop run:*)",
-      "Bash(cstl loop schedule:*)", "Bash(cstl loop unschedule:*)"
+      "Bash(cstl loop schedule:*)", "Bash(cstl loop unschedule:*)", "Bash(cstl upgrade:*)"
     ]
   }
 }
@@ -100,7 +107,7 @@ placeholders (`<your token>`) and keys that only name a secret (`token_env`, `se
 
 Every command prints one compact JSON value and takes no input; the exception is `graph show --format mermaid`. Empty lists and maps are left out, except the list
 that was asked for (`apps`, `tasks`, `hits`, `problems`, ...). `cstl version` answers
-`{"version":"2.1.0","schema":3}`; the schema changes when an answer or a file format does.
+`{"version":"2.2.0","schema":3}`; the schema changes when an answer or a file format does.
 
 A question that found nothing is not an error: it exits 0 with `{"found":false}` and a `reason`:
 
@@ -521,8 +528,8 @@ go vet ./...
 gofmt -l cmd internal plugin test
 ```
 
-To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.1.0 -m v2.1.0`,
-`git push origin v2.1.0`). The `release` workflow tests, builds and publishes the binaries, `SHA256SUMS` and an
+To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.2.0 -m v2.2.0`,
+`git push origin v2.2.0`). The `release` workflow tests, builds and publishes the binaries, `SHA256SUMS` and an
 `install.sh` pinned to that tag.
 
 Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.
