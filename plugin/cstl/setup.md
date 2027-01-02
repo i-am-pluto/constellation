@@ -41,7 +41,8 @@ cost and dependencies.
    - `skipped`: recorded but not usable, and why.
    - `blind`: health sources with nothing to read them. Offer to find the read-only command with the user, try it
      once, record it in `read_only_commands` (`<window>` stands for the time range, such as
-     `kubectl logs deploy/orders --since=<window> --tail=2000`) and dry-run again.
+     `kubectl logs deploy/orders --since=<window>`) and dry-run again. Bound logs by time, never by a line count
+     (`--tail`, `head`, `--limit`): a run cannot widen it, so a busy app's report would cover only the last minutes.
 3. Ask how often (default daily at 09:00: `--every 1d --at 09:00`; also `30m`, `6h`, `7d`), and where to send the
    summary. `--notify '<command>'` gets it on stdin, for example
    `--notify 'curl -sf -d @- https://ntfy.sh/<topic>'`. A token the command or a recorded command needs goes in
