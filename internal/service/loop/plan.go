@@ -101,10 +101,10 @@ type recordedCommand struct {
 func commandsOf(x *query.Index, app model.AppView, window string) ([]recordedCommand, error) {
 	var commands []recordedCommand
 	expand := query.NewExpander(x.ContextDir)
-	add := func(owner model.AppView, role string, written []string) {
+	add := func(owner model.AppView, role string, where map[string][]string, written []string) {
 		for _, template := range written {
 			template = strings.ReplaceAll(template, windowMark, window)
-			expanded, why := expand.Expand(owner.Placement, template)
+			expanded, why := expand.Expand(owner.Placement, where, template)
 			if why != "" {
 				commands = append(commands, recordedCommand{text: template, why: why, role: role})
 			}
@@ -114,10 +114,11 @@ func commandsOf(x *query.Index, app model.AppView, window string) ([]recordedCom
 		}
 	}
 	for _, c := range app.Connections {
-		add(app, c.Role, c.ReadOnlyCommands)
+		add(app, c.Role, c.Where, c.ReadOnlyCommands)
 	}
 	for _, l := range app.Links {
-		add(app, "", l.ReadOnlyCommands)
+		// A link that a connection stands for carries its where.
+		add(app, "", l.Where, l.ReadOnlyCommands)
 	}
 	for _, link := range app.Links {
 		dependency, err := appView(x, link.To)
@@ -130,7 +131,7 @@ func commandsOf(x *query.Index, app model.AppView, window string) ([]recordedCom
 		}
 		for _, c := range dependency.Connections {
 			if slices.Contains(dependencyRoles, c.Role) {
-				add(dependency, "", c.ReadOnlyCommands)
+				add(dependency, "", c.Where, c.ReadOnlyCommands)
 			}
 		}
 	}

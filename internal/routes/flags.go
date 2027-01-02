@@ -10,7 +10,7 @@ var options = map[string]option{
 	"context": {text: true}, "force": {}, "direction": {text: true},
 	"status": {text: true}, "app": {text: true}, "body": {text: true},
 	"note": {text: true}, "as": {text: true}, "from": {text: true}, "description": {text: true}, "do": {text: true}, "when": {text: true}, "before": {text: true},
-	"match": {text: true}, "repo": {text: true}, "since": {text: true}, "closed": {}, "open": {}, "to": {text: true}, "type": {text: true}, "for": {text: true}, "format": {text: true}, "dry-run": {}, "every": {text: true}, "at": {text: true}, "notify": {text: true}, "model": {text: true}, "scheduled": {}, "check": {}, "help": {}, "full": {},
+	"match": {text: true}, "repo": {text: true}, "since": {text: true}, "closed": {}, "open": {}, "to": {text: true}, "type": {text: true}, "for": {text: true}, "format": {text: true}, "dry-run": {}, "every": {text: true}, "at": {text: true}, "notify": {text: true}, "model": {text: true}, "scheduled": {}, "check": {}, "help": {}, "full": {}, "on": {text: true},
 }
 
 func (f Flags) Has(name string) bool { _, ok := f.Values[name]; return ok }

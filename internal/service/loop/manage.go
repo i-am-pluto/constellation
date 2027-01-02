@@ -39,12 +39,18 @@ func List(x *query.Index, contextDir string) ([]model.Loop, error) {
 			loops = append(loops, model.Loop{Name: s.Loop, Error: "no longer exists; its schedules still run"})
 		}
 		// An app or loop that is gone or broken leaves the schedule outdated, not the list unreadable.
-		_, _, _, plan, planErr := build(x, model.LoopRequest{ContextDir: s.Context, Loop: s.Loop, App: s.App, Every: s.Every})
 		loops[i].Scheduled = append(loops[i].Scheduled, model.LoopSchedule{App: s.App, For: s.For, Every: s.Every,
-			Outdated:   planErr != nil || plan.Prompt != s.Prompt || !slices.Equal(plan.Allow, s.Allow),
+			Outdated:   Outdated(x, s),
 			LastReport: latestReport(s.App, s.Loop)})
 	}
 	return loops, nil
+}
+
+// Outdated says whether scheduling s again would save something else. A context that cannot be planned
+// from counts as outdated.
+func Outdated(x *query.Index, s Prepared) bool {
+	_, _, _, plan, err := build(x, model.LoopRequest{ContextDir: s.Context, Loop: s.Loop, App: s.App, Every: s.Every})
+	return err != nil || plan.Prompt != s.Prompt || !slices.Equal(plan.Allow, s.Allow)
 }
 
 // Show is the prompt as a run would get it now, for running the loop in a session.

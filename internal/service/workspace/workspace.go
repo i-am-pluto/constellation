@@ -2,9 +2,11 @@
 package workspace
 
 import (
+	"fmt"
 	"os"
 
 	"constellation/internal/model"
+	"constellation/internal/service/query"
 	"constellation/internal/shared"
 	"constellation/internal/store/repo"
 )
@@ -43,6 +45,7 @@ func Check(dir string) ([]model.Problem, error) {
 		return nil, err
 	}
 	problems = append(problems, content...)
+	problems = append(problems, unfillable(dir, ctx.Apps)...)
 	return append(ctx.Problems, problems...), nil
 }
 
@@ -52,4 +55,35 @@ func Items(dir, kind string) ([]model.ListedItem, error) {
 		return nil, err
 	}
 	return repo.ListItems(dir, kind)
+}
+
+// unfillable reports the recorded commands whose `<level>` cannot be filled in, which `verify` and
+// loops would otherwise only show one app at a time.
+func unfillable(dir string, apps []model.LoadedApp) (problems []model.Problem) {
+	expand := query.NewExpander(dir)
+	for _, app := range apps {
+		report := func(field, why string) {
+			if why != "" {
+				problems = append(problems, model.Problem{Code: "unfillable_command", File: app.File, Message: field + ": " + why})
+			}
+		}
+		check := func(field string, where map[string][]string, commands []string) {
+			for i, command := range commands {
+				_, why := expand.Expand(app.Placement, where, command)
+				report(fmt.Sprintf("%s.read_only_commands[%d]", field, i), why)
+			}
+		}
+		for i, c := range app.Connections {
+			check(fmt.Sprintf("connections[%d]", i), c.Where, c.ReadOnlyCommands)
+		}
+		for i, l := range app.Links {
+			check(fmt.Sprintf("links[%d]", i), nil, l.ReadOnlyCommands)
+		}
+		if p := app.Placement; p != nil && p.Lookup != nil {
+			for i, command := range p.Lookup.ReadOnlyCommands {
+				report(fmt.Sprintf("placement.lookup.read_only_commands[%d]", i), query.LookupRefusal(command))
+			}
+		}
+	}
+	return problems
 }

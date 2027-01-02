@@ -31,8 +31,8 @@ func quote(text string) string { return "'" + strings.ReplaceAll(text, "'", `'\'
 // is written, with Why.
 func recorded(expand query.Expander, app model.App) []model.VerifyCommand {
 	out := []model.VerifyCommand{}
-	add := func(entry model.VerifyCommand, template string) {
-		commands, why := expand.Expand(app.Placement, template)
+	add := func(entry model.VerifyCommand, where map[string][]string, template string) {
+		commands, why := expand.Expand(app.Placement, where, template)
 		if why != "" {
 			entry.Command, entry.Why = template, why
 			out = append(out, entry)
@@ -47,12 +47,12 @@ func recorded(expand query.Expander, app model.App) []model.VerifyCommand {
 	}
 	for _, c := range app.Connections {
 		for _, command := range c.ReadOnlyCommands {
-			add(model.VerifyCommand{Role: c.Role}, command)
+			add(model.VerifyCommand{Role: c.Role}, c.Where, command)
 		}
 	}
 	for _, l := range app.Links {
 		for _, command := range l.ReadOnlyCommands {
-			add(model.VerifyCommand{To: l.To}, command)
+			add(model.VerifyCommand{To: l.To}, nil, command)
 		}
 	}
 	if p := app.Placement; p != nil && p.Lookup != nil {
@@ -63,9 +63,20 @@ func recorded(expand query.Expander, app model.App) []model.VerifyCommand {
 	return out
 }
 
+// narrowed is the commands of one role or one linked app, named as `how` takes them. Those that look
+// the placement up belong to `runtime`.
+func narrowed(commands []model.VerifyCommand, names query.AppNames, only string) []model.VerifyCommand {
+	app, isApp := names.Resolve(only)
+	return slices.DeleteFunc(commands, func(c model.VerifyCommand) bool {
+		to, known := names.Resolve(c.To)
+		return !strings.EqualFold(c.Role, only) && !(c.To != "" && (strings.EqualFold(c.To, only) || isApp && known && to == app)) &&
+			!(c.For == "placement" && strings.EqualFold(only, model.RuntimeRole))
+	})
+}
+
 // List answers with a *model.VerifyList or a *model.NotFound. It runs nothing. contextDir is the
 // `--context` the question was asked with, which the `verify run` lines then repeat.
-func List(x *query.Index, name, contextDir string) (out any, err error) {
+func List(x *query.Index, name, only, contextDir string) (out any, err error) {
 	err = x.Snapshot(func() error {
 		names, err := x.AppNames()
 		if err != nil {
@@ -78,6 +89,13 @@ func List(x *query.Index, name, contextDir string) (out any, err error) {
 		}
 		app, err := x.App(slug)
 		commands := recorded(query.NewExpander(x.ContextDir), app)
+		var warnings []string
+		if only != "" {
+			commands = narrowed(commands, names, only)
+			if len(commands) == 0 {
+				warnings = []string{"no recorded command is for that role or app; `" + shared.CLIName + " verify " + slug + "` lists all"}
+			}
+		}
 		flag := ""
 		if contextDir != "" {
 			flag = " --context " + quote(contextDir)
@@ -92,7 +110,7 @@ func List(x *query.Index, name, contextDir string) (out any, err error) {
 			}
 			c.Command, c.Template = shared.RedactCommand(c.Command), shared.RedactCommand(c.Template)
 		}
-		out = &model.VerifyList{App: slug, Commands: commands}
+		out = &model.VerifyList{App: slug, Commands: commands, Warnings: warnings}
 		return err
 	})
 	return out, err

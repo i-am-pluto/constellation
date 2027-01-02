@@ -19,7 +19,12 @@ var (
 	// placeholder is what a level name in a command looks like, used when the levels cannot be read.
 	placeholder = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9_-]*>`)
 	// targetValue is what may be put into a command: nothing that ends a word or a quote, or starts a flag.
-	targetValue = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	targetValue = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)
+	// variable is a plain environment variable, which a loop's shell fills in.
+	variable = regexp.MustCompile(`^\$[A-Z_][A-Z0-9_]*`)
+	// strayDollar is `$` not directly before such a name: `$'…'`, `${…}`, `$(…)` and the like.
+	strayDollar = regexp.MustCompile(`\$([^A-Z_]|$)`)
+	nameGoesOn  = regexp.MustCompile(`^[A-Za-z0-9_<]`)
 	programName = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 	// runsAnother takes the program to run from a later word.
 	runsAnother = []string{"env", "timeout", "nohup", "time", "nice", "ionice", "xargs", "stdbuf", "setsid", "taskset",
@@ -69,12 +74,30 @@ func bareBrace(command string) bool {
 	return false
 }
 
+// buildsName says whether a `$` could do more than stand for a variable of the user's: `$AWS_<cell>`
+// lets a value pick the variable.
+func buildsName(command string) bool {
+	if strayDollar.MatchString(command) {
+		return true
+	}
+	// Quotes are taken out: the shell joins what they part, as in `$A''<cell>`.
+	bare := strings.NewReplacer(`"`, "", "'", "").Replace(command)
+	for i := strings.IndexByte(bare, '$'); i >= 0; i = strings.IndexByte(bare, '$') {
+		found := variable.FindString(bare[i:])
+		if found == "" || nameGoesOn.MatchString(bare[i+len(found):]) {
+			return true
+		}
+		bare = bare[i+len(found):]
+	}
+	return false
+}
+
 // chooses says why a value put at mark could decide more than an argument, "" when it cannot. It
 // does not try to follow what a shell or a wrapper would make of the command, and refuses instead.
 func chooses(command, mark string) string {
 	// A shell, which a loop goes through, could build a name or a flag out of these.
-	if strings.ContainsAny(command, "$`\\") {
-		return mark + " cannot be filled in a command with $, a backslash or a backquote"
+	if strings.ContainsAny(command, "`\\") || buildsName(command) {
+		return mark + " cannot be filled in a command with a backslash, a backquote or a $ other than a $NAME apart from it"
 	}
 	// A shell would make several words, maybe flags, of `{a,b}`.
 	if bareBrace(command) {
@@ -88,6 +111,10 @@ func chooses(command, mark string) string {
 		at := strings.Index(bare, mark)
 		if at < 0 {
 			continue
+		}
+		// An unset variable leaves what follows it to start the word: `$X-<cell>` can spell `-delete`.
+		if strings.HasPrefix(bare, "$") {
+			return mark + " would be in a word that starts with a variable"
 		}
 		// In a flag, a value may only follow `=`: `-d<cell>` would spell `-delete`.
 		if strings.HasPrefix(bare, "-") && !strings.Contains(bare[:at], "=") {
@@ -103,7 +130,7 @@ func chooses(command, mark string) string {
 
 // Expand is the commands that a recorded one stands for, or why it stands for none that can be used.
 // A command without a placeholder stands for itself.
-func (e Expander) Expand(p *model.Placement, command string) (commands []string, why string) {
+func (e Expander) Expand(p *model.Placement, where map[string][]string, command string) (commands []string, why string) {
 	if found := unfilled(command, nil); found != "" {
 		switch {
 		case e.broken:
@@ -144,7 +171,8 @@ func (e Expander) Expand(p *model.Placement, command string) (commands []string,
 	}
 	matched := false
 	for i, target := range e.env.Targets {
-		if !slices.ContainsFunc(p.Targets, func(t model.PlacementTarget) bool { return e.env.Selects(t.Where, target) }) {
+		if !slices.ContainsFunc(p.Targets, func(t model.PlacementTarget) bool { return e.env.Places(t, target) }) ||
+			where != nil && !e.env.Selects(where, target) {
 			continue
 		}
 		matched = true
@@ -154,7 +182,7 @@ func (e Expander) Expand(p *model.Placement, command string) (commands []string,
 			if !ok {
 				return nil, fmt.Sprintf("targets[%d] has no %s", i, level)
 			}
-			if !targetValue.MatchString(value) {
+			if !targetValue.MatchString(value) || strings.Contains(value, "..") {
 				return nil, fmt.Sprintf("the %s of targets[%d] cannot be put in a command", level, i)
 			}
 			pairs = append(pairs, "<"+level+">", value)
@@ -193,17 +221,22 @@ func placed(contextDir string, p *model.Placement) (*model.Placement, []string) 
 	out.Targets = slices.Clone(p.Targets)
 	for i := range out.Targets {
 		for _, target := range env.Targets {
-			if env.Selects(out.Targets[i].Where, target) {
+			if env.Places(out.Targets[i], target) {
 				out.Targets[i].Matched = append(out.Targets[i].Matched, target)
 			}
 		}
 		if len(out.Targets[i].Matched) == 0 {
 			warnings = append(warnings, fmt.Sprintf("placement.targets[%d] matches no listed target", i))
 		}
-		for _, level := range slices.Sorted(maps.Keys(out.Targets[i].Where)) {
-			for j, value := range out.Targets[i].Where[level] {
-				if !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return t[level] == value }) {
-					warnings = append(warnings, fmt.Sprintf("no listed target has placement.targets[%d].where.%s[%d]", i, level, j))
+		for _, part := range []struct {
+			name   string
+			values map[string][]string
+		}{{"where", out.Targets[i].Where}, {"except", out.Targets[i].Except}} {
+			for _, level := range slices.Sorted(maps.Keys(part.values)) {
+				for j, value := range part.values[level] {
+					if !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return t[level] == value }) {
+						warnings = append(warnings, fmt.Sprintf("no listed target has placement.targets[%d].%s.%s[%d]", i, part.name, level, j))
+					}
 				}
 			}
 		}

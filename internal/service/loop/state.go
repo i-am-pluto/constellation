@@ -23,6 +23,8 @@ type Prepared struct {
 	Prompt  string   `json:"prompt"`
 	Allow   []string `json:"allow,omitempty"`
 	Notify  string   `json:"notify,omitempty"`
+	// Outdated says the recorded commands or the loop changed since this was saved.
+	Outdated bool `json:"-"`
 }
 
 // stateDir holds this user's schedules and reports.

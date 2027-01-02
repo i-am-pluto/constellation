@@ -87,6 +87,10 @@ func parseConnection(value any, field string) model.Connection {
 	call := parseCall(raw, prefix)
 	connection.Info, connection.Auth, connection.ReadOnlyCommands = call.Info, call.Auth, call.ReadOnlyCommands
 	optional(raw, "on", prefix, readString, &connection.On)
+	// A blank `where:` must not mean every target.
+	if v, present := raw["where"]; present {
+		connection.Where = parseWhere(v, field+".where")
+	}
 	return connection
 }
 

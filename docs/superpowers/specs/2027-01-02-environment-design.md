@@ -95,3 +95,13 @@ expanded and are not used by loops. `checked` on a templated entry means it work
 
 C: teams differ and apps differ within a team. Nesting this under a Kubernetes connection was rejected: the levels
 sit above clusters, are shared by all apps, and need not be Kubernetes.
+
+## Added before 2.3.0
+
+- `except` on a target entry: values left out; a target without that level, an undeclared level, or a value no listed
+  target has, leaves nothing selected by that level.
+- `where` on a connection narrows the placement for its commands.
+- `by`, `checked`, `evidence` on `placement`.
+- `$NAME` is allowed in a templated command when a placeholder does not follow it; values may hold `:` and `/`, not `..`.
+- `check`: `unfillable_command`. `verify <app> [role|app]`. `apps --on level=value`. A scheduled run says when it is
+  outdated. Mermaid shows three values of a level.

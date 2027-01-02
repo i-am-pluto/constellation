@@ -120,6 +120,8 @@ type Connection struct {
 	Info any    `json:"info,omitempty"`
 	Auth string `json:"auth,omitempty"`
 	On   string `json:"on,omitempty"`
+	// Where narrows the app's placement for this connection's commands.
+	Where map[string][]string `json:"where,omitempty"`
 }
 
 type Fact struct {

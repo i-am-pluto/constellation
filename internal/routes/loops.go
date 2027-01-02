@@ -88,6 +88,16 @@ func loopRunCommand(args []string, f Flags) error {
 	)
 	if f.Has("scheduled") {
 		prepared, err = loop.Saved(f.value("app"), args[0])
+		// Only to say so in the report: a context that cannot be read must not keep the run from reporting.
+		if err == nil {
+			flags := Flags{Values: map[string][]string{"context": {prepared.Context}}}
+			if withFreshIndex(flags, func(x *query.Index) error {
+				prepared.Outdated = loop.Outdated(x, prepared)
+				return nil
+			}) != nil {
+				prepared.Outdated = true
+			}
+		}
 	} else {
 		// A run takes minutes, so the index is closed again before it starts.
 		err = withLoop(args, f, func(x *query.Index, request model.LoopRequest) (err error) {

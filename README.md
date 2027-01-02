@@ -109,7 +109,7 @@ placeholders (`<your token>`) and keys that only name a secret (`token_env`, `se
 
 Every command prints one compact JSON value and takes no input; the exception is `graph show --format mermaid`. Empty lists and maps are left out, except the list
 that was asked for (`apps`, `tasks`, `hits`, `problems`, ...). `cstl version` answers
-`{"version":"2.2.1","schema":4}`; the schema changes when an answer or a file format does.
+`{"version":"2.3.0","schema":4}`; the schema changes when an answer or a file format does.
 
 A question that found nothing is not an error: it exits 0 with `{"found":false}` and a `reason`:
 
@@ -445,6 +445,21 @@ placement:
 # placement: { none: "runs on a laptop" }
 ```
 
+A target entry may also `except` values (`except: { region: [ap-south] }`, as a `NotIn` selector does): a target with
+one of them, or without that level, is left out. This differs from `NotIn`, which also selects what lacks the label:
+give such targets their own entry. `except` applies to its own entry only, and one naming a value that no listed target
+has selects nothing. A connection may narrow the placement for its own commands with
+`where`, for what differs by environment:
+
+```yaml
+connections:
+  - { role: runtime, connector: kubernetes, where: { stability: [prod] },
+      read_only_commands: ["kubectl --context <cluster> -n shop get pods"] }
+```
+
+The placement takes `by`, `checked` and `evidence` like a claim, and `check` re-reads the evidence. `cstl apps --on
+cluster=k8s-eu-1a` lists the apps placed there; those that look their places up are named in a warning.
+
 Levels in `where` combine with AND, values with OR; `{}` is every target. An undeclared level, or a target without
 the level, matches nothing. `cstl how <app> runtime` answers with the targets each entry selects, and `cstl graph show`
 has each node's placement (Mermaid writes it in the node). How to deploy stays on the `runtime` connection.
@@ -452,13 +467,19 @@ has each node's placement (Mermaid writes it in the node). How to deploy stays o
 A `read_only_commands` entry may hold `<level>`, as in `kubectl --context <cluster> get pods`. It stands for one
 command for each distinct value among the targets the recording app runs on; `cstl verify` lists them and
 `verify run` takes them byte for byte. Loops use the same list. An entry is listed with the reason, and not run, when
-the app has no listed placement or matching target, a target lacks the level, a value is not letters, digits, `.`,
-`_` and `-`, the placeholder is in a flag before any `=`, or the command has an unquoted brace, the command does not start with a plain program
-name (an assignment, a wrapper such as `env` or `timeout`, or a shell) or holds `$`, a backslash or a backquote, there would be more than 200 commands, or
-`environment.md` cannot be read. This catches mistakes, not a hostile
-command: approving the expanded text is the boundary. An app with a placement also has any other `<name>` but `<window>` refused, so a
-misspelled level never runs as text. A loop allows at most 200 commands. A `lookup` command is listed with
+the app has no listed placement or matching target, a target lacks the level, a value holds `..` or anything but
+letters, digits, `.`, `_`, `-`, `:` and `/`, the placeholder is in a flag before any `=`, the command has an
+unquoted brace, it does not start with a plain program name (an assignment, a wrapper such as `env` or `timeout`, or
+a shell) or holds a backslash, a backquote or a `$` other than a `$NAME` standing apart from the placeholder, or has the placeholder in a word that starts with a variable (a loop
+fills it from its environment; `verify run` needs no shell and refuses it), there would be more than 200 commands,
+or `environment.md` cannot be read. This catches mistakes, not a hostile command: approving the expanded text is the
+boundary. An app with a placement also has any other `<name>` but `<window>` refused, so a misspelled level never
+runs as text.
+A loop allows at most 200 commands. A `lookup` command is listed with
 `"for":"placement"` and is not filled in. `environment.md` and `placement` decide what runs: review them like code.
+
+`cstl check` reports a command that cannot be filled in as `unfillable_command`. `cstl verify <app> <role|app>` lists
+one role's or link's commands.
 
 cstl 2.2.1 and older report `placement` as an unknown key, so upgrade everyone before committing one.
 
@@ -581,6 +602,7 @@ connection or a `not_applicable` key) or column, and these, each with a `code`. 
 | `unknown_level` | a target or `where` names a level that `levels` does not |
 | `unmatched_target` | a `where` value no target has, or targets selected where none are listed |
 | `duplicate_target` | a target listed twice |
+| `unfillable_command` | a `read_only_commands` entry whose `<level>` cannot be filled in |
 | `missing_doc` | a doc `path` that is not in the app's repo, is absolute, leaves it or goes through a link |
 
 Evidence is checked only for repos that are on this machine, and files over 2 MiB are not read. The file's contents
@@ -594,8 +616,8 @@ go vet ./...
 gofmt -l cmd internal plugin test
 ```
 
-To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.2.1 -m v2.2.1`,
-`git push origin v2.2.1`). The `release` workflow tests, builds and publishes the binaries, `SHA256SUMS` and an
+To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.3.0 -m v2.3.0`,
+`git push origin v2.3.0`). The `release` workflow tests, builds and publishes the binaries, `SHA256SUMS` and an
 `install.sh` pinned to that tag.
 
 Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.

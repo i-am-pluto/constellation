@@ -103,7 +103,7 @@ func TestExpansionNotRunnable(t *testing.T) {
 // A value is put into a command only when it cannot add an argument, a flag or break quoting.
 func TestExpansionRefusesUnsafeValues(t *testing.T) {
 	for _, value := range []string{
-		"a b", "a;b", "-rf", ".hidden", "_x", "a'b", `a"b`, "$(id)", "a/b", "a=b", "a\nb", "a*", "é",
+		"a b", "a;b", "-rf", ".hidden", "_x", "a'b", `a"b`, "$(id)", "a/../b", "a=b", "a\nb", "a*", "é",
 	} {
 		t.Run(fmt.Sprintf("%q", value), func(t *testing.T) {
 			// One safe target does not save the entry.
@@ -311,9 +311,9 @@ func TestExpansionDoesNotChooseMoreThanAnArgument(t *testing.T) {
 		"/usr/bin/env <cluster>":                    "starts with the program it runs",
 		`find /d -"<cell>"`:                         "would choose a flag",
 		`find /d \-<cell>`:                          "a backslash",
-		`echo "$<cell>"`:                            "with $",
-		"echo ${<cell>}":                            "with $",
-		"echo $AWS_<cell>":                          "with $",
+		`echo "$<cell>"`:                            "a $ other than",
+		"echo ${<cell>}":                            "a $ other than",
+		"echo $AWS_<cell>":                          "a $ other than",
 	} {
 		t.Run(command, func(t *testing.T) {
 			dir := placedRepo(t, env, everywhere, command)

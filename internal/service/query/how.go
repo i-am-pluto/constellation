@@ -51,7 +51,7 @@ func brief(o model.Origin) model.Origin {
 }
 
 func connectionMatch(contextDir string, dirs map[string]string, c model.Connection, ws *model.Workspace) model.Match {
-	m := model.Match{Role: c.Role, Connector: c.Connector, ReadOnlyCommands: c.ReadOnlyCommands, Kind: c.Kind, Info: c.Info, Auth: c.Auth, On: c.On, Origin: brief(c.Origin)}
+	m := model.Match{Role: c.Role, Connector: c.Connector, ReadOnlyCommands: c.ReadOnlyCommands, Kind: c.Kind, Info: c.Info, Auth: c.Auth, On: c.On, Where: c.Where, Origin: brief(c.Origin)}
 	sources := []source{{model.ListedOnApp, c.Attachments}}
 	if ws != nil {
 		if connector, ok := ws.Connectors[c.Connector]; ok {
@@ -155,6 +155,9 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 		warnings = append(append(warnings, docsLeftOut...), docWarnings(stored.Repo, docs)...)
 	}
 	warnings = append(warnings, placementWarnings...)
+	if placement != nil {
+		evidence = append(evidence, placement.Evidence...)
+	}
 	out := &model.How{Found: true, App: app, Asked: target, Connections: connectionMatches, Links: linkMatches, Docs: docs, Deployments: deployments, Placement: placement,
 		Warnings: warnings, Repos: x.citedRepoDirs(stored.Repo, evidence)}
 	if len(linkMatches) > 0 {

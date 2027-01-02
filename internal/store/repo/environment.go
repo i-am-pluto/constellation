@@ -90,6 +90,11 @@ func parsePlacement(value any) *model.Placement {
 		call := parseCall(readMap(v, "placement.lookup"), "placement.lookup.")
 		p.Lookup = &call
 	}
+	origin := parseOrigin(raw, "placement.")
+	if raw["by"] != nil {
+		p.By = origin.By
+	}
+	p.Checked, p.Evidence = origin.Checked, origin.Evidence
 	if raw["targets"] != nil {
 		p.Targets = readList(raw["targets"], "placement.targets", parsePlacementTarget)
 		if len(p.Targets) == 0 {
@@ -104,17 +109,26 @@ func parsePlacementTarget(value any, field string) model.PlacementTarget {
 	if raw["where"] == nil {
 		fail(field+".where", "is required; {} is every target")
 	}
-	target := model.PlacementTarget{Where: map[string][]string{}}
-	for level, v := range readMap(raw["where"], field+".where") {
-		at := field + ".where." + level
-		values := readList(v, at, readText)
-		if len(values) == 0 {
-			fail(at, "needs at least one value")
-		}
-		target.Where[level] = values
+	target := model.PlacementTarget{Where: parseWhere(raw["where"], field+".where")}
+	if v, present := raw["except"]; present {
+		target.Except = parseWhere(v, field+".except")
 	}
 	if v := raw["info"]; v != nil {
 		target.Info = parseCall(map[string]any{"info": v}, field+".").Info
 	}
 	return target
+}
+
+// parseWhere reads the values of levels that select targets.
+func parseWhere(value any, field string) map[string][]string {
+	out := map[string][]string{}
+	for level, v := range readMap(value, field) {
+		at := field + "." + level
+		values := readList(v, at, readText)
+		if len(values) == 0 {
+			fail(at, "needs at least one value")
+		}
+		out[level] = values
+	}
+	return out
 }

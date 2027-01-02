@@ -61,7 +61,7 @@ func list(t *testing.T, dir, app string) []model.VerifyCommand {
 	t.Helper()
 	var out any
 	if err := query.WithFresh(dir, func(x *query.Index) (err error) {
-		out, err = verify.List(x, app, "")
+		out, err = verify.List(x, app, "", "")
 		return err
 	}); err != nil {
 		t.Fatal(err)

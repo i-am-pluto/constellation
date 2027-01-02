@@ -41,7 +41,7 @@ func (s *linkSet) addConnection(from, to string, c *model.Connection) {
 	s.stated[key] = append(s.stated[key], len(s.rows))
 	s.rows = append(s.rows, model.LinkRow{
 		From: from, To: to, FoundIn: model.FoundInContext, Type: model.DefaultLinkType, Via: c.Role + " connection", Origin: c.Origin,
-		Attachments: c.Attachments, Connection: c, Call: model.Call{Info: c.Info, Auth: c.Auth, ReadOnlyCommands: c.ReadOnlyCommands},
+		Attachments: c.Attachments, Connection: c, Where: c.Where, Call: model.Call{Info: c.Info, Auth: c.Auth, ReadOnlyCommands: c.ReadOnlyCommands},
 	})
 }
 

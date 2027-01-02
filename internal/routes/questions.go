@@ -12,8 +12,9 @@ func questionCommands() []Command {
 	return []Command{
 		{Name: "here", Group: "Look up", Summary: "the app and repo of the current directory (null when unknown)",
 			flags: contextOnly, Run: hereCommand},
-		{Name: "apps", Group: "Look up", Summary: "every app with its description and owners", flags: contextOnly,
-			Run: func(_ []string, f Flags) error { return answer(f, (*query.Index).ListApps) }},
+		{Name: "apps", Group: "Look up", synopsis: "[--on level=value]",
+			Summary: "every app with its description and owners; --on only those whose listed placement has such a target",
+			flags:   []string{"context", "on"}, Run: appsCommand},
 		{Name: "app", Group: "Look up", synopsis: "<name> [--full]",
 			Summary: "one app: owners, docs, links, connections, facts; --full adds the text of its file",
 			min:     1, max: 1, flags: []string{"context", "full"}, Run: appCommand},
@@ -39,6 +40,15 @@ func questionCommands() []Command {
 				return answer(f, func(x *query.Index) (model.SearchAnswer, error) { return x.Search(strings.Join(words, " ")) })
 			}},
 	}
+}
+
+func appsCommand(_ []string, f Flags) error {
+	return answer(f, func(x *query.Index) (model.AppList, error) {
+		if f.Has("on") {
+			return x.AppsOn(f.value("on"))
+		}
+		return x.ListApps()
+	})
 }
 
 // currentApps replaces each "." with the app of the current directory.

@@ -34,8 +34,7 @@ answer: stop and write nothing. One level is fine.
 ## 4. Preview, then write
 
 Show the file with where each part came from, and wait for approval. Never put a secret in it: `source.auth` is
-`env:NAME`. Values are text, so quote numbers. Use values that are safe in a command (letters, digits, `.`, `_`, `-`); for a
-context name like an EKS ARN, ask the team for a short alias.
+`env:NAME`. Values are text, so quote numbers. Use values that are safe in a command (letters, digits, `.`, `_`, `-`, `:`, `/`)
 `source` takes `info` and `auth` only. The body says in prose how deployment and rollout work.
 
 ## 5. Done when

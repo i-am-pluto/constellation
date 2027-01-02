@@ -203,6 +203,9 @@ func Run(s Prepared) (*model.LoopRun, error) {
 	if runErr != nil {
 		report = fmt.Sprintf("**%s: UNKNOWN** | the %s loop did not run\n%v\n", s.App, s.Loop, runErr)
 	}
+	if s.Outdated {
+		report = strings.Replace(report, "\n", "\nThis loop, its app or its recorded commands changed since it was scheduled: schedule it again.\n", 1)
+	}
 	result.Summary = summary(report)
 	if err := shared.WriteFileAtomically(result.Report, report); err != nil {
 		return nil, errors.Join(runErr, err)

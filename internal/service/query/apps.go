@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"constellation/internal/model"
+	"constellation/internal/shared"
 	"constellation/internal/store/repo"
 )
 
@@ -128,9 +130,61 @@ func (x *Index) GetApp(name string) (out any, err error) {
 		for _, f := range app.Facts {
 			evidence = append(evidence, f.Evidence...)
 		}
+		if app.Placement != nil {
+			evidence = append(evidence, app.Placement.Evidence...)
+		}
 		coverage, err := x.coverage()
 		warnings = slices.Concat(warnings, docsLeftOut, docWarnings(app.Repo, view.Docs), gapWarnings)
 		out = &model.AppAnswer{Found: true, App: view, Warnings: warnings, Repos: x.citedRepoDirs(app.Repo, evidence), Coverage: coverage}
+		return err
+	})
+	return out, err
+}
+
+// AppsOn lists the apps whose placement selects a target with that value. One that looks its places up,
+// or records none, cannot be told and is named in a warning instead.
+func (x *Index) AppsOn(on string) (out model.AppList, err error) {
+	level, value, ok := strings.Cut(on, "=")
+	if !ok || level == "" || value == "" {
+		return out, model.Errorf(model.CodeUsage, "--on takes level=value")
+	}
+	env, err := repo.ReadEnvironment(x.ContextDir)
+	switch {
+	case err != nil:
+		return out, model.Errorf(model.CodeInvalidFile, "%s cannot be read; `%s check` says why", model.EnvironmentFile, shared.CLIName)
+	case env == nil:
+		return out, model.Errorf(model.CodeNotFound, "there is no %s", model.EnvironmentFile)
+	case !slices.Contains(env.Levels, level):
+		return out, model.Errorf(model.CodeNotFound, "%q is not a level; they are %s", level, strings.Join(env.Levels, ", "))
+	}
+	err = x.Snapshot(func() error {
+		apps, err := x.Apps()
+		if err != nil {
+			return err
+		}
+		out.Apps = []model.AppSummary{}
+		var unknown []string
+		for _, a := range apps {
+			p := a.Placement
+			switch {
+			case p == nil || p.Lookup != nil:
+				unknown = append(unknown, a.Name)
+			case slices.ContainsFunc(env.Targets, func(t map[string]string) bool {
+				return t[level] == value && slices.ContainsFunc(p.Targets, func(e model.PlacementTarget) bool { return env.Places(e, t) })
+			}):
+				out.Apps = append(out.Apps, model.AppSummary{Name: a.Name, Description: a.Description, Owners: a.Owners})
+			}
+		}
+		out.Warnings, err = x.warnings()
+		if len(unknown) > 0 {
+			out.Warnings = append(out.Warnings, "not told, as they look their placement up or record none: "+strings.Join(unknown, ", "))
+		}
+		if !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return t[level] == value }) {
+			out.Warnings = append(out.Warnings, "no target listed in "+model.EnvironmentFile+" has "+on)
+		}
+		if env.Source != nil {
+			out.Warnings = append(out.Warnings, "the targets listed in "+model.EnvironmentFile+" may not be all of them")
+		}
 		return err
 	})
 	return out, err

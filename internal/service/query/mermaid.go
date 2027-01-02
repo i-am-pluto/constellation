@@ -41,6 +41,15 @@ func labels(texts []string) string {
 	return strings.Join(out, ", ")
 }
 
+// few shows some of the values: a node with thirty clusters on it would not be read.
+func few(texts []string) string {
+	const shown = 3
+	if more := len(texts) - shown; more > 0 {
+		return labels(texts[:shown]) + fmt.Sprintf(", +%d more", more)
+	}
+	return labels(texts)
+}
+
 // runsOn is where a node says it runs, empty when that is not recorded or nowhere.
 func runsOn(p *model.Placement) string {
 	switch {
@@ -52,12 +61,17 @@ func runsOn(p *model.Placement) string {
 	entries := make([]string, len(p.Targets))
 	for i, t := range p.Targets {
 		var levels []string
-		for _, level := range slices.Sorted(maps.Keys(t.Where)) {
-			values := labels(t.Where[level])
-			if shared.SecretUnder(false, level) {
-				values = label(shared.Redacted)
+		for _, part := range []struct {
+			not    string
+			values map[string][]string
+		}{{"", t.Where}, {"not ", t.Except}} {
+			for _, level := range slices.Sorted(maps.Keys(part.values)) {
+				values := few(part.values[level])
+				if shared.SecretUnder(false, level) {
+					values = label(shared.Redacted)
+				}
+				levels = append(levels, label(level)+": "+part.not+values)
 			}
-			levels = append(levels, label(level)+": "+values)
 		}
 		entries[i] = cmp.Or(strings.Join(levels, ", "), "every target")
 	}

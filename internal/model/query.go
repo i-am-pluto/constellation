@@ -84,6 +84,8 @@ type Match struct {
 	ConnectorInfo    map[string]any `json:"connector_info,omitempty"`
 	Via              string         `json:"via,omitempty"`
 	HowLists
+	// Where narrows the app's placement for this connection's commands.
+	Where map[string][]string `json:"where,omitempty"`
 }
 
 type How struct {
@@ -147,6 +149,8 @@ type LinkRow struct {
 	Origin
 	Attachments
 	Via string `json:"via,omitempty"`
+	// Where is the connection's, when the row stands for one.
+	Where map[string][]string `json:"where,omitempty"`
 	Call
 	// Connection is set when the row stands for one, so `how` can say all that the connection does.
 	Connection *Connection `json:"-"`

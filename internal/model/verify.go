@@ -22,6 +22,7 @@ type VerifyCommand struct {
 type VerifyList struct {
 	App      string          `json:"app"`
 	Commands []VerifyCommand `json:"commands"`
+	Warnings []string        `json:"warnings,omitempty"`
 }
 
 // VerifyRun is what one run showed; the agent, not cstl, judges whether the record still holds.

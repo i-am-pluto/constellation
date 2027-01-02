@@ -424,7 +424,7 @@ func TestLoopSkipsWhatAValueWouldChoose(t *testing.T) {
 	s.write("ctx/environment.md", "---\nlevels: [cell, cluster]\ntargets:\n  - { cell: x, cluster: sh }\n---\n")
 	commands := map[string]string{
 		"AWS_PROFILE=x <cluster> get": "starts with the program it runs", "env <cluster>": "starts with the program it runs", "timeout 5 <cluster>": "starts with the program it runs",
-		`find /d -"<cell>"`: "flag", `echo "$<cell>"`: "with $",
+		`find /d -"<cell>"`: "flag", `echo "$<cell>"`: "a $ other than",
 	}
 	var list strings.Builder
 	for command := range commands {

@@ -145,6 +145,9 @@ func (f *findings) freshness(dirs map[string]string, apps []model.LoadedApp) {
 		for i, c := range app.Connections {
 			f.evidence(dirs, app.File, fmt.Sprintf("connections[%d]", i), c.Evidence)
 		}
+		if app.Placement != nil {
+			f.evidence(dirs, app.File, "placement", app.Placement.Evidence)
+		}
 		for i, fact := range app.Facts {
 			f.evidence(dirs, app.File, fmt.Sprintf("facts[%d]", i), fact.Evidence)
 		}

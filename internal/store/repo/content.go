@@ -54,8 +54,8 @@ var (
 	originShape = keys("by", "status", "checked", "confidence").with(shape{"evidence": keys("repo", "path", "line", "text")})
 	linkShape   = originShape.with(attachmentShape).with(keys("to", "type", "via", "info", "auth", "read_only_commands"))
 	// `on` says what part of the app a connection is about.
-	connectionShape = originShape.with(attachmentShape).with(keys("role", "connector", "kind", "info", "auth", "read_only_commands", "on"))
-	placementShape  = shape{"none": nil, "targets": keys("where", "info"), "lookup": keys("info", "auth", "read_only_commands")}
+	connectionShape = originShape.with(attachmentShape).with(keys("role", "connector", "kind", "info", "auth", "read_only_commands", "on", "where"))
+	placementShape  = keys("by", "checked", "none").with(shape{"evidence": originShape["evidence"], "targets": keys("where", "except", "info"), "lookup": keys("info", "auth", "read_only_commands")})
 	// The keys of a target are level names, which `environment` checks.
 	environmentShape = keys("levels", "targets").with(shape{"source": keys("info", "auth")})
 	appShape         = keys("name", "aliases", "owners", "deployments", "repo", "path", "description", "not_applicable").with(shape{
@@ -239,6 +239,11 @@ func (f *findings) environment(contextDir string, apps []model.LoadedApp) {
 			if app.Placement != nil && len(app.Placement.Targets) > 0 {
 				f.add(codeNoEnvironment, app.File, "placement.targets", "there is no "+model.EnvironmentFile+" to select from")
 			}
+			for i, c := range app.Connections {
+				if c.Where != nil {
+					f.add(codeNoEnvironment, app.File, fmt.Sprintf("connections[%d].where", i), "there is no "+model.EnvironmentFile+" to select from")
+				}
+			}
 		}
 		return
 	}
@@ -257,7 +262,15 @@ func (f *findings) environment(contextDir string, apps []model.LoadedApp) {
 		}
 	}
 	for _, app := range apps {
-		if app.Placement == nil || len(app.Placement.Targets) == 0 {
+		listed := app.Placement != nil && len(app.Placement.Targets) > 0
+		for i, c := range app.Connections {
+			field := fmt.Sprintf("connections[%d].where", i)
+			if c.Where != nil && !listed {
+				f.add(codeUnmatchedTarget, app.File, field, "narrows nothing: the app lists no placement targets")
+			}
+			f.values(env, app.File, field, c.Where)
+		}
+		if !listed {
 			continue
 		}
 		if len(env.Targets) == 0 {
@@ -265,22 +278,29 @@ func (f *findings) environment(contextDir string, apps []model.LoadedApp) {
 			continue
 		}
 		for i, entry := range app.Placement.Targets {
+			field := fmt.Sprintf("placement.targets[%d]", i)
 			before := len(f.problems)
-			for _, level := range slices.Sorted(maps.Keys(entry.Where)) {
-				field := fmt.Sprintf("placement.targets[%d].where.%s", i, level)
-				if !slices.Contains(env.Levels, level) {
-					f.add(codeUnknownLevel, app.File, field, "not one of the levels, so nothing is selected")
-					continue
-				}
-				for j, value := range entry.Where[level] {
-					if !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return t[level] == value }) {
-						f.add(codeUnmatchedTarget, app.File, fmt.Sprintf("%s[%d]", field, j), "no target has this value")
-					}
-				}
-			}
+			f.values(env, app.File, field+".where", entry.Where)
+			f.values(env, app.File, field+".except", entry.Except)
 			// Values that each exist need not exist together.
-			if len(f.problems) == before && !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return env.Selects(entry.Where, t) }) {
-				f.add(codeUnmatchedTarget, app.File, fmt.Sprintf("placement.targets[%d].where", i), "no target has all of these")
+			if len(f.problems) == before && !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return env.Places(entry, t) }) {
+				f.add(codeUnmatchedTarget, app.File, field+".where", "no target has all of these")
+			}
+		}
+	}
+}
+
+// values reports the levels and values at field that no target has.
+func (f *findings) values(env *model.Environment, file, field string, where map[string][]string) {
+	for _, level := range slices.Sorted(maps.Keys(where)) {
+		at := field + "." + level
+		if !slices.Contains(env.Levels, level) {
+			f.add(codeUnknownLevel, file, at, "not one of the levels, so nothing is selected")
+			continue
+		}
+		for j, value := range where[level] {
+			if len(env.Targets) > 0 && !slices.ContainsFunc(env.Targets, func(t map[string]string) bool { return t[level] == value }) {
+				f.add(codeUnmatchedTarget, file, fmt.Sprintf("%s[%d]", at, j), "no target has this value")
 			}
 		}
 	}
