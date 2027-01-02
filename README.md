@@ -84,7 +84,7 @@ changes the team's roles and columns, runs the graph binary or a command the con
     ],
     "ask": [
       "Bash(cstl install:*)", "Bash(cstl init:*)", "Bash(cstl role:*)", "Bash(cstl status:*)",
-      "Bash(cstl graph index:*)", "Bash(cstl learn scan:*)", "Bash(cstl verify run:*)", "Bash(cstl loop run:*)",
+      "Bash(cstl graph index:*)", "Bash(cstl learn repos:*)", "Bash(cstl learn scan:*)", "Bash(cstl verify run:*)", "Bash(cstl loop run:*)",
       "Bash(cstl loop schedule:*)", "Bash(cstl loop unschedule:*)", "Bash(cstl upgrade:*)"
     ]
   }
@@ -155,25 +155,40 @@ more than 20 matched.
 ## Learning from past work
 
 ```sh
+cstl learn repos                                  # where there is something to scan, without the commands
 cstl learn scan                                   # every source
 cstl learn scan --from claude,shell --match spark # some sources, commands containing a text
+cstl learn scan --repo ~/code/orders --since 2026-07-01
 ```
 
-It reads the session logs of Claude Code, Codex, omp and pi (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
-`PI_CODING_AGENT_DIR` are honoured) and `~/.bash_history` and `~/.zsh_history`, and answers which commands reached
-outside a repo:
+Both read the session logs of Claude Code, Codex, omp and pi (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
+`PI_CODING_AGENT_DIR` are honoured); `scan` also reads `~/.bash_history` and `~/.zsh_history`. From a session log only
+the commands of shell tool calls count, each call once, including denied and failed ones: `verify run` is what shows
+that a command works. `scan` answers which commands reached outside a repo:
 
 ```json
-{"commands":[{"command":"ssh edge \"kubectl get pods | grep api\"","count":3,"sources":["claude"]}],"dropped":1,"skipped_lines":0,"truncated":false}
+{"commands":[{"command":"ssh edge \"kubectl get pods | grep api\"","count":3,"sources":["claude"],"repos":["~/code/orders"],"last":"2026-12-30"}],"dropped":1,"skipped_lines":0,"truncated":false}
 ```
 
-Only commands that start with one of these are listed: `ssh`, `kubectl`, `helm`, `spark-shell`, `spark-submit`,
-`psql`, `mysql`, `mariadb`, `mongosh`, `redis-cli`, `airflow`, `argo`, `docker`, `curl`, `gh`, `aws`, `gcloud`, `az`, `vercel`,
-`terraform`, `journalctl` and `systemctl`, most run first and at most 150 (`truncated`). A leading `NAME=value` is
-left off, and a command over 2000 bytes is cut short. A command that seems to carry a secret (anything redacted, a
-password flag, `-u user:pass`, a cookie, an `ntfy.sh` topic) is left out whole and counted in `dropped`.
-`skipped_lines` counts transcript lines that are broken or over 8 MiB. The filter is best effort: the histories are
-private, so keep the command on the permission prompt.
+and `repos` where they ran, most commands first:
+
+```json
+{"repos":[{"repo":"~/code/orders","commands":12,"last":"2026-12-30"}],"dropped":1,"skipped_lines":0}
+```
+
+A repo is the git root above the directory the command ran in (the main checkout for a linked worktree), or that
+directory when there is none or it is gone. Shell history names no repo, so `--repo` does not filter it; leave `shell`
+out of `--from` to get only the chosen repos. `--since` also leaves out what has no date.
+
+Only commands of one of these programs are listed: `ssh`, `scp`, `rsync`, `kubectl`, `helm`, `spark-shell`,
+`spark-submit`, `psql`, `mysql`, `mariadb`, `mongosh`, `redis-cli`, `airflow`, `argo`, `argocd`, `docker`, `curl`,
+`gh`, `aws`, `gcloud`, `az`, `vercel`, `flyctl`, `wrangler`, `terraform`, `journalctl` and `systemctl`, most run first
+and at most 150 (`truncated`). What precedes the program is left off (`NAME=value`, `sudo`, `env`, `timeout`, `time`,
+`nohup`, `then`, `do`, its directory), heredoc bodies are left out, and a command over 2000 bytes is cut short. A
+command that seems to carry a secret, also in what was left off (anything redacted, a password flag, `-u user:pass`, a
+cookie, an `ntfy.sh` topic), is left out whole and counted in `dropped`. `skipped_lines` counts transcript lines that
+are broken or over 8 MiB, and `unrecognized` names a source in whose logs no tool call was found, as when its format
+changed. The filter is best effort: the histories are private, so keep both commands on the permission prompt.
 
 ## Checking recorded commands
 

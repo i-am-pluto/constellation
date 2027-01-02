@@ -12,6 +12,10 @@ type ScanRequest struct {
 	Sources []string
 	// Match keeps only the commands that contain it.
 	Match string
+	// Repos keeps the session commands run in them; shell history names no repo and is not filtered.
+	Repos []string
+	// Since, as YYYY-MM-DD, leaves out what ran before it or has no date.
+	Since string
 }
 
 // ScanCommand is a command found in past work; how often and where tells whether it is worth recording.
@@ -19,6 +23,24 @@ type ScanCommand struct {
 	Command string   `json:"command"`
 	Count   int      `json:"count"`
 	Sources []string `json:"sources"`
+	// Repos are where sessions ran it, as ~/… paths, and Last the latest day it ran.
+	Repos []string `json:"repos,omitempty"`
+	Last  string   `json:"last,omitempty"`
+}
+
+// RepoActivity says that a repo has commands to scan, without showing them.
+type RepoActivity struct {
+	Repo     string `json:"repo"`
+	Commands int    `json:"commands"`
+	Last     string `json:"last,omitempty"`
+}
+
+// ReposAnswer lists the repos, most commands first.
+type ReposAnswer struct {
+	Repos        []RepoActivity `json:"repos"`
+	Dropped      int            `json:"dropped"`
+	SkippedLines int            `json:"skipped_lines"`
+	Unrecognized []string       `json:"unrecognized,omitempty"`
 }
 
 // ScanAnswer also says what is missing from it, so an agent does not take it for the whole history.

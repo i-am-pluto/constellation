@@ -31,6 +31,21 @@ func checkout(dir string) (root, gitDir string, ok bool) {
 	}
 }
 
+// Root is the main checkout of the repo holding dir; false when dir is gone or in no repo.
+func Root(dir string) (string, bool) {
+	if _, err := os.Stat(dir); err != nil {
+		return "", false
+	}
+	root, gitDir, ok := checkout(dir)
+	if !ok {
+		return "", false
+	}
+	if common, linked := commonDir(gitDir); linked && filepath.Base(common) == ".git" {
+		return filepath.Dir(common), true
+	}
+	return root, true
+}
+
 // readTrimmed is "" when the file cannot be read.
 func readTrimmed(file string) string {
 	text, _ := os.ReadFile(file)

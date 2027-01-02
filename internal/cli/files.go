@@ -57,7 +57,8 @@ are neither recorded nor excused, and "owners" if none. A workspace with its own
 part of the cited line. "cstl check" reports evidence and doc paths that a repo on this machine no longer backs.
 A skill with "repo" is that repo's own .claude/skills/<name>/SKILL.md, or else .agents/skills/<name>/SKILL.md; it is
 not copied into the context repo. "cstl how" gives its path.
-"cstl learn scan" lists commands that past sessions ran; it reads private history, so ask before running it.
+"cstl learn repos" lists the repos that past sessions ran commands in, and "cstl learn scan" the commands; both read
+private history, so ask before running them.
 "cstl verify <app>" lists the "read_only_commands" and runs nothing; "cstl verify run <app> <command>" runs one,
 exactly as recorded and without a shell, so a pipe or a variable in it makes it not runnable. Ask before running it.
 Paste the "run" line of a listed command as it is; do not quote the command yourself.

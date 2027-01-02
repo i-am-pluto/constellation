@@ -6,8 +6,10 @@ import (
 	"cmp"
 	"errors"
 	"io/fs"
+	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"constellation/internal/model"
 	"constellation/internal/shared"
@@ -31,6 +33,13 @@ type collector struct {
 	// calls are the ids counted, as a resumed session copies the earlier ones; yielded are the sources
 	// that a call was found in.
 	calls, yielded map[string]bool
+	places         places
+	wanted         map[string]bool
+	since          string
+	// at is the origin of the text being read.
+	at origin
+	// repos, when set, counts commands per repo in place of collecting them.
+	repos map[string]*model.RepoActivity
 }
 
 // Scan answers which commands past sessions and shell history ran against the outside world, without
@@ -40,25 +49,87 @@ func Scan(req model.ScanRequest) (model.ScanAnswer, error) {
 	if len(sources) == 0 {
 		sources = model.ScanSources
 	}
-	files, err := history.Files(shared.HomeDir(), sources)
-	if err != nil {
+	c := newCollector(req)
+	if err := c.read(sources); err != nil {
 		return model.ScanAnswer{}, err
 	}
+	return c.result(), nil
+}
+
+// Repos answers in which repos sessions ran such commands, showing none of them.
+func Repos(req model.ScanRequest) (model.ReposAnswer, error) {
+	sources := req.Sources
+	if len(sources) == 0 {
+		sources = model.ScanSources
+	}
+	c := newCollector(req)
+	c.repos = map[string]*model.RepoActivity{}
+	// Shell history names no repo.
+	sources = slices.DeleteFunc(slices.Clone(sources), func(s string) bool { return s == model.SourceShell })
+	if err := c.read(sources); err != nil {
+		return model.ReposAnswer{}, err
+	}
+	answer := model.ReposAnswer{Repos: []model.RepoActivity{}, Dropped: c.answer.Dropped,
+		SkippedLines: c.answer.SkippedLines, Unrecognized: c.answer.Unrecognized}
+	for _, activity := range c.repos {
+		answer.Repos = append(answer.Repos, *activity)
+	}
+	slices.SortFunc(answer.Repos, func(a, b model.RepoActivity) int {
+		return cmp.Or(cmp.Compare(b.Commands, a.Commands), strings.Compare(a.Repo, b.Repo))
+	})
+	return answer, nil
+}
+
+func newCollector(req model.ScanRequest) *collector {
 	c := &collector{secret: map[string]bool{}, found: map[string]*model.ScanCommand{}, match: req.Match,
-		calls: map[string]bool{}, yielded: map[string]bool{}}
+		calls: map[string]bool{}, yielded: map[string]bool{}, since: req.Since,
+		places: places{home: shared.HomeDir(), names: map[string]string{}}}
+	if len(req.Repos) > 0 {
+		c.wanted = c.places.wanted(req.Repos)
+	}
+	return c
+}
+
+func (c *collector) read(sources []string) error {
+	files, err := history.Files(c.places.home, sources)
+	if err != nil {
+		return err
+	}
 	for _, file := range files {
-		c.source = file.Source
+		// A file not written since then holds nothing newer.
+		if c.since != "" {
+			if stat, err := os.Stat(file.Path); err == nil && stat.ModTime().UTC().Format(time.DateOnly) < c.since {
+				c.yielded[file.Source] = true
+				continue
+			}
+		}
+		c.source, c.at = file.Source, origin{}
 		var session history.Session
 		read := func(line []byte) { c.transcript(&session, line) }
 		var shell shellLines
 		if file.Source == model.SourceShell {
-			read = func(line []byte) { shell.add(line, c.text) }
+			read = func(line []byte) {
+				rest, at, dated := shellTime(line)
+				if dated {
+					shell.flush(c.shell)
+					c.at.day = at
+				}
+				// bash writes the time on a line of its own.
+				if rest == nil {
+					return
+				}
+				shell.add(rest, c.shell)
+				// The time was that of this command only.
+				if len(shell.pending) == 0 {
+					c.at.day = ""
+				}
+			}
 		}
 		skipped, err := history.EachLine(file.Path, read)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return model.ScanAnswer{}, err
+			return err
 		}
-		shell.flush(c.text)
+		shell.flush(c.shell)
 		c.answer.SkippedLines += skipped
 	}
 	// A format that changed must not read as a history with nothing in it.
@@ -68,7 +139,14 @@ func Scan(req model.ScanRequest) (model.ScanAnswer, error) {
 			c.answer.Unrecognized = append(c.answer.Unrecognized, source)
 		}
 	}
-	return c.result(), nil
+	return nil
+}
+
+// shell reads a command of a history file, which names no repo.
+func (c *collector) shell(text string) {
+	if c.since == "" || c.at.day >= c.since {
+		c.text(text)
+	}
 }
 
 // shellLines joins the lines of a history file that a backslash continues.
@@ -119,6 +197,10 @@ func (c *collector) transcript(session *history.Session, line []byte) {
 			}
 			c.calls[id] = true
 		}
+		c.at = origin{repo: c.places.repo(call.Dir), day: day(call.Time)}
+		if c.wanted != nil && !c.wanted[c.at.repo] || c.since != "" && c.at.day < c.since {
+			continue
+		}
 		c.text(call.Command)
 	}
 }
@@ -139,6 +221,10 @@ func (c *collector) add(whole, command string) {
 	if !strings.Contains(command, c.match) {
 		return
 	}
+	if c.repos != nil {
+		c.active()
+		return
+	}
 	found := c.found[command]
 	if found == nil {
 		// A copy: the command is a part of what may be a very long string.
@@ -147,9 +233,27 @@ func (c *collector) add(whole, command string) {
 		c.found[command] = found
 	}
 	found.Count++
+	found.Last = max(found.Last, c.at.day)
+	if c.at.repo != "" && !slices.Contains(found.Repos, c.at.repo) {
+		found.Repos = append(found.Repos, c.at.repo)
+	}
 	if !slices.Contains(found.Sources, c.source) {
 		found.Sources = append(found.Sources, c.source)
 	}
+}
+
+// active counts a command for its repo.
+func (c *collector) active() {
+	if c.at.repo == "" {
+		return
+	}
+	activity := c.repos[c.at.repo]
+	if activity == nil {
+		activity = &model.RepoActivity{Repo: c.at.repo}
+		c.repos[c.at.repo] = activity
+	}
+	activity.Commands++
+	activity.Last = max(activity.Last, c.at.day)
 }
 
 // result is the commands run most often first.
@@ -166,6 +270,7 @@ func (c *collector) result() model.ScanAnswer {
 	c.answer.Commands = make([]model.ScanCommand, len(all))
 	for i, command := range all {
 		slices.Sort(command.Sources)
+		slices.Sort(command.Repos)
 		if len(command.Command) > maxCommandBytes {
 			command.Command = strings.ToValidUTF8(command.Command[:maxCommandBytes], "") + "…"
 		}

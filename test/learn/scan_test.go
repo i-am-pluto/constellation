@@ -384,3 +384,76 @@ func TestScanNamesUnrecognizedSources(t *testing.T) {
 		t.Errorf("unrecognized = %q", got)
 	}
 }
+
+// ranIn is a Claude Code call made in dir at a time.
+func ranIn(t *testing.T, dir, time, command string) string {
+	return encode(t, map[string]any{"cwd": dir, "timestamp": time, "message": map[string]any{"content": []any{
+		map[string]any{"type": "tool_use", "name": "Bash", "input": map[string]any{"command": command}},
+	}}})
+}
+
+// repos are a checkout with a directory and a linked worktree of it, under home.
+func repos(t *testing.T, home string) (repo, below, worktree string) {
+	t.Helper()
+	repo, worktree = filepath.Join(home, "code/a"), filepath.Join(home, "code/a-wt")
+	below = filepath.Join(repo, "sub")
+	write(t, filepath.Join(below, "f"), "")
+	write(t, filepath.Join(repo, ".git/worktrees/wt/commondir"), "../..\n")
+	write(t, filepath.Join(worktree, ".git"), "gitdir: "+filepath.Join(repo, ".git/worktrees/wt")+"\n")
+	return repo, below, worktree
+}
+
+func TestScanReportsReposAndLastDate(t *testing.T) {
+	home := newHome(t)
+	_, below, worktree := repos(t, home)
+	write(t, claude(home), ranIn(t, below, "2027-01-01T10:00:00Z", "ssh h uptime")+
+		ranIn(t, worktree, "2026-12-01T10:00:00Z", "ssh h uptime")+
+		ranIn(t, filepath.Join(home, "code/gone"), "2026-11-01T10:00:00Z", "ssh h uptime"))
+	c := scan(t, model.ScanRequest{}).Commands[0]
+	if !slices.Equal(c.Repos, []string{"~/code/a", "~/code/gone"}) || c.Last != "2027-01-01" || c.Count != 3 {
+		t.Errorf("command = %+v", c)
+	}
+}
+
+func TestScanFiltersByRepo(t *testing.T) {
+	home := newHome(t)
+	repo, below, _ := repos(t, home)
+	write(t, claude(home), ranIn(t, below, "", "ssh mine uptime")+ranIn(t, filepath.Join(home, "other"), "", "ssh other uptime")+
+		ran(t, "ssh nowhere uptime"))
+	write(t, filepath.Join(home, ".bash_history"), "ssh shell uptime\n")
+	for _, name := range []string{"~/code/a", repo + "/"} {
+		expect(t, scan(t, model.ScanRequest{Repos: []string{name}}), "ssh mine uptime", "ssh shell uptime")
+	}
+	expect(t, scan(t, model.ScanRequest{Repos: []string{"~/code/a"}, Sources: []string{"claude"}}), "ssh mine uptime")
+}
+
+func TestScanSince(t *testing.T) {
+	home := newHome(t)
+	write(t, claude(home), ranIn(t, home, "2026-06-30T23:00:00Z", "ssh old uptime")+
+		ranIn(t, home, "2026-07-01T01:00:00Z", "ssh new uptime")+ran(t, "ssh undated uptime"))
+	write(t, filepath.Join(home, ".bash_history"), "ssh bash-undated uptime\n#1700000000\nssh bash-old uptime\n#1800000000\nssh bash-new uptime\n")
+	write(t, filepath.Join(home, ".zsh_history"), ": 1700000000:0;ssh zsh-old uptime\n: 1800000000:0;ssh zsh-new uptime\nssh zsh-undated uptime\n")
+	expect(t, scan(t, model.ScanRequest{Since: "2026-07-01"}), "ssh new uptime", "ssh bash-new uptime", "ssh zsh-new uptime")
+}
+
+func TestReposListsNoCommandText(t *testing.T) {
+	home := newHome(t)
+	_, below, _ := repos(t, home)
+	other := filepath.Join(home, "b")
+	write(t, claude(home), ranIn(t, other, "2027-01-01T10:00:00Z", "ssh h uptime")+
+		ranIn(t, below, "2026-12-01T10:00:00Z", "ssh h uptime; gh run list")+
+		ranIn(t, below, "2026-12-02T10:00:00Z", "curl -u admin:Zq9xx http://h"))
+	write(t, filepath.Join(home, ".bash_history"), "ssh shell uptime\n")
+	answer, err := learn.Repos(model.ScanRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"repos":[{"repo":"~/code/a","commands":2,"last":"2026-12-01"},{"repo":"~/b","commands":1,"last":"2027-01-01"}],"dropped":1,"skipped_lines":0}`
+	if string(out) != want {
+		t.Errorf("repos = %s, want %s", out, want)
+	}
+}
