@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 
@@ -178,6 +179,11 @@ func (l *loader) reportUnknownRoles() {
 		for i, c := range app.Connections {
 			if !known[c.Role] {
 				l.report(app.File, fmt.Sprintf("connections[%d].role: not a role; see cstl roles, or add it with cstl role add", i))
+			}
+		}
+		for _, role := range slices.Sorted(maps.Keys(app.NotApplicable)) {
+			if !known[role] {
+				l.report(app.File, "not_applicable."+role+": not a role; see cstl roles, or add it with cstl role add")
 			}
 		}
 	}

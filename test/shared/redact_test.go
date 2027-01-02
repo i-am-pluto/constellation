@@ -66,3 +66,55 @@ func TestPlaceholdersReferencesAndProseAreNotSecrets(t *testing.T) {
 		}
 	}
 }
+
+// Fake secrets are joined from two literals so push protection does not flag this file.
+func TestRedactSignedURLsAndWebhooks(t *testing.T) {
+	for _, c := range []struct{ text, secret string }{
+		{"https://b.s3.amazonaws.com/k?X-Amz-Algorithm=AWS4&X-Amz-Signature=" + "deadbeefZq9", "Zq9"},
+		{"https://b.s3.amazonaws.com/k?X-Amz-Credential=" + "Zq9xx%2F2027&x=1", "Zq9"},
+		{"https://storage.googleapis.com/b/k?X-Goog-Signature=" + "0a1bZq9", "Zq9"},
+		{"https://acct.blob.core.windows.net/c/b?sv=2024&sig=" + "abc%2BZq9%3D", "Zq9"},
+		{"curl 'https://h/p?a=1&signature=" + "Zq9xx'", "Zq9"},
+		{`<a href="https://h/p?a=1&amp;sig=` + `Zq9xx">`, "Zq9"},
+		{"https://hooks.slack.com/services/" + "T000/B000/Zq9xx", "Zq9"},
+		{"https://hooks.slack.com/workflows/" + "T000/A000/1/Zq9xx", "Zq9"},
+		{"https://discord.com/api/webhooks/" + "1234/Zq9-xx_1", "Zq9"},
+		{"https://discordapp.com/api/v10/webhooks/" + "1234/Zq9xx", "Zq9"},
+	} {
+		got, found := RedactCounting(c.text)
+		if found == 0 || strings.Contains(got, c.secret) {
+			t.Errorf("Redact(%q) = %q (%d found)", c.text, got, found)
+		}
+		if again, found := RedactCounting(got); found != 0 {
+			t.Errorf("Redact(%q) = %q, redacted again", got, again)
+		}
+	}
+	for _, text := range []string{
+		"https://h/p?sig=$SIG&signature=<your signature>&X-Amz-Date=${DATE}",
+		"https://h/p?design=blue&sigma=2", "post to hooks.slack.com/services/... from CI",
+		"https://discord.com/api/webhooks/<id>/<token>",
+	} {
+		if got := Redact(text); got != text {
+			t.Errorf("Redact(%q) = %q, want it unchanged", text, got)
+		}
+	}
+}
+
+func TestRedactVendorTokens(t *testing.T) {
+	letters := strings.Repeat("abcdefgh", 9)
+	for _, token := range []string{
+		"sk_live_" + letters[:24], "rk_live_" + letters[:24], "AIza" + letters[:35], "npm_" + letters[:36],
+		"hf_" + letters[:34], "SG." + letters[:22] + "." + letters[:43],
+		// Longer than the shortest form: nothing of it may stay.
+		"npm_" + letters[:50], "AIza" + letters[:40],
+	} {
+		if got := Redact("use " + token + " now"); got != "use "+Redacted+" now" {
+			t.Errorf("Redact(%q) = %q", token, got)
+		}
+	}
+	for _, text := range []string{"sk_live_...", "npm_config_registry", "hf_hub_download", "SG.Orders", "AIzawa"} {
+		if got := Redact(text); got != text {
+			t.Errorf("Redact(%q) = %q, want it unchanged", text, got)
+		}
+	}
+}

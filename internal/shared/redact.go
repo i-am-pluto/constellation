@@ -45,6 +45,12 @@ var secretPatterns = []*regexp2.Regexp{
 	// Token shapes that are secrets wherever they appear.
 	regexp2.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|glpat-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16})`, regexp2.None),
 	regexp2.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}`, regexp2.None),
+	vendorTokens,
+	// The signature of a signed URL, and what else an S3 query carries to authorize it.
+	regexp2.MustCompile(`(?<=(?:[?&]|&amp;)(?:sig|signature|X-Amz-[\w-]+|X-Goog-Signature)=)`+
+		`(?!(?:\[redacted\]|env:\w*|\{[\w.-]+\}|`+placeholder+`|`+variable+`)(?:[&#"'\\\s]|\z))[^\s&#"'<>\\`+"`"+`]+`, regexp2.IgnoreCase),
+	// Webhook URLs: whoever has the path can post.
+	regexp2.MustCompile(`(?<=\b(?:hooks\.slack\.com/(?:services|workflows|triggers)|discord(?:app)?\.com/api(?:/v\d+)?/webhooks)/)[\w+/-]+`, regexp2.IgnoreCase),
 	// `Bearer …` and `Basic …`; the lookahead keeps prose such as "basic authentication".
 	regexp2.MustCompile(`(?<=\b(?:[Bb]earer|BEARER|[Bb]asic|BASIC)\s+)(?!env:)(?=[A-Za-z0-9._~+/-]*(?:[0-9+/=]|[a-z][A-Z]))[A-Za-z0-9._~+/-]{8,}=*`, regexp2.None),
 	// `API_TOKEN=value`, `password: "a value"`, `"secret": "value"`.

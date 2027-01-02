@@ -169,6 +169,7 @@ func TestNoAnswerShowsASecret(t *testing.T) {
 	s.write("ctx/skills/s/SKILL.md", "---\ndescription: zebra password="+secret+"\n---\n")
 	for _, args := range [][]string{
 		{"apps"}, {"app", "hub", "--full"}, {"links", "hub"}, {"how", "hub", "logs"}, {"how", "hub", "hub2"},
+		{"how", "hub", "docs"}, {"how", "hub", "runtime"},
 		{"search", "zebra"}, {"search", secret}, {"tasks"}, {"task", "T-1"}, {"skills"}, {"roles"},
 		{"task", "add", "new password=" + secret, "--body", "password=" + secret},
 		{"task", "move", "T-1", "review", "--note", "password=" + secret},
@@ -186,4 +187,16 @@ func TestNoAnswerShowsASecret(t *testing.T) {
 	// Writes keep what was written.
 	assertContains(t, s.read("ctx/tasks/T-1.md"), "title: zebra password="+secret, "zebra password="+secret, "- password="+secret)
 	assertContains(t, s.read("ctx/tasks/T-2.md"), "new password="+secret)
+}
+
+func TestAppSaysItLeftTheBodyOut(t *testing.T) {
+	s := hubSandbox(t)
+	assertContains(t, s.ok("app", "hub"), `"has_body":true`)
+	if full := s.ok("app", "hub", "--full"); strings.Contains(full, "has_body") {
+		t.Errorf("app --full = %s", full)
+	}
+	s.write("ctx/apps/bare.md", "---\nname: bare\n---\n")
+	if bare := s.ok("app", "bare"); strings.Contains(bare, "has_body") {
+		t.Errorf("app bare = %s", bare)
+	}
 }

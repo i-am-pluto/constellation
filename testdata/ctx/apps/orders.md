@@ -29,7 +29,7 @@ facts:
     by: agent
     confidence: 0.8
     evidence:
-      - { repo: orders, path: app.py, line: 11, hash: 9c1e44ab }
+      - { repo: orders, path: app.py, line: 11, text: /v1/charges }
 ---
 # Orders
 

@@ -221,27 +221,6 @@ func lineStart(text string, line int) int {
 	return at
 }
 
-// ReplaceConnectionRole changes `role: from` to `to` in an app file, leaving every other byte as it was.
-func ReplaceConnectionRole(text, from, to string) string {
-	clean := strings.TrimPrefix(text, byteOrderMark)
-	start, end, _, ok := frontmatterSpan(clean)
-	if !ok {
-		return text
-	}
-	source := clean[start:end]
-	root, err := parseNode(source, "frontmatter")
-	if err != nil {
-		return text
-	}
-	positions := roleOffsets(source, root, from)
-	// Last first, so earlier offsets stay right.
-	for i := len(positions) - 1; i >= 0; i-- {
-		source = source[:positions[i]] + to + source[positions[i]+len(from):]
-	}
-	prefix := text[:len(text)-len(clean)]
-	return prefix + clean[:start] + source + clean[end:]
-}
-
 // mappingValue is the value of `key` in a mapping node, nil when there is none.
 func mappingValue(node *yaml.Node, key string) *yaml.Node {
 	if node == nil || node.Kind != yaml.MappingNode {
@@ -253,28 +232,6 @@ func mappingValue(node *yaml.Node, key string) *yaml.Node {
 		}
 	}
 	return nil
-}
-
-// roleOffsets is where `source` names the role in a connection.
-func roleOffsets(source string, root *yaml.Node, role string) []int {
-	connections := mappingValue(root, "connections")
-	if connections == nil || connections.Kind != yaml.SequenceNode {
-		return nil
-	}
-	var offsets []int
-	for _, connection := range connections.Content {
-		value := mappingValue(connection, "role")
-		if value == nil || value.Kind != yaml.ScalarNode || value.Value != role {
-			continue
-		}
-		at := nodeOffset(source, value)
-		line, _, _ := strings.Cut(source[at:], "\n")
-		// The value may be quoted or tagged, so it is searched for from where the node starts.
-		if found := strings.Index(line, role); found >= 0 {
-			offsets = append(offsets, at+found)
-		}
-	}
-	return offsets
 }
 
 // nodeOffset is the byte offset of a node; columns count characters.

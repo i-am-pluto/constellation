@@ -1,0 +1,1 @@
+{"commands":[{"command":"ssh edge \"kubectl get pods | grep api\"","count":1,"sources":["shell"]}],"dropped":1,"skipped_lines":0,"truncated":false}

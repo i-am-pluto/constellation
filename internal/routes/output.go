@@ -20,7 +20,7 @@ func PrintError(failure model.Error) error {
 	}{failure})
 }
 
-// writeJSON is the only way out, so this is where secrets are taken out.
+// writeJSON is the only way out for JSON, so this is where secrets are taken out of it.
 func writeJSON(w io.Writer, value any) error {
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)

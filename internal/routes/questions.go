@@ -60,6 +60,7 @@ func appCommand(args []string, f Flags) error {
 		}
 		out, err := x.GetApp(args[0])
 		if found, ok := out.(*model.AppAnswer); ok && !f.Has("full") {
+			found.App.HasBody = strings.TrimSpace(found.App.Body) != ""
 			found.App.Body = ""
 		}
 		return out, err

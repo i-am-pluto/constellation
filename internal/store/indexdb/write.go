@@ -29,20 +29,28 @@ func searchableText(app model.App) string {
 		parts = append(parts, f.Fact)
 	}
 	for _, l := range app.Links {
-		parts = append(parts, l.Type+" "+l.To+" "+l.Via+" "+jsonText(shared.RedactValue(l.Info)))
+		parts = append(parts, l.Type+" "+l.To+" "+l.Via+" "+callText(l.Info, l.Auth, l.ReadOnlyCommands))
 	}
 	for _, c := range app.Connections {
-		parts = append(parts, c.Role+" "+c.Connector+" "+jsonText(shared.RedactValue(c.Info)))
+		parts = append(parts, c.Role+" "+c.Connector+" "+callText(c.Info, c.Auth, c.ReadOnlyCommands))
 	}
 	for _, d := range app.Docs {
 		parts = append(parts, d.Title+" "+cmp.Or(d.URL, d.Path))
 	}
 	for _, d := range app.Deployments {
-		name, _ := d["name"].(string)
-		parts = append(parts, name)
+		parts = append(parts, jsonText(shared.RedactValue(d)))
 	}
 	parts = append(parts, app.Body)
 	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "\n")
+}
+
+// callText is how something is called, without its secrets.
+func callText(info any, auth string, commands []string) string {
+	parts := []string{jsonText(shared.RedactValue(info)), shared.Redact(auth)}
+	for _, command := range commands {
+		parts = append(parts, shared.RedactCommand(command))
+	}
+	return strings.Join(parts, " ")
 }
 
 func jsonText(value any) string {

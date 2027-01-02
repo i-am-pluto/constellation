@@ -11,20 +11,20 @@ import (
 const brokenWorkspaceWarning = "workspace.yml cannot be read: what connectors and roles list is missing"
 
 // resolveLists takes them in order: a later, more general list does not repeat what is already listed for the same job.
-func resolveLists(contextDir string, sources ...source) model.HowLists {
+func resolveLists(contextDir string, dirs map[string]string, sources ...source) model.HowLists {
 	out := model.HowLists{}
 	for _, kind := range model.Kinds {
-		listed := map[[2]string]bool{}
+		listed := map[[3]string]bool{}
 		var entries []model.HowEntry
 		for _, from := range sources {
 			all := *from.lists.List(kind)
 			for _, e := range all {
-				if !listed[[2]string{e.Name(kind), e.Do}] {
-					entries = append(entries, model.HowEntry{LocatedEntry: repo.LocateEntry(contextDir, kind, e), ListedOn: from.name})
+				if !listed[e.Key(kind)] {
+					entries = append(entries, model.HowEntry{LocatedEntry: repo.LocateEntry(contextDir, dirs, kind, e), ListedOn: from.name})
 				}
 			}
 			for _, e := range all {
-				listed[[2]string{e.Name(kind), e.Do}] = true
+				listed[e.Key(kind)] = true
 			}
 		}
 		if len(entries) == 0 {
@@ -47,11 +47,10 @@ func brief(o model.Origin) model.Origin {
 	if o.Status == "current" {
 		o.Status = ""
 	}
-	o.Confidence = nil
 	return o
 }
 
-func connectionMatch(contextDir string, c model.Connection, ws *model.Workspace) model.Match {
+func connectionMatch(contextDir string, dirs map[string]string, c model.Connection, ws *model.Workspace) model.Match {
 	m := model.Match{Role: c.Role, Connector: c.Connector, ReadOnlyCommands: c.ReadOnlyCommands, Kind: c.Kind, Info: c.Info, Auth: c.Auth, On: c.On, Origin: brief(c.Origin)}
 	sources := []source{{model.ListedOnApp, c.Attachments}}
 	if ws != nil {
@@ -73,7 +72,7 @@ func connectionMatch(contextDir string, c model.Connection, ws *model.Workspace)
 			}
 		}
 	}
-	m.HowLists = resolveLists(contextDir, sources...)
+	m.HowLists = resolveLists(contextDir, dirs, sources...)
 	return m
 }
 
@@ -111,6 +110,16 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	dirs := repo.RepoDirs(x.ContextDir)
+	docsLeftOut := openable(&stored, dirs)
+	var docs []model.Doc
+	var deployments []map[string]any
+	switch strings.ToLower(target) {
+	case model.DocsRole:
+		docs = stored.Docs
+	case model.RuntimeRole:
+		deployments = stored.Deployments
+	}
 	ws := repo.TryReadWorkspace(x.ContextDir)
 	links, err := x.links(names, ws, app, "out")
 	if err != nil {
@@ -121,13 +130,13 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	if slug, ok := names.Resolve(target); ok {
 		linked = slug
 	}
-	linkMatches := x.linkMatches(links, linked, ws)
-	connectionMatches := x.connectionMatches(stored, target, ws)
+	linkMatches := x.linkMatches(dirs, links, linked, ws)
+	connectionMatches := x.connectionMatches(dirs, stored, target, ws)
 	warnings, err := x.linkWarnings(app)
 	if err != nil {
 		return nil, err
 	}
-	if len(connectionMatches)+len(linkMatches) == 0 {
+	if len(connectionMatches)+len(linkMatches)+len(docs)+len(deployments) == 0 {
 		miss := &model.NoMatch{Found: false, App: app, Asked: target, RecordedRoles: rolesOf(stored), LinkedApps: targetsOf(links), Warnings: warnings}
 		if err := x.explain(miss, names, stored, ws); err != nil || miss.Reason != model.ReasonAppNotLinked {
 			return miss, err
@@ -139,41 +148,45 @@ func (x *Index) reach(names AppNames, app, target string) (any, error) {
 	for _, m := range slices.Concat(connectionMatches, linkMatches) {
 		evidence = append(evidence, m.Evidence...)
 	}
-	out := &model.How{Found: true, App: app, Asked: target, Connections: connectionMatches, Links: linkMatches, Warnings: warnings, Repos: x.citedRepoDirs(stored.Repo, evidence)}
+	if docs != nil {
+		warnings = append(append(warnings, docsLeftOut...), docWarnings(stored.Repo, docs)...)
+	}
+	out := &model.How{Found: true, App: app, Asked: target, Connections: connectionMatches, Links: linkMatches, Docs: docs, Deployments: deployments,
+		Warnings: warnings, Repos: x.citedRepoDirs(stored.Repo, evidence)}
 	if len(linkMatches) > 0 {
 		out.Coverage, err = x.coverage()
 	}
 	return out, err
 }
 
-func (x *Index) connectionMatches(app model.App, role string, ws *model.Workspace) []model.Match {
+func (x *Index) connectionMatches(dirs map[string]string, app model.App, role string, ws *model.Workspace) []model.Match {
 	var matches []model.Match
 	for _, c := range app.Connections {
 		if strings.EqualFold(c.Role, role) {
-			matches = append(matches, connectionMatch(x.ContextDir, c, ws))
+			matches = append(matches, connectionMatch(x.ContextDir, dirs, c, ws))
 		}
 	}
 	return matches
 }
 
 // linkMatch of a row that stands for a connection says all that the connection does.
-func (x *Index) linkMatch(l model.LinkRow, ws *model.Workspace) model.Match {
+func (x *Index) linkMatch(dirs map[string]string, l model.LinkRow, ws *model.Workspace) model.Match {
 	var m model.Match
 	if l.Connection != nil {
-		m = connectionMatch(x.ContextDir, *l.Connection, ws)
+		m = connectionMatch(x.ContextDir, dirs, *l.Connection, ws)
 	} else {
-		m.HowLists = resolveLists(x.ContextDir, source{model.ListedOnApp, l.Attachments})
+		m.HowLists = resolveLists(x.ContextDir, dirs, source{model.ListedOnApp, l.Attachments})
 	}
 	m.From, m.To, m.FoundIn, m.Type, m.Via, m.Origin = l.From, l.To, l.FoundIn, l.Type, l.Via, brief(l.Origin)
 	m.Info, m.Auth, m.ReadOnlyCommands = l.Info, l.Auth, l.ReadOnlyCommands
 	return m
 }
 
-func (x *Index) linkMatches(links []model.LinkRow, to string, ws *model.Workspace) []model.Match {
+func (x *Index) linkMatches(dirs map[string]string, links []model.LinkRow, to string, ws *model.Workspace) []model.Match {
 	var matches []model.Match
 	for _, l := range links {
 		if strings.EqualFold(l.To, to) {
-			matches = append(matches, x.linkMatch(l, ws))
+			matches = append(matches, x.linkMatch(dirs, l, ws))
 		}
 	}
 	return matches
@@ -182,13 +195,7 @@ func (x *Index) linkMatches(links []model.LinkRow, to string, ws *model.Workspac
 // isResidue: keys left by the import from the previous app say nothing to a reader.
 func isResidue(key string) bool { return strings.HasPrefix(key, "legacy") }
 
-func rolesOf(app model.App) []string {
-	roles := []string{}
-	for _, c := range app.Connections {
-		roles = append(roles, c.Role)
-	}
-	return unique(roles)
-}
+func rolesOf(app model.App) []string { return unique(app.RecordedRoles()) }
 
 func targetsOf(links []model.LinkRow) []string {
 	targets := []string{}

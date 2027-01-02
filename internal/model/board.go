@@ -43,6 +43,7 @@ type StatusChange struct {
 type RoleUse struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description,omitempty"`
+	Expected    bool           `json:"expected,omitempty"`
 	Skills      []LocatedEntry `json:"skills,omitempty"`
 	UsedBy      []string       `json:"used_by,omitempty"`
 	Agents      []LocatedEntry `json:"agents,omitempty"`

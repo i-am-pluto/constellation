@@ -16,7 +16,7 @@ func TestGroupHelp(t *testing.T) {
 			[]string{"role attach", "status rename"}},
 		{[]string{"role"}, []string{"cstl roles", "cstl role add", "cstl role attach"}, []string{"cstl status", "cstl apps"}},
 		{[]string{"help", "status"}, []string{"cstl statuses", "cstl status add", "cstl status remove"}, []string{"cstl role", "cstl task "}},
-		{[]string{"graph"}, []string{"cstl graph index", "cstl graph status"}, []string{"cstl apps"}},
+		{[]string{"graph"}, []string{"cstl graph index", "cstl graph status", "cstl graph show"}, []string{"cstl apps"}},
 	} {
 		out := s.ok(c.args...)
 		for _, want := range c.shows {

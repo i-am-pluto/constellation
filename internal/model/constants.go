@@ -7,7 +7,7 @@ import (
 // Version is the release of the program; Schema changes when an answer or a file format does.
 const (
 	Version = "2.0.0"
-	Schema  = 2
+	Schema  = 3
 )
 
 const (
@@ -31,6 +31,9 @@ const (
 	PluginManifest      = ".claude-plugin/plugin.json"
 	PublishedPluginFile = "plugin.yml"
 	DefaultLinkType     = "calls"
+	// DocsRole and RuntimeRole are also answered by an app's `docs` and `deployments`, matched by these names.
+	DocsRole    = "docs"
+	RuntimeRole = "runtime"
 	// AllStatuses is reserved: `tasks --status all` means every column.
 	AllStatuses = "all"
 )
@@ -60,20 +63,29 @@ var DefaultStatuses = []BoardStatus{
 
 // DefaultRoles is what a connection can be for, until a workspace defines its own `roles`.
 var DefaultRoles = []Role{
-	role("logs", "where the logs are searched"),
-	role("metrics", "dashboards and time series"),
+	expected("logs", "where the logs are searched"),
+	expected("metrics", "dashboards and time series"),
 	role("traces", "request traces"),
-	role("alerts", "where alerts come from"),
-	role("runtime", "what is running, and where"),
-	role("database", "where the data is kept"),
-	role("docs", "documentation and runbooks"),
+	expected("alerts", "where alerts come from"),
+	expected(RuntimeRole, "what is running and where, and how it is deployed and rolled back"),
+	expected("database", "where the data is kept: schema, backup and restore"),
+	expected(DocsRole, "documentation and runbooks"),
 	role("tracking", "issues and tickets"),
 	role("comms", "chat and notifications"),
-	role("cost", "spend"),
+	expected("cost", "spend"),
 	role("source", "code hosting and CI"),
 	role("directory", "where the app is catalogued"),
+	expected("api", "what the app serves and how to call it"),
+	expected("config", "environment variables and settings, and where they are set"),
+	expected("external", "third-party services the app depends on"),
 }
 
 func role(name, description string) Role {
 	return Role{Name: name, Description: description, Attachments: Attachments{Skills: []Entry{}}}
+}
+
+func expected(name, description string) Role {
+	r := role(name, description)
+	r.Expected = true
+	return r
 }

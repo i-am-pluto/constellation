@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"constellation/internal/model"
 	"constellation/internal/service/query"
@@ -105,6 +104,11 @@ func newIndexing(contextDir string, run codegraph.Exec, only []string) (*indexin
 	return r, nil
 }
 
+func (r *indexing) healthy(key string) bool {
+	_, failed := r.failed[key]
+	return !failed
+}
+
 func (r *indexing) fail(key string, err error) {
 	r.failedOrder = append(r.failedOrder, key)
 	r.failed[key] = err.Error()
@@ -113,7 +117,7 @@ func (r *indexing) fail(key string, err error) {
 // attempt runs one step for every key that has not failed yet.
 func (r *indexing) attempt(keys []string, work func(key string) error) {
 	for _, key := range keys {
-		if _, failed := r.failed[key]; failed {
+		if !r.healthy(key) {
 			continue
 		}
 		if err := work(key); err != nil {
@@ -150,7 +154,7 @@ func (r *indexing) linkRepos() {
 	r.attempt(r.repos, func(key string) error {
 		var targets []string
 		for _, other := range r.repos {
-			if other != key {
+			if other != key && r.healthy(other) {
 				targets = append(targets, r.prefix+other)
 			}
 		}
@@ -170,11 +174,11 @@ func (r *indexing) queryLinks() (raw []model.RawLink) {
 	return raw
 }
 
-// appLinks keeps the relations between this workspace's repos and turns them into links between apps.
+// appLinks keeps the relations between this workspace's repos that did not fail, as links between apps.
 func (r *indexing) appLinks(raw []model.RawLink) []model.GraphLink {
 	ours := func(project string) bool {
 		key, ok := strings.CutPrefix(project, r.prefix)
-		return ok && slices.Contains(r.repos, key)
+		return ok && slices.Contains(r.repos, key) && r.healthy(key)
 	}
 	raw = slices.DeleteFunc(raw, func(l model.RawLink) bool { return !ours(l.FromProject) || !ours(l.ToProject) })
 	apps := make([]model.App, len(r.ctx.Apps))
@@ -212,8 +216,9 @@ func Index(x *query.Index, run codegraph.Exec, only []string) (result model.Grap
 	r.indexRepos()
 	r.linkRepos()
 	raw := r.queryLinks()
-	if len(r.failed) == 0 {
-		if err := x.SaveGraphLinks(r.appLinks(raw), time.Now(), heads); err != nil {
+	// When every wanted repo failed nothing is new, so what is stored stays as it was.
+	if slices.ContainsFunc(r.wanted, r.healthy) {
+		if err := r.save(x, raw, heads); err != nil {
 			return result, err
 		}
 	}
