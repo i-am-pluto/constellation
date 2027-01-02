@@ -1,6 +1,7 @@
 package learn
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,34 +14,104 @@ const maxSpan = 16 << 10
 var programs = []string{
 	"ssh", "kubectl", "helm", "spark-shell", "spark-submit", "psql", "mysql", "mariadb", "mongosh", "redis-cli", "airflow",
 	"argo", "docker", "curl", "gh", "aws", "gcloud", "az", "vercel", "terraform", "journalctl", "systemctl",
+	"scp", "rsync", "argocd", "flyctl", "wrangler",
+}
+
+// wrappers run the command that follows them; each lists its options that take the next word.
+var wrappers = map[string]string{
+	"sudo": "ughpCDrtU", "env": "uC", "timeout": "ks", "time": "", "nohup": "",
+	"if": "", "then": "", "else": "", "do": "",
 }
 
 var (
 	continuation = regexp.MustCompile(`[ \t]*\\\r?\n[ \t]*`)
 	// assignments is the `NAME=value` prefix of a command.
 	assignments = regexp.MustCompile(`^(?:[A-Za-z_]\w*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|\$\([^)\n]*\)|[^\s;|&"'])*[ \t]+)+`)
+	// substitution is the start of `NAME=$(command)`.
+	substitution = regexp.MustCompile(`^[A-Za-z_]\w*="?\$\([ \t]*`)
+	// heredoc is the opening of one; the word that closes it is in one of the groups.
+	heredocOpening = regexp.MustCompile(`^<<(-?)[ \t]*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|\\?([A-Za-z_]\w*))(?:[\s;|&<>]|$)`)
 )
 
-// eachCommand calls fn for every command of one of the programs in the text: whole is it with its
-// `NAME=value` prefix, command without.
+// eachCommand calls fn for every command of one of the programs in the text: whole is it as written,
+// with what precedes it and its heredocs, command from the program on, without them.
 func eachCommand(text string, fn func(whole, command string)) {
 	if strings.IndexByte(text, '\\') >= 0 {
 		text = continuation.ReplaceAllString(text, " ")
 	}
+	var open []heredoc
 	for {
 		text = strings.TrimLeft(text, " \t\r\n")
 		if text == "" {
 			return
 		}
-		start := len(assignments.FindString(text))
+		start, substituted := programStart(text)
 		wanted := runsProgram(text[start:])
 		// Only a wanted command's quotes may run over lines: elsewhere an apostrophe is likely prose.
-		end, next := commandEnd(text, wanted)
-		if wanted && end > start {
-			fn(text[:end], strings.TrimRight(text[start:end], " \t\r\n"))
+		var s segment
+		s, open = nextSegment(text, wanted, open)
+		if wanted && s.cut > start {
+			command := strings.TrimRight(text[start:s.cut], " \t\r\n")
+			if substituted {
+				command = strings.TrimRight(strings.TrimSuffix(strings.TrimSuffix(command, `"`), ")"), " \t")
+			}
+			fn(text[:s.end], command)
 		}
-		text = text[next:]
+		text = text[s.next:]
 	}
+}
+
+// programStart is where the program is, after assignments, wrappers such as `sudo` and its directory.
+func programStart(text string) (start int, substituted bool) {
+	for {
+		rest := text[start:]
+		if m := substitution.FindString(rest); m != "" {
+			start, substituted = start+len(m), true
+			continue
+		}
+		if m := assignments.FindString(rest); m != "" {
+			start += len(m)
+			continue
+		}
+		word, after := nextWord(rest)
+		takesValue, wraps := wrappers[path.Base(word)]
+		if !wraps || after == len(rest) {
+			if strings.HasPrefix(word, "/") {
+				start += strings.LastIndexByte(word, '/') + 1
+			}
+			return start, substituted
+		}
+		start += after
+		for {
+			option, after := nextWord(text[start:])
+			if !strings.HasPrefix(option, "-") {
+				break
+			}
+			start += after
+			if len(option) == 2 && strings.IndexByte(takesValue, option[1]) >= 0 {
+				_, after = nextWord(text[start:])
+				start += after
+			}
+		}
+		// `timeout` is followed by how long.
+		if path.Base(word) == "timeout" {
+			_, after = nextWord(text[start:])
+			start += after
+		}
+	}
+}
+
+// nextWord is the word text starts with, and where the one after it starts.
+func nextWord(text string) (word string, after int) {
+	end := strings.IndexAny(text, " \t\r\n;|&")
+	if end < 0 {
+		return text, len(text)
+	}
+	after = end
+	for after < len(text) && (text[after] == ' ' || text[after] == '\t') {
+		after++
+	}
+	return text[:end], after
 }
 
 // runsProgram says whether text starts with one of the programs and an argument for it. It reads no further.
@@ -53,16 +124,53 @@ func runsProgram(text string) bool {
 	return argument != "" && !strings.ContainsRune("\r\n;|&", rune(argument[0]))
 }
 
-// commandEnd is where the command at the start of text stops, and where the next one may start: at a
-// `;`, `&&`, `|` or end of line outside quotes. A quote that is never closed ends with its line.
-func commandEnd(text string, quotesSpanLines bool) (end, next int) {
-	window := text[:min(len(text), maxSpan)]
+// segment is one command of a text: it ends at end, its words at cut where a heredoc body starts, and
+// the next command may start at next.
+type segment struct{ cut, end, next int }
+
+type heredoc struct {
+	word string
+	// tabs says that the closing word may be indented, as `<<-` allows.
+	tabs bool
+}
+
+// nextSegment reads the command at the start of text, which stops at a `;`, `&&`, `|` or end of line
+// outside quotes. A quote that is never closed ends with its line. open are the heredocs whose bodies
+// have not started yet; the bodies belong to the command being read when their line ends.
+func nextSegment(text string, quotesSpanLines bool, open []heredoc) (segment, []heredoc) {
+	limit := min(len(text), maxSpan)
+	cut := -1
+	at := func(end, next int) (segment, []heredoc) {
+		if cut < 0 {
+			return segment{end, end, next}, open
+		}
+		return segment{cut, end, next}, open
+	}
 	var quote byte
-	for i := 0; i < len(window); i++ {
-		c := window[i]
+	quoteStart := 0
+	for i := 0; i < limit; i++ {
+		c := text[i]
 		switch {
+		case c == '\n' && len(open) > 0:
+			if cut < 0 {
+				cut = i
+			}
+			i += bodies(text[i+1:], open)
+			open = nil
+			if quote == 0 || !quotesSpanLines {
+				return at(i+1, min(i+2, len(text)))
+			}
+			limit = min(len(text), i+maxSpan)
 		case c == '\n' && (quote == 0 || !quotesSpanLines):
-			return i, i + 1
+			return at(i, i+1)
+		case c == '<' && (quote == 0 || quote == '"' && inSubstitution(text[quoteStart:i])):
+			if strings.HasPrefix(text[i:], "<<<") {
+				i += 2
+			} else if m := heredocOpening.FindStringSubmatch(text[i:min(len(text), i+200)]); m != nil {
+				open = append(open, heredoc{word: m[2] + m[3] + m[4], tabs: m[1] == "-"})
+				// Past the word, so that its quotes are not taken for the command's.
+				i += len(strings.TrimRight(m[0], " \t\r\n;|&<>")) - 1
+			}
 		case c == '\\' && quote != '\'':
 			i++
 		case quote != 0:
@@ -70,17 +178,44 @@ func commandEnd(text string, quotesSpanLines bool) (end, next int) {
 				quote = 0
 			}
 		case c == '"' || c == '\'':
-			quote = c
+			quote, quoteStart = c, i
 		case c == ';' || c == '|':
-			return i, i + 1
-		case c == '&' && i+1 < len(window) && window[i+1] == '&':
-			return i, i + 2
+			return at(i, i+1)
+		case c == '&' && i+1 < limit && text[i+1] == '&':
+			return at(i, i+2)
 		}
 	}
 	if quote != 0 {
-		if i := strings.IndexByte(window, '\n'); i >= 0 {
-			return i, i + 1
+		if i := strings.IndexByte(text[:limit], '\n'); i >= 0 {
+			return at(i, i+1)
 		}
 	}
-	return len(window), len(window)
+	return at(limit, limit)
+}
+
+// inSubstitution says whether quoted text has an open `$(`, where a heredoc is one even inside quotes.
+func inSubstitution(quoted string) bool {
+	return strings.LastIndex(quoted, "$(") > strings.LastIndexByte(quoted, ')')
+}
+
+// bodies is how much of text the bodies of the heredocs take, up to the end of the last closing line.
+// One that is never closed takes the rest.
+func bodies(text string, open []heredoc) int {
+	at := 0
+	for _, h := range open {
+		for {
+			if at >= len(text) {
+				return len(text)
+			}
+			line, _, _ := strings.Cut(text[at:], "\n")
+			at += len(line) + 1
+			if h.tabs {
+				line = strings.TrimLeft(line, "\t")
+			}
+			if strings.TrimRight(line, "\r") == h.word {
+				break
+			}
+		}
+	}
+	return at - 1
 }

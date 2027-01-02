@@ -154,11 +154,17 @@ func TestScanDropsSignedURLWebhookAndLoginPassword(t *testing.T) {
 		"docker host":    `ssh docker-01 "uv run sync --user admin:Zq9xx"`,
 		"quiet image":    "docker run --rm --quiet curlimages/curl -u admin:Zq9xx http://h",
 		"quoted option":  `docker run -e "CURL_OPTS=-s -u admin:Zq9xx" img`,
+		"sudo":           "sudo curl -u admin:Zq9xx http://h",
+		"env wrapper":    "env MYSQL_PWD=Zq9xx mysql -h db",
+		"heredoc":        "mysql -h db <<EOF\nSET PASSWORD='Zq9xx';\nEOF",
+		"piped heredoc":  "cat <<EOF | mysql -h db\nSET PASSWORD='Zq9xx';\nEOF",
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := newHome(t)
 			write(t, claude(home), ran(t, command))
-			write(t, filepath.Join(home, ".bash_history"), command+"\n")
+			if !strings.Contains(command, "<<") {
+				write(t, filepath.Join(home, ".bash_history"), command+"\n")
+			}
 			answer := scan(t, model.ScanRequest{})
 			out, err := json.Marshal(answer)
 			if err != nil {
@@ -250,5 +256,48 @@ func TestScanAnswersTheMostRunFirstAndAtMost150(t *testing.T) {
 	answer := scan(t, model.ScanRequest{})
 	if len(answer.Commands) != 150 || !answer.Truncated || answer.Commands[0].Command != "ssh host99 uptime" {
 		t.Errorf("%d commands, truncated %v, first %+v", len(answer.Commands), answer.Truncated, answer.Commands[0])
+	}
+}
+
+func TestScanSeesThroughWrappers(t *testing.T) {
+	for in, want := range map[string]string{
+		"sudo -u postgres psql -l":            "psql -l",
+		"timeout -k 5 30 kubectl get pods":    "kubectl get pods",
+		"env A=1 aws s3 ls":                   "aws s3 ls",
+		"time nohup curl http://h":            "curl http://h",
+		"if x; then ssh h uptime; fi":         "ssh h uptime",
+		"for i in 1; do gh run list; done":    "gh run list",
+		"/usr/bin/ssh h uptime":               "ssh h uptime",
+		"POD=$(kubectl get pods -o name)":     "kubectl get pods -o name",
+		`OUT="$(ssh h date)"`:                 "ssh h date",
+		"sudo -E env B=2 rsync -a x h:/srv/x": "rsync -a x h:/srv/x",
+	} {
+		t.Run(in, func(t *testing.T) {
+			home := newHome(t)
+			write(t, claude(home), ran(t, in))
+			expect(t, scan(t, model.ScanRequest{}), want)
+		})
+	}
+}
+
+func TestScanSkipsHeredocBodies(t *testing.T) {
+	for name, c := range map[string]struct {
+		in   string
+		want []string
+	}{
+		"body":         {"cat <<'EOF' > f\nssh no uptime\nEOF\nssh yes uptime", []string{"ssh yes uptime"}},
+		"tabs":         {"cat <<-EOF\n\tssh no uptime\n\tEOF\nssh yes uptime", []string{"ssh yes uptime"}},
+		"on stdin":     {"ssh h bash <<EOF\ncurl http://no\nEOF\ngh run list", []string{"ssh h bash <<EOF", "gh run list"}},
+		"quoted":       {"ssh h 'cat <<EOF'\nssh yes uptime", []string{"ssh h 'cat <<EOF'", "ssh yes uptime"}},
+		"mentioned":    {"echo \"<<EOF\"\nssh yes uptime", []string{"ssh yes uptime"}},
+		"substitution": {"git commit -m \"$(cat <<'EOF'\nDon't run\nssh no uptime\nEOF\n)\"\nssh yes uptime", []string{"ssh yes uptime"}},
+		"never closed": {"cat <<EOF\nssh no uptime", nil},
+		"shift":        {"echo $((1<<n))\nssh yes uptime", []string{"ssh yes uptime"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := newHome(t)
+			write(t, claude(home), ran(t, c.in))
+			expect(t, scan(t, model.ScanRequest{}), c.want...)
+		})
 	}
 }
