@@ -39,8 +39,10 @@ After onboarding an app it asks whether to install the [bundled agents](#agents-
 
 - Nothing to run it: `cstl` is one static binary, released for Linux and macOS on amd64 and arm64.
 - Go 1.27 or later to build it yourself.
-- For the code graph only: codebase-memory-mcp **0.13.0**, with `CSTL_CBM_BIN` set to the binary (or
-  `codebase-memory-mcp` on PATH). Do not run its `install` command.
+- For the code graph only: [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) **0.13.0**. The
+  installer puts it beside `cstl` (a 50 MB download, 350 MB on disk, checksum pinned in `install.sh`), unless one is
+  already on PATH or named by `CSTL_CBM_BIN`, or you pass `--no-graph` or set `CSTL_NO_GRAPH=1`, which you keep set
+  for later upgrades. Do not run its `install` command.
 
 ## Install by hand
 
@@ -107,7 +109,7 @@ placeholders (`<your token>`) and keys that only name a secret (`token_env`, `se
 
 Every command prints one compact JSON value and takes no input; the exception is `graph show --format mermaid`. Empty lists and maps are left out, except the list
 that was asked for (`apps`, `tasks`, `hits`, `problems`, ...). `cstl version` answers
-`{"version":"2.2.0","schema":3}`; the schema changes when an answer or a file format does.
+`{"version":"2.2.1","schema":3}`; the schema changes when an answer or a file format does.
 
 A question that found nothing is not an error: it exits 0 with `{"found":false}` and a `reason`:
 
@@ -543,8 +545,8 @@ go vet ./...
 gofmt -l cmd internal plugin test
 ```
 
-To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.2.0 -m v2.2.0`,
-`git push origin v2.2.0`). The `release` workflow tests, builds and publishes the binaries, `SHA256SUMS` and an
+To release, set `Version` in `internal/model/constants.go`, then push a matching tag (`git tag -a v2.2.1 -m v2.2.1`,
+`git push origin v2.2.1`). The `release` workflow tests, builds and publishes the binaries, `SHA256SUMS` and an
 `install.sh` pinned to that tag.
 
 Source layout. Calls go one way: `cli` to `routes` to `service` to `store`.

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -26,7 +27,9 @@ func goEnv(t *testing.T, key string) string {
 // sandbox is a home nothing else uses; the Go caches stay the real ones.
 func sandbox(t *testing.T) (home string, env []string) {
 	home = t.TempDir()
-	return home, []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), goEnv(t, "GOCACHE"), goEnv(t, "GOMODCACHE")}
+	return home, []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), goEnv(t, "GOCACHE"), goEnv(t, "GOMODCACHE"),
+		// Named, so that no test downloads the graph tool.
+		"CSTL_CBM_BIN=unused"}
 }
 
 func sh(env []string, script string, args ...string) (string, error) {
@@ -235,5 +238,52 @@ func TestInstallRefusesBadInput(t *testing.T) {
 	}
 	if got := read(t, file); got != broken {
 		t.Errorf("broken file was rewritten: %q", got)
+	}
+}
+
+func TestInstallFetchesTheGraphTool(t *testing.T) {
+	if _, err := exec.LookPath("codebase-memory-mcp"); err == nil {
+		t.Skip("codebase-memory-mcp is on PATH")
+	}
+	pack := t.TempDir()
+	write(t, filepath.Join(pack, "codebase-memory-mcp"), "#!/bin/sh\n")
+	if err := os.Chmod(filepath.Join(pack, "codebase-memory-mcp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	release := t.TempDir()
+	build := runtime.GOOS + "-" + runtime.GOARCH
+	if runtime.GOOS == "linux" {
+		build += "-portable"
+	}
+	archive := filepath.Join(release, "codebase-memory-mcp-"+build+".tar.gz")
+	if out, err := exec.Command("tar", "-czf", archive, "-C", pack, "codebase-memory-mcp").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	sum := fmt.Sprintf("%x", sha256.Sum256([]byte(read(t, archive))))
+	script := read(t, filepath.Join(root, "install.sh"))
+
+	for name, c := range map[string]struct {
+		script string
+		args   []string
+		want   bool
+	}{
+		"fetched":        {regexp.MustCompile(`want=[0-9a-f]{64}`).ReplaceAllString(script, "want="+sum), nil, true},
+		"wrong checksum": {script, nil, false},
+		"refused":        {script, []string{"--no-graph"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, env := sandbox(t)
+			env = append(env, "CSTL_CBM_BIN=", "CSTL_CBM_URL=file://"+release)
+			cmd := exec.Command("sh", append([]string{"-s", "--", "--for", "codex"}, c.args...)...)
+			cmd.Stdin, cmd.Dir, cmd.Env = strings.NewReader(c.script), root, env
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			_, err = os.Stat(filepath.Join(home, ".local/bin/codebase-memory-mcp"))
+			if got := err == nil; got != c.want {
+				t.Errorf("installed = %v: %s", got, out)
+			}
+		})
 	}
 }

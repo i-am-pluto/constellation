@@ -8,16 +8,21 @@ release_url=${CSTL_RELEASE_URL:-https://github.com/i-am-pluto/constellation/rele
 # The release workflow sets this in the install.sh it publishes, which then installs that release and no other.
 pinned=
 bin_dir=${CSTL_BIN_DIR:-$HOME/.local/bin}
+# The code graph tool, pinned with the checksums of its release; internal/store/codegraph requires this version.
+cbm_version=0.13.0
+cbm_url=${CSTL_CBM_URL:-https://github.com/DeusData/codebase-memory-mcp/releases/download/v$cbm_version}
+graph=${CSTL_NO_GRAPH:+no}
 harnesses=
 context=
 force=
 
 usage() {
 	cat <<'EOF'
-usage: install.sh [--for claude,codex,omp,pi|all] [--context <dir|git-url>] [--force]
+usage: install.sh [--for claude,codex,omp,pi|all] [--context <dir|git-url>] [--force] [--no-graph]
   --for      coding agents to set up (asked when not given)
   --context  context repo: a directory, or a git URL to clone (default: the current one, else ~/cstl-context)
   --force    switch to --context when another one is already recorded
+  --no-graph do not download codebase-memory-mcp, which "cstl graph index" needs (also: CSTL_NO_GRAPH=1)
 CSTL_BIN_DIR sets where cstl goes (default ~/.local/bin).
 CSTL_VERSION picks a release, such as v2.1.0 (default: the one this script was published with, else the latest).
 The script of a checkout builds that checkout instead.
@@ -39,6 +44,14 @@ short() {
 	*) printf '%s' "$1" ;;
 	esac
 }
+sha256() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sum=$(sha256sum "$1")
+	else
+		sum=$(shasum -a 256 "$1")
+	fi
+	printf '%s' "${sum%% *}"
+}
 version_of() { "$1" version 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }
 
 while [ $# -gt 0 ]; do
@@ -46,6 +59,7 @@ while [ $# -gt 0 ]; do
 	--for) [ $# -gt 1 ] || die "--for needs a value"; harnesses=$2; shift 2 ;;
 	--context) [ $# -gt 1 ] || die "--context needs a value"; context=$2; shift 2 ;;
 	--force) force=--force; shift ;;
+	--no-graph) graph=no; shift ;;
 	-h | --help) usage; exit 0 ;;
 	*) die "unknown argument: $1 (see --help)" ;;
 	esac
@@ -112,12 +126,7 @@ else
 	name=cstl-$os-$arch
 	curl -fsSL -o "$work/$name" "$release_url/$version/$name" || die "cannot download $name of $version"
 	curl -fsSL -o "$work/SHA256SUMS" "$release_url/$version/SHA256SUMS" || die "cannot download SHA256SUMS of $version"
-	if command -v sha256sum >/dev/null 2>&1; then
-		sum=$(sha256sum "$work/$name")
-	else
-		sum=$(shasum -a 256 "$work/$name")
-	fi
-	grep -qx "${sum%% *}  $name" "$work/SHA256SUMS" || die "checksum of $name does not match; nothing installed"
+	grep -qx "$(sha256 "$work/$name")  $name" "$work/SHA256SUMS" || die "checksum of $name does not match; nothing installed"
 	say "checksum matches SHA256SUMS"
 	# Moved into place, so a running cstl is not written over.
 	cp "$work/$name" "$cstl.new"
@@ -131,6 +140,40 @@ case $before in
 *) state="updated from $before" ;;
 esac
 say "installed $(short "$cstl") ($now, $state)"
+
+# The code graph tool goes beside cstl. One that is already there, of any version, is left as it is.
+# Its own "install" is never run: it would change the coding agents' configuration.
+fetch_graph() {
+	case $(uname -s)-$(uname -m) in
+	Linux-x86_64 | Linux-amd64) platform=linux-amd64 ;;
+	Linux-aarch64 | Linux-arm64) platform=linux-arm64 ;;
+	Darwin-x86_64) platform=darwin-amd64 ;;
+	Darwin-arm64) platform=darwin-arm64 ;;
+	*) return 1 ;;
+	esac
+	case $platform in
+		linux-amd64) build=linux-amd64-portable want=1d5faa15a19db9237fc5ccba5820f9c8c097b9e5001e28e99df7af98614c7681 ;;
+		linux-arm64) build=linux-arm64-portable want=499af48ba7988bb32c5a416bb7eadf1d199224fa9f0f05133d83bb6da300e558 ;;
+		darwin-amd64) build=darwin-amd64 want=b09ecd25a5c48c2488372cb499ede085375eb3fd5832b6eb4560051234eab2ca ;;
+		darwin-arm64) build=darwin-arm64 want=c4ec889c02b6d002173090ac12edd4e4070186b09375650bdf42336be63093ba ;;
+	esac
+	archive=codebase-memory-mcp-$build.tar.gz
+	[ -n "$work" ] || work=$(mktemp -d)
+	say "downloading codebase-memory-mcp $cbm_version for the code graph (about 50 MB)"
+	curl -fsSL -o "$work/$archive" "$cbm_url/$archive" || return 1
+	[ "$(sha256 "$work/$archive")" = "$want" ] || return 1
+	# Unpacked where it goes: it is 350 MB, more than some /tmp holds.
+	new=$bin_dir/codebase-memory-mcp.new
+	tar -xzOf "$work/$archive" codebase-memory-mcp >"$new" && chmod 755 "$new" &&
+		mv "$new" "$bin_dir/codebase-memory-mcp" || { rm -f "$new"; return 1; }
+	say "installed $(short "$bin_dir/codebase-memory-mcp")"
+}
+if [ -z "${CSTL_CBM_BIN:-}" ] && ! command -v codebase-memory-mcp >/dev/null 2>&1 && [ ! -e "$bin_dir/codebase-memory-mcp" ]; then
+	if [ "$graph" = no ] || ! fetch_graph; then
+		[ "$graph" = no ] || say "could not install codebase-memory-mcp $cbm_version; cstl works without it"
+		later "optional: install codebase-memory-mcp $cbm_version so 'cstl graph index' can find calls between apps in code"
+	fi
+fi
 
 step "[2/3] context repo, what your agents know about your apps (markdown in git)"
 case $context in
@@ -248,8 +291,6 @@ esac
 case $("$cstl" loops --context "$context" 2>/dev/null || true) in
 *'"outdated":true'*) later "a scheduled loop is outdated: 'cstl loops' names it; see it with 'cstl loop schedule <loop> --app <app> --dry-run', then schedule it again" ;;
 esac
-command -v codebase-memory-mcp >/dev/null 2>&1 || [ -n "${CSTL_CBM_BIN:-}" ] ||
-	later "optional: install codebase-memory-mcp 0.13.0 so 'cstl graph index' can find calls between apps in code"
 
 [ -z "$todo" ] || {
 	step "To fix"
