@@ -502,3 +502,34 @@ func TestScanReadsManyOpenHeredocsQuickly(t *testing.T) {
 		t.Errorf("took %s", took)
 	}
 }
+
+func TestScanUnwrapsAShellInArgv(t *testing.T) {
+	home := newHome(t)
+	argv := func(args ...string) string {
+		return encode(t, map[string]any{"type": "response_item", "payload": map[string]any{
+			"type": "local_shell_call", "action": map[string]any{"command": args}}})
+	}
+	write(t, filepath.Join(home, ".codex/sessions/r.jsonl"),
+		argv("bash", "-l", "-c", "ssh a uptime")+
+			argv("timeout", "60", "/bin/bash", "-lc", "ssh b uptime")+
+			argv("ssh", "h", "bash", "-c", "uptime")+
+			argv("env", "MYSQL_PWD=Zq9xx", "bash", "-c", "mysql -h db"))
+	answer := scan(t, model.ScanRequest{})
+	expect(t, answer, "ssh a uptime", "ssh b uptime", "ssh h bash -c uptime")
+	if answer.Dropped != 1 {
+		t.Errorf("dropped = %d", answer.Dropped)
+	}
+}
+
+func TestScanRedactsRepoNames(t *testing.T) {
+	home := newHome(t)
+	token := "ghp_" + "Zq9xxZq9xxZq9xxZq9xx"
+	write(t, claude(home), ranIn(t, filepath.Join(home, "tmp", token), "", "ssh h uptime"))
+	out, err := json.Marshal(scan(t, model.ScanRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "Zq9") {
+		t.Errorf("scan = %s", out)
+	}
+}

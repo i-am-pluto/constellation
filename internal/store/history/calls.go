@@ -11,7 +11,8 @@ import (
 )
 
 // Call is one command a tool call ran or tried. Dir and Time (RFC 3339) are "" when not recorded.
-type Call struct{ ID, Command, Dir, Time string }
+// Wrapper is what ran the shell whose script Command is, such as `env A=1`: to be checked for secrets.
+type Call struct{ ID, Command, Wrapper, Dir, Time string }
 
 // Session reads the lines of one transcript; it carries the directory that header lines name.
 type Session struct{ dir string }
@@ -22,6 +23,7 @@ var (
 	headerMarkers = []string{`"session"`, `"session_meta"`, `"turn_context"`}
 	shellTools    = []string{"Bash", "bash", "shell", "shell_command", "exec_command", "container.exec"}
 	shells        = []string{"sh", "bash", "zsh"}
+	wrappers      = []string{"sudo", "env", "timeout", "time", "nohup"}
 )
 
 // record is the parts of a line of any of the formats that tell of a call.
@@ -75,14 +77,14 @@ func (s *Session) Calls(line []byte) (calls []Call, ok bool) {
 		return nil, false
 	}
 	add := func(id, dir string, command json.RawMessage) {
-		if text := commandText(command); text != "" {
+		if text, wrapper := commandText(command); text != "" {
 			switch {
 			case dir == "":
 				dir = s.dir
 			case !filepath.IsAbs(dir) && s.dir != "":
 				dir = filepath.Join(s.dir, dir)
 			}
-			calls = append(calls, Call{ID: id, Command: text, Dir: dir, Time: r.Timestamp})
+			calls = append(calls, Call{ID: id, Command: text, Wrapper: wrapper, Dir: dir, Time: r.Timestamp})
 		}
 	}
 	run := func(b block, id string) {
@@ -141,23 +143,46 @@ func (s *Session) Calls(line []byte) (calls []Call, ok bool) {
 	return calls, true
 }
 
-// commandText is a command given as a string or as a program with its arguments.
-func commandText(raw json.RawMessage) string {
+// commandText is a command given as a string or as a program with its arguments. Of `bash -lc <script>`,
+// also behind `timeout` or `env`, it is the script.
+func commandText(raw json.RawMessage) (command, wrapper string) {
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
-		return text
+		return text, ""
 	}
 	var argv []string
 	if json.Unmarshal(raw, &argv) != nil {
-		return ""
+		return "", ""
 	}
-	if len(argv) == 3 && slices.Contains(shells, path.Base(argv[0])) && (argv[1] == "-c" || argv[1] == "-lc") {
-		return argv[2]
-	}
+	at, script := shellScript(argv)
 	for i, argument := range argv {
 		argv[i] = quote(argument)
 	}
-	return strings.Join(argv, " ")
+	if script != "" {
+		return script, strings.Join(argv[:at], " ")
+	}
+	return strings.Join(argv, " "), ""
+}
+
+// shellScript finds the script a shell is given, and where the shell is. Only wrappers, their options
+// and assignments may precede it: in `ssh h bash -c x` the script runs elsewhere.
+func shellScript(argv []string) (at int, script string) {
+	for i, argument := range argv {
+		if slices.Contains(shells, path.Base(argument)) {
+			for j := i + 1; j+1 < len(argv) && strings.HasPrefix(argv[j], "-"); j++ {
+				if !strings.HasPrefix(argv[j], "--") && strings.HasSuffix(argv[j], "c") {
+					return i, argv[j+1]
+				}
+			}
+			return 0, ""
+		}
+		wraps := slices.Contains(wrappers, path.Base(argument)) ||
+			i > 0 && (strings.HasPrefix(argument, "-") || strings.Contains(argument, "=") || strings.Trim(argument, "0123456789.smhd") == "")
+		if !wraps {
+			break
+		}
+	}
+	return 0, ""
 }
 
 // quote is the argument as a shell would need it written.

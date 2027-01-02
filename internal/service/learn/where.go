@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"constellation/internal/shared"
 	"constellation/internal/store/repo"
 )
 
@@ -36,13 +37,13 @@ func (p *places) repo(dir string) string {
 	return name
 }
 
-// short writes a path under home as ~/….
+// short writes a path under home as ~/…, with what looks like a secret in it redacted.
 func (p *places) short(dir string) string {
 	dir = filepath.Clean(dir)
 	if rel, err := filepath.Rel(p.home, dir); err == nil && filepath.IsLocal(rel) {
-		return filepath.ToSlash(filepath.Join("~", rel))
+		dir = filepath.ToSlash(filepath.Join("~", rel))
 	}
-	return dir
+	return shared.Redact(dir)
 }
 
 // wanted is the --repo values as repo writes them.

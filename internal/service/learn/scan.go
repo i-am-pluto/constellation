@@ -203,6 +203,10 @@ func (c *collector) transcript(session *history.Session, line []byte) {
 			}
 			c.calls[id] = true
 		}
+		if call.Wrapper != "" && shared.CommandHoldsSecret(call.Wrapper) {
+			c.answer.Dropped++
+			continue
+		}
 		c.text(call.Command)
 	}
 }
